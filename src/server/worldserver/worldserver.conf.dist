@@ -1149,6 +1149,14 @@ Guild.EventLogRecordsCount = 100
 Guild.ResetHour = 6
 
 #
+#    Calendar.DeleteOldEventsHour
+#        Description: Hour of the day when calendar events that are more than a month old are deleted.
+#        Range:       0-23
+#        Default:     6 - (06:00 AM)
+
+Calendar.DeleteOldEventsHour = 6
+
+#
 #    Guild.BankEventLogRecordsCount
 #        Description: Number of log entries for guild bank events that are stored per guild. Old
 #                     entries will be overwritten if the number of log entries exceed the

@@ -480,6 +480,43 @@ void WorldSession::HandleCalendarGuildFilter(WorldPacket& recvData)
     TC_LOG_DEBUG("network", "CMSG_CALENDAR_GUILD_FILTER: Min level [%d], Max level [%d], Min rank [%d]", minLevel, maxLevel, minRank);
 }
 
+// The strings are already checked for valid UTF-8 when they are read. The lengths are in characters: the client limits
+// its edit boxes that way, and so do the columns the strings are saved to.
+static bool IsValidCalendarText(std::string& title, std::string& description)
+{
+    return utf8length(title) <= CALENDAR_MAX_TITLE_LENGTH && utf8length(description) <= CALENDAR_MAX_DESCRIPTION_LENGTH;
+}
+
+// Checks the limits on the number of events and the cooldown, and starts the cooldown if the event may be created
+bool WorldSession::CanCreateCalendarEvent(bool isGuildEvent)
+{
+    ObjectGuid guid = _player->GetGUID();
+
+    if (isGuildEvent)
+    {
+        if (sCalendarMgr->GetGuildEvents(_player->GetGuildId()).size() >= CALENDAR_MAX_GUILD_EVENTS)
+        {
+            sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_GUILD_EVENTS_EXCEEDED);
+            return false;
+        }
+    }
+    else if (sCalendarMgr->GetEventsCreatedBy(guid).size() >= CALENDAR_MAX_EVENTS)
+    {
+        sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_EVENTS_EXCEEDED);
+        return false;
+    }
+
+    time_t now = time(NULL);
+    if (_calendarEventCreationCooldown > now)
+    {
+        sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_INTERNAL);
+        return false;
+    }
+
+    _calendarEventCreationCooldown = now + CALENDAR_CREATE_EVENT_COOLDOWN;
+    return true;
+}
+
 void WorldSession::HandleCalendarAddEvent(WorldPacket& recvData)
 {
     ObjectGuid guid = _player->GetGUID();
@@ -494,6 +531,7 @@ void WorldSession::HandleCalendarAddEvent(WorldPacket& recvData)
     if (time_t(eventPackedTime) < (time(NULL) - time_t(86400L)))
     {
         recvData.rfinish();
+        sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_EVENT_PASSED);
         return;
     }
 
@@ -535,6 +573,26 @@ void WorldSession::HandleCalendarAddEvent(WorldPacket& recvData)
     std::string title = recvData.ReadString(titleLength);
     std::string description = recvData.ReadString(descriptionLength);
 
+    if (!IsValidCalendarText(title, description))
+    {
+        sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_INTERNAL);
+        return;
+    }
+
+    // If the event is a guild event, check if the player is in a guild
+    bool isGuildEvent = CalendarEvent::IsGuildEvent(flags) || CalendarEvent::IsGuildAnnouncement(flags);
+    if (isGuildEvent && !_player->GetGuildId())
+    {
+        sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_GUILD_PLAYER_NOT_IN_GUILD);
+        return;
+    }
+
+    if (!CanCreateCalendarEvent(isGuildEvent))
+        return;
+
+    if (calendarInviteList.size() > CALENDAR_MAX_INVITES)
+        calendarInviteList.resize(CALENDAR_MAX_INVITES);
+
     CalendarEvent* calendarEvent = new CalendarEvent(sCalendarMgr->GetFreeEventId(), guid, 0, CalendarEventType(type), dungeonId,
         time_t(eventPackedTime), flags, title, description);
 
@@ -574,6 +632,7 @@ void WorldSession::HandleCalendarUpdateEvent(WorldPacket& recvData)
     if (time_t(eventPackedTime) < (time(NULL) - time_t(86400L)))
     {
         recvData.rfinish();
+        sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_EVENT_PASSED);
         return;
     }
 
@@ -625,6 +684,12 @@ void WorldSession::HandleCalendarUpdateEvent(WorldPacket& recvData)
         description.c_str(), type, maxInvites, dungeonId,
         eventPackedTime, flags);
 
+    if (!IsValidCalendarText(title, description))
+    {
+        sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_INTERNAL);
+        return;
+    }
+
     if (CalendarEvent* calendarEvent = sCalendarMgr->GetEvent(eventId))
     {
         oldEventTime = calendarEvent->GetEventTime();
@@ -660,15 +725,34 @@ void WorldSession::HandleCalendarCopyEvent(WorldPacket& recvData)
 
     uint64 eventId = recvData.read<uint64>();
     uint64 inviteId = recvData.read<uint64>();
-    uint32 time = recvData.ReadPackedTime();
+    uint32 eventTime = recvData.ReadPackedTime();
 
     TC_LOG_DEBUG("network", "CMSG_CALENDAR_COPY_EVENT [" UI64FMTD "], EventId [" UI64FMTD
-        "] inviteId [" UI64FMTD "] Time: %u", guid.GetRawValue(), eventId, inviteId, time);
+        "] inviteId [" UI64FMTD "] Time: %u", guid.GetRawValue(), eventId, inviteId, eventTime);
+
+    // prevent events in the past
+    // To Do: properly handle timezones and remove the "- time_t(86400L)" hack
+    if (time_t(eventTime) < (time(NULL) - time_t(86400L)))
+    {
+        sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_EVENT_PASSED);
+        return;
+    }
 
     if (CalendarEvent* oldEvent = sCalendarMgr->GetEvent(eventId))
     {
+        // Ensure that the player has access to the event
+        bool isGuildEvent = oldEvent->IsGuildEvent() || oldEvent->IsGuildAnnouncement();
+        if (isGuildEvent ? oldEvent->GetGuildId() != _player->GetGuildId() : oldEvent->GetCreatorGUID() != guid)
+        {
+            sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_EVENT_INVALID);
+            return;
+        }
+
+        if (!CanCreateCalendarEvent(isGuildEvent))
+            return;
+
         CalendarEvent* newEvent = new CalendarEvent(*oldEvent, sCalendarMgr->GetFreeEventId(), guid);
-        newEvent->SetEventTime(time_t(time));
+        newEvent->SetEventTime(time_t(eventTime));
         CalendarInviteStore invites = sCalendarMgr->GetEventInvites(eventId);
 
         for (auto&& itr : invites)

@@ -1070,6 +1070,7 @@ class TC_GAME_API WorldSession
         void HandleCalendarComplain(WorldPacket& recvData);
         void HandleCalendarGetNumPending(WorldPacket& recvData);
         void HandleCalendarEventSignup(WorldPacket& recvData);
+        bool CanCreateCalendarEvent(bool isGuildEvent);
 
         void SendCalendarRaidLockout(InstanceSave const* save, bool add);
         void SendCalendarRaidLockoutUpdated(InstanceSave const* save);
@@ -1327,6 +1328,7 @@ class TC_GAME_API WorldSession
         LockedQueue<WorldPacket*> _recvQueue;
         uint32 expireTime;
         time_t timeLastWhoCommand;
+        time_t _calendarEventCreationCooldown;
 
         std::unique_ptr<AccountAchievementMgr> _achievementMgr;
 

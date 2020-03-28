@@ -136,6 +136,7 @@ WorldSession::WorldSession(uint32 id, std::string const& accountName, std::share
     m_hasBoost(hasBoost),
     _isBot{isBot},
     timeLastWhoCommand(0),
+    _calendarEventCreationCooldown(0),
     m_currentVendorEntry(0)
 {
     if (sock)

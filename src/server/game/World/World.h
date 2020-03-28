@@ -505,6 +505,7 @@ enum WorldIntConfigs
     CONFIG_MIN_LEVEL_STAT_SAVE,
     CONFIG_RANDOM_BG_RESET_HOUR,
     CONFIG_GUILD_RESET_HOUR,
+    CONFIG_CALENDAR_DELETE_OLD_EVENTS_HOUR,
     CONFIG_CHARDELETE_KEEP_DAYS,
     CONFIG_CHARDELETE_METHOD,
     CONFIG_CHARDELETE_MIN_LEVEL,
@@ -780,6 +781,7 @@ enum WorldStates
 
     // Cata specific custom worldstates
     WS_GUILD_WEEKLY_RESET_TIME  = 20050,                     // Next guild week reset time
+    WS_CALENDAR_OLD_EVENTS_DELETION_TIME = 20051,            // Next deletion of old calendar events
 };
 
 typedef std::unordered_map<uint32, WorldSession*> SessionMap;
@@ -1201,6 +1203,7 @@ class TC_GAME_API World
         void InitMonthlyQuestResetTime();
         void InitRandomBGResetTime();
         void InitGuildResetTime();
+        void InitCalendarOldEventsDeletionTime();
         void InitCurrencyResetTime();
         void InitServerAutoRestartTime();
         void ResetDailyQuests();
@@ -1208,6 +1211,7 @@ class TC_GAME_API World
         void ResetMonthlyQuests();
         void ResetRandomBG();
         void ResetGuildCap();
+        void CalendarDeleteOldEvents();
         void ResetCurrencyWeekCap();
         void ResetLootLockouts();
 
@@ -1284,6 +1288,7 @@ class TC_GAME_API World
         time_t m_NextMonthlyQuestReset;
         time_t m_NextRandomBGReset;
         time_t m_NextGuildReset;
+        time_t m_NextCalendarOldEventsDeletionTime;
         time_t m_nextCurrencyReset;
         time_t m_NextServerRestart;
 

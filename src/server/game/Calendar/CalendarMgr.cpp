@@ -281,6 +281,17 @@ void CalendarMgr::RemovePlayerGuildEventsAndSignups(ObjectGuid guid, uint32 guil
                 RemoveInvite((*itr)->GetInviteId(), (*itr)->GetEventId(), guid);
 }
 
+void CalendarMgr::DeleteOldEvents()
+{
+    time_t oldEventsTime = time(NULL) - CALENDAR_OLD_EVENTS_DELETION_TIME;
+
+    // RemoveEvent changes _events, so go through a copy
+    CalendarEventStore events = _events;
+    for (CalendarEvent* calendarEvent : events)
+        if (calendarEvent->GetEventTime() < oldEventsTime)
+            RemoveEvent(calendarEvent->GetEventId(), ObjectGuid::Empty);
+}
+
 CalendarEvent* CalendarMgr::GetEvent(uint64 eventId) const
 {
     for (CalendarEventStore::const_iterator itr = _events.begin(); itr != _events.end(); ++itr)
@@ -338,6 +349,30 @@ uint64 CalendarMgr::GetFreeInviteId()
     return inviteId;
 }
 
+CalendarEventStore CalendarMgr::GetEventsCreatedBy(ObjectGuid guid, bool includeGuildEvents /*= false*/) const
+{
+    CalendarEventStore result;
+    for (CalendarEvent* calendarEvent : _events)
+        if (calendarEvent->GetCreatorGUID() == guid && (includeGuildEvents || (!calendarEvent->IsGuildEvent() && !calendarEvent->IsGuildAnnouncement())))
+            result.insert(calendarEvent);
+
+    return result;
+}
+
+CalendarEventStore CalendarMgr::GetGuildEvents(uint32 guildId) const
+{
+    CalendarEventStore result;
+
+    if (!guildId)
+        return result;
+
+    for (CalendarEvent* calendarEvent : _events)
+        if ((calendarEvent->IsGuildEvent() || calendarEvent->IsGuildAnnouncement()) && calendarEvent->GetGuildId() == guildId)
+            result.insert(calendarEvent);
+
+    return result;
+}
+
 CalendarEventStore CalendarMgr::GetPlayerEvents(ObjectGuid guid)
 {
     CalendarEventStore events;
@@ -347,10 +382,12 @@ CalendarEventStore CalendarMgr::GetPlayerEvents(ObjectGuid guid)
             if ((*itr2)->GetInviteeGUID() == guid)
                 events.insert(GetEvent(itr->first));
 
+    // personal events have guild id 0, so a player without a guild must not match them
     if (Player* player = ObjectAccessor::FindPlayer(guid))
-        for (CalendarEventStore::const_iterator itr = _events.begin(); itr != _events.end(); ++itr)
-            if ((*itr)->GetGuildId() == player->GetGuildId())
-                events.insert(*itr);
+        if (player->GetGuildId())
+            for (CalendarEventStore::const_iterator itr = _events.begin(); itr != _events.end(); ++itr)
+                if ((*itr)->GetGuildId() == player->GetGuildId())
+                    events.insert(*itr);
 
     return events;
 }

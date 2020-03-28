@@ -155,6 +155,7 @@ World::World()
     m_MaxPlayerCount = 0;
     m_NextDailyQuestReset = 0;
     m_NextWeeklyQuestReset = 0;
+    m_NextCalendarOldEventsDeletionTime = 0;
     m_nextCurrencyReset = 0;
 
     m_defaultDbcLocale = LOCALE_enUS;
@@ -1028,6 +1029,13 @@ void World::LoadConfigSettings(bool reload)
     {
         TC_LOG_ERROR("misc", "Guild.ResetHour (%i) can't be load. Set to 6.", m_int_configs[CONFIG_GUILD_RESET_HOUR]);
         m_int_configs[CONFIG_GUILD_RESET_HOUR] = 6;
+    }
+
+    m_int_configs[CONFIG_CALENDAR_DELETE_OLD_EVENTS_HOUR] = sConfigMgr->GetIntDefault("Calendar.DeleteOldEventsHour", 6);
+    if (m_int_configs[CONFIG_CALENDAR_DELETE_OLD_EVENTS_HOUR] > 23)
+    {
+        TC_LOG_ERROR("server.loading", "Calendar.DeleteOldEventsHour (%i) can't be load. Set to 6.", m_int_configs[CONFIG_CALENDAR_DELETE_OLD_EVENTS_HOUR]);
+        m_int_configs[CONFIG_CALENDAR_DELETE_OLD_EVENTS_HOUR] = 6;
     }
 
     m_bool_configs[CONFIG_DETECT_POS_COLLISION] = sConfigMgr->GetBoolDefault("DetectPosCollision", true);
@@ -2484,6 +2492,9 @@ void World::SetInitialWorldSettings()
     TC_LOG_INFO("server.loading", "Calculate guild limitation(s) reset time...");
     InitGuildResetTime();
 
+    TC_LOG_INFO("server.loading", "Calculate deletion of old calendar events time...");
+    InitCalendarOldEventsDeletionTime();
+
     TC_LOG_INFO("server.loading", "Calculate next currency reset time...");
     InitCurrencyResetTime();
 
@@ -2684,6 +2695,9 @@ void World::Update(uint32 diff)
 
     if (m_gameTime > m_NextGuildReset)
         ResetGuildCap();
+
+    if (m_gameTime > m_NextCalendarOldEventsDeletionTime)
+        CalendarDeleteOldEvents();
 
     if (m_gameTime > m_nextCurrencyReset)
     {
@@ -3754,6 +3768,29 @@ void World::InitGuildResetTime()
         sWorld->setWorldState(WS_GUILD_DAILY_RESET_TIME, uint64(m_NextGuildReset));
 }
 
+void World::InitCalendarOldEventsDeletionTime()
+{
+    // generate time by config
+    time_t curTime = time(NULL);
+    tm localTm;
+    localtime_r(&curTime, &localTm);
+    localTm.tm_hour = getIntConfig(CONFIG_CALENDAR_DELETE_OLD_EVENTS_HOUR);
+    localTm.tm_min = 0;
+    localTm.tm_sec = 0;
+
+    // next deletion time after the current moment
+    time_t nextDeletionTime = mktime(&localTm);
+    if (curTime >= nextDeletionTime)
+        nextDeletionTime += DAY;
+
+    // if the server was offline at the saved time, delete on the next world update and go on with the daily time
+    time_t savedTime = time_t(getWorldState(WS_CALENDAR_OLD_EVENTS_DELETION_TIME));
+    m_NextCalendarOldEventsDeletionTime = savedTime && savedTime < curTime ? nextDeletionTime - DAY : nextDeletionTime;
+
+    if (!savedTime)
+        setWorldState(WS_CALENDAR_OLD_EVENTS_DELETION_TIME, uint64(m_NextCalendarOldEventsDeletionTime));
+}
+
 void World::InitCurrencyResetTime()
 {
     time_t currencytime = uint64(sWorld->getWorldState(WS_CURRENCY_RESET_TIME));
@@ -3986,6 +4023,15 @@ void World::ResetRandomBG()
 
     m_NextRandomBGReset = time_t(m_NextRandomBGReset + DAY);
     sWorld->setWorldState(WS_BG_DAILY_RESET_TIME, uint64(m_NextRandomBGReset));
+}
+
+void World::CalendarDeleteOldEvents()
+{
+    TC_LOG_INFO("misc", "Calendar deletion of old events.");
+
+    m_NextCalendarOldEventsDeletionTime = time_t(m_NextCalendarOldEventsDeletionTime + DAY);
+    setWorldState(WS_CALENDAR_OLD_EVENTS_DELETION_TIME, uint64(m_NextCalendarOldEventsDeletionTime));
+    sCalendarMgr->DeleteOldEvents();
 }
 
 void World::ResetGuildCap()
