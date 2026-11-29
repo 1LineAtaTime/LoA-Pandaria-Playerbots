@@ -511,7 +511,7 @@ bool PlayerbotAIConfig::Initialize()
     allowTrustedAccountBots = sConfigMgr->GetBoolDefault("AiPlayerbot.AllowTrustedAccountBots", true);
     selfBotLevel = sConfigMgr->GetIntDefault("AiPlayerbot.SelfBotLevel", 1);
 
-    autoInitOnly = sConfigMgr->GetBoolDefault("AiPlayerbot.AutoInitOnly", false);
+    autoInitOnly = sConfigMgr->GetBoolDefault("AiPlayerbot.AutoInitOnly", true);
 
     commandPrefix = sConfigMgr->GetStringDefault("AiPlayerbot.CommandPrefix", "");
     commandSeparator = sConfigMgr->GetStringDefault("AiPlayerbot.CommandSeparator", "\\\\");

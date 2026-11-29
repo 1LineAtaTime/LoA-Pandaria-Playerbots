@@ -18,10 +18,15 @@
 #include "PlayerbotMgr.h"
 #include "RBAC.h"
 
+#include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <istream>
+#include <limits>
+#include <optional>
 #include <string>
+#include <string_view>
 
 #include "BotFactory.h"
 #include <map>
@@ -34,6 +39,7 @@
 #include "ChannelMgr.h"
 #include "CharacterHandler.h"
 #include "Common.h"
+#include "Config.h"
 #include "Chat.h"
 #include "Define.h"
 #include "Group.h"
@@ -715,15 +721,30 @@ void PlayerbotHolder::OnBotLogin(Player* const bot)
     }*/
 }
 
+namespace
+{
+std::optional<ItemQualities> ParseInitQuality(std::string_view value)
+{
+    if (value == "white" || value == "common")
+        return ITEM_QUALITY_NORMAL;
+    if (value == "green" || value == "uncommon")
+        return ITEM_QUALITY_UNCOMMON;
+    if (value == "blue" || value == "rare")
+        return ITEM_QUALITY_RARE;
+    if (value == "epic" || value == "purple")
+        return ITEM_QUALITY_EPIC;
+    if (value == "legendary" || value == "yellow")
+        return ITEM_QUALITY_LEGENDARY;
+    return std::nullopt;
+}
+} // namespace
+
 // Ported from AC mod-playerbots Bot/PlayerbotMgr.cpp:675-708,721-822 (#177), the ".playerbots bot
 // add|remove|login|logout|list|init" family (aliased to ".npcbot" on this fork, cs_playerbots.cpp).
 // Trimmed from AC's version:
 //  - "addaccount"'s security gate (AiPlayerbot.AllowAccountBots/AllowTrustedAccountBots) is kept;
 //    the "linked accounts" half of it (IsAccountLinked) is dropped - this fork has no account-linking
 //    feature (group-functionality-parity.md section 5.2 calls it out as optional/not built).
-//  - "init=auto" (gearscore-matched init) needs a BotInitGuard concurrency lock and a
-//    resetInstanceIdForAltBots/autoInitEquipLevelLimitRatio config pair that do not exist on this
-//    fork; left out rather than guessed at (falls through to "unknown command").
 //  - "refresh=raid"/"levelup"/"refresh"/"random"/"quests" are out of #177's scope (add/remove/login/
 //    logout/list/init only) and are not ported here.
 //  - the "addclass"-only restriction AC applies before init= (IsAddclassBot()) has no equivalent
@@ -731,8 +752,8 @@ void PlayerbotHolder::OnBotLogin(Player* const bot)
 //  - the "bot not found" fallback that AC gets from sRandomPlayerbotMgr.GetPlayerBot(guid) (a lookup
 //    this fork's RandomPlayerbotMgr does not expose) is replaced with ObjectAccessor::
 //    FindConnectedPlayer(guid), equivalent for an already-logged-in bot.
-std::string const PlayerbotHolder::ProcessBotCommand(std::string const cmd, ObjectGuid guid, ObjectGuid /*masterguid*/,
-    bool /*admin*/, uint32 masterAccountId, uint32 /*masterGuildId*/)
+std::string const PlayerbotHolder::ProcessBotCommand(std::string const cmd, ObjectGuid guid, ObjectGuid masterguid,
+    bool admin, uint32 masterAccountId, uint32 /*masterGuildId*/)
 {
     if (!sPlayerbotAIConfig->enabled || guid.IsEmpty())
         return "bot system is disabled";
@@ -778,41 +799,63 @@ std::string const PlayerbotHolder::ProcessBotCommand(std::string const cmd, Obje
     {
         if (Player* master = botAI->GetMaster())
         {
-            if (cmd == "init=white" || cmd == "init=common")
+            if (!cmd.starts_with("init="))
+                return "unknown command";
+            if (!admin)
             {
-                BotFactory(bot, master->GetLevel(), ITEM_QUALITY_NORMAL).Randomize(false);
+                WorldSession* session = bot->GetSession();
+                if (!session)
+                    return "bot not found";
+                bool const randomAccount = sPlayerbotAIConfig->IsInRandomAccountList(session->GetAccountId());
+                if (!randomAccount && !sConfigMgr->GetBoolDefault("AiPlayerbot.AllowInitOnPlayerAccounts", false, true))
+                    return "init is not allowed on player accounts";
+                if (!session->IsBot() || session->GetPlayer() != bot || session->PlayerLogout() ||
+                    master != ObjectAccessor::FindConnectedPlayer(masterguid))
+                    return "init requires a bot you control";
+                if (cmd != "init=auto" && sPlayerbotAIConfig->autoInitOnly)
+                    return "only init=auto is allowed";
+            }
+
+            if (cmd == "init=auto")
+            {
+                BotFactory::ForAutoInit(bot, master, !admin).Randomize(false);
                 return "ok";
             }
-            else if (cmd == "init=green" || cmd == "init=uncommon")
+
+            auto const requested = ParseInitQuality(std::string_view(cmd).substr(5));
+            int gearScore = 0;
+            if (!requested)
             {
-                BotFactory(bot, master->GetLevel(), ITEM_QUALITY_UNCOMMON).Randomize(false);
-                return "ok";
+                char const* first = cmd.c_str() + 5;
+                char* end = nullptr;
+                errno = 0;
+                long long const value = std::strtoll(first, &end, 10);
+                if (end == first)
+                    return "unknown command";
+                if (errno == ERANGE || value < std::numeric_limits<int>::min() ||
+                    value > std::numeric_limits<int>::max())
+                    return "invalid init gear score";
+                if (!admin && (value < 0 || end != cmd.c_str() + cmd.size()))
+                    return "invalid init gear score";
+                gearScore = static_cast<int>(value);
             }
-            else if (cmd == "init=blue" || cmd == "init=rare")
+
+            ItemQualities maxQuality = ITEM_QUALITY_LEGENDARY;
+            if (!admin)
             {
-                BotFactory(bot, master->GetLevel(), ITEM_QUALITY_RARE).Randomize(false);
-                return "ok";
+                std::string const setting = sConfigMgr->GetStringDefault("AiPlayerbot.ManualInitMaxQuality", "epic", true);
+                auto const configured = ParseInitQuality(setting);
+                if (!configured)
+                    return "invalid AiPlayerbot.ManualInitMaxQuality: expected a quality name";
+                maxQuality = *configured;
+                if (requested && *requested > maxQuality)
+                    return "requested quality exceeds the server limit: " + setting;
             }
-            else if (cmd == "init=epic" || cmd == "init=purple")
-            {
-                BotFactory(bot, master->GetLevel(), ITEM_QUALITY_EPIC).Randomize(false);
-                return "ok";
-            }
-            else if (cmd == "init=legendary" || cmd == "init=yellow")
-            {
-                BotFactory(bot, master->GetLevel(), ITEM_QUALITY_LEGENDARY).Randomize(false);
-                return "ok";
-            }
-            else
-            {
-                int gs;
-                if (sscanf(cmd.c_str(), "init=%d", &gs) == 1)
-                {
-                    BotFactory(bot, master->GetLevel(), ITEM_QUALITY_LEGENDARY, gs).Randomize(false);
-                    // AC PlayerbotMgr.cpp:807-811 reports the limit divided by the epic multiplier.
-                    return "ok, gear score limit: " + std::to_string(gs / PlayerbotAI::GetItemScoreMultiplier(ItemQualities(ITEM_QUALITY_EPIC))) + "(for epic)";
-                }
-            }
+
+            BotFactory(bot, master->GetLevel(), requested.value_or(maxQuality), gearScore).Randomize(false, !admin);
+            if (!requested)
+                return "ok, gear score limit: " + std::to_string(gearScore / PlayerbotAI::GetItemScoreMultiplier(ITEM_QUALITY_EPIC)) + "(for epic)";
+            return "ok";
         }
     }
 
