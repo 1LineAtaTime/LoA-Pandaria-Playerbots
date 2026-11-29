@@ -12,6 +12,7 @@
 #include "QueryHolder.h"
 #include "QueryResult.h"
 
+#include <memory>
 #include <shared_mutex>
 #include <unordered_set>
 #include <vector>
@@ -110,8 +111,8 @@ private:
 class PlayerbotsMgr
 {
 public:
-    PlayerbotsMgr() {}
-    ~PlayerbotsMgr() {}
+    PlayerbotsMgr();
+    ~PlayerbotsMgr();
 
     static PlayerbotsMgr* instance()
     {
@@ -120,13 +121,17 @@ public:
     }
 
     void AddPlayerbotData(Player* player, bool isBotAI);
-    void RemovePlayerBotData(ObjectGuid const& guid, bool is_AI);
+    void RemovePlayerbotAI(Player* player);
+    void RemovePlayerbotMgr(PlayerbotMgr* mgr);
 
     PlayerbotAI* GetPlayerbotAI(Player* player);
+    std::shared_ptr<PlayerbotAI> AcquirePlayerbotAI(Player* player);
     PlayerbotMgr* GetPlayerbotMgr(Player* player);
 
 private:
-    std::unordered_map<ObjectGuid, PlayerbotAIBase*> _playerbotsAIMap;
+    // An AI belongs to one logged-in Player instance, including when its GUID logs in again.
+    std::shared_mutex _playerbotsAIMutex;
+    std::unordered_map<Player*, std::shared_ptr<PlayerbotAI>> _playerbotsAIMap;
     std::unordered_map<ObjectGuid, PlayerbotAIBase*> _playerbotsMgrMap;
 };
 

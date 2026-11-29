@@ -52,6 +52,7 @@
 #include "Playerbots.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotGuildMgr.h"
+#include "PlayerbotWorldThreadProcessor.h"
 #include "PlayerbotSpec.h"
 #include "PerformanceMonitor.h"
 #include "RandomPlayerbotMgr.h"
@@ -92,6 +93,48 @@ static bool HasConfiguredTaxiCheat()
         return false;
     }();
     return value;
+}
+
+namespace
+{
+// Sending initial login packets can re-enter the bot hook before login has finished.
+// Resolve the player again on the world thread instead of retaining a login-stack pointer.
+class BotTimeSyncResponseOperation final : public PlayerbotOperation
+{
+public:
+    BotTimeSyncResponseOperation(ObjectGuid guid, uint32 accountId, uint32 counter, uint32 clientTicks)
+        : _guid(guid), _accountId(accountId), _counter(counter), _clientTicks(clientTicks) {}
+
+    bool Execute() override
+    {
+        Player* player = ObjectAccessor::FindConnectedPlayer(_guid);
+        if (!player || !player->IsInWorld() || player->IsDuringRemoveFromWorld())
+            return false;
+
+        WorldSession* session = player->GetSession();
+        if (!session || session->GetPlayer() != player || session->GetAccountId() != _accountId ||
+            !session->IsBot() || session->PlayerLoading() || session->PlayerLogout())
+            return false;
+
+        PlayerbotAI* ai = GET_PLAYERBOT_AI(player);
+        if (!ai || ai->IsRealPlayer())
+            return false;
+
+        WorldPacket response(CMSG_TIME_SYNC_RESP, 8);
+        response << _counter << _clientTicks;
+        session->HandleTimeSyncResp(response);
+        return true;
+    }
+
+    ObjectGuid GetBotGuid() const override { return _guid; }
+    std::string GetName() const override { return "Bot time sync response"; }
+
+private:
+    ObjectGuid _guid;
+    uint32 _accountId;
+    uint32 _counter;
+    uint32 _clientTicks;
+};
 }
 
 PlayerbotChatHandler::PlayerbotChatHandler(Player* pMasterPlayer) : ChatHandler(pMasterPlayer->GetSession())
@@ -2904,15 +2947,17 @@ void PlayerbotAI::HandleBotOutgoingPacket(WorldPacket const& packet)
         if (IsRealPlayer())
             break;
 
-        WorldPacket p = packet;
-        uint32 counter;
-        p >> counter;
-        uint32 clientTicks = time(NULL);
-        WorldPacket packet(CMSG_TIME_SYNC_RESP);
-        packet.rpos(0);
-        packet << counter << clientTicks;
+        WorldSession* session = bot->GetSession();
+        if (!session || session->GetPlayer() != bot || session->PlayerLogout() || packet.size() < sizeof(uint32))
+            break;
 
-        bot->GetSession()->HandleTimeSyncResp(packet);
+        WorldPacket request = packet;
+        uint32 counter;
+        request >> counter;
+        // The real client reports milliseconds, not Unix seconds. Dispatch after login/map updates,
+        // when SendTimeSync has also finished recording its send timestamp.
+        PlayerbotWorldThreadProcessor::instance().QueueOperation(
+            std::make_unique<BotTimeSyncResponseOperation>(bot->GetGUID(), session->GetAccountId(), counter, getMSTime()));
         break;
     }
     default:

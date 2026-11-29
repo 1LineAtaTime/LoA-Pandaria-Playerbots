@@ -138,6 +138,13 @@ void PlayerbotHolder::HandlePlayerBotLoginCallback(PlayerbotLoginQueryHolder con
 {
     uint32 botAccountId = holder.GetAccountId();
     ObjectGuid botGUID = holder.GetGuid();
+    // Different holders can request the same character before either query completes.
+    // Recheck on the world thread immediately before creating a second Player instance.
+    if (ObjectAccessor::FindConnectedPlayer(botGUID))
+    {
+        botLoading.erase(botGUID);
+        return;
+    }
 
     // At login DBC locale should be what the server is set to use by default (as spells etc are hardcoded to ENUS this
     // allows channels to work as intended)
@@ -297,24 +304,6 @@ void PlayerbotHolder::LogoutAllBots()
             continue;
 
         LogoutPlayerBot(bot->GetGUID());
-    }
-
-    // #503: a selfbot's AI dies with its player. AC deletes it from MiscScript::OnDestructPlayer (AC Script/Playerbots.cpp:
-    // 400-406) and its ~PlayerbotAI erases the map entry; this core has no player-destruct hook, so it is done here, from the
-    // WorldSession::LogoutPlayer -> OnPlayerbotLogout call (m_playerLogout is already set there; a CMSG_LOGOUT_REQUEST that can
-    // still be cancelled does not set it). Without this the next login of the same character would find the freed player's AI.
-    if (PlayerbotMgr* mgr = dynamic_cast<PlayerbotMgr*>(this))
-    {
-        Player* master = mgr->GetMaster();
-        if (master && master->GetSession() && master->GetSession()->PlayerLogout())
-        {
-            PlayerbotAI* selfAI = GET_PLAYERBOT_AI(master);
-            if (selfAI && selfAI->IsRealPlayer())
-            {
-                sPlayerbotsMgr->RemovePlayerBotData(master->GetGUID(), true);
-                delete selfAI;
-            }
-        }
     }
 }
 
@@ -485,9 +474,9 @@ void PlayerbotHolder::DisablePlayerBot(ObjectGuid guid)
         //        delete target;
         //}
 
-        { std::unique_lock<std::shared_mutex> guard(playerBotsMutex); playerBots.erase(guid); }  // deletes bot player ptr inside this WorldSession PlayerBotMap
-
-        delete botAI;
+        // OnPlayerbotLogout releases the registered AI after holder cleanup.
+        std::unique_lock<std::shared_mutex> guard(playerBotsMutex);
+        playerBots.erase(guid);
     }
 }
 
@@ -1026,11 +1015,10 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
     //    entry is erased here before the delete; otherwise GET_PLAYERBOT_AI(master) would return a freed AI.
     if (!strcmp(cmd, "self") && master)
     {
-        if (PlayerbotAI* selfAI = GET_PLAYERBOT_AI(master))
+        if (GET_PLAYERBOT_AI(master))
         {
             messages.push_back("Disable player botAI");
-            sPlayerbotsMgr->RemovePlayerBotData(master->GetGUID(), true);
-            delete selfAI;
+            sPlayerbotsMgr->RemovePlayerbotAI(master);
         }
         else if (sPlayerbotAIConfig->selfBotLevel == 0)
             messages.push_back("Self-bot is disabled");
@@ -1251,7 +1239,7 @@ PlayerbotMgr::PlayerbotMgr(Player* const master) : PlayerbotHolder(), master(mas
 PlayerbotMgr::~PlayerbotMgr()
 {
     if (master)
-        sPlayerbotsMgr->RemovePlayerBotData(master->GetGUID(), false);
+        sPlayerbotsMgr->RemovePlayerbotMgr(this);
 }
 
 void PlayerbotMgr::UpdateAIInternal(uint32 elapsed, bool /*minimal*/)
@@ -1495,14 +1483,15 @@ void PlayerbotMgr::CheckTellErrors(uint32 elapsed)
     errors.clear();
 }
 
+PlayerbotsMgr::PlayerbotsMgr() = default;
+PlayerbotsMgr::~PlayerbotsMgr() = default;
+
 void PlayerbotsMgr::AddPlayerbotData(Player* player, bool isBotAI)
 {
     if (!player)
     {
         return;
     }
-    // If the guid already exists in the map, remove it
-
     if (!isBotAI)
     {
         std::unordered_map<ObjectGuid, PlayerbotAIBase*>::iterator itr = _playerbotsMgrMap.find(player->GetGUID());
@@ -1517,53 +1506,52 @@ void PlayerbotsMgr::AddPlayerbotData(Player* player, bool isBotAI)
     }
     else
     {
-        std::unordered_map<ObjectGuid, PlayerbotAIBase*>::iterator itr = _playerbotsAIMap.find(player->GetGUID());
-        if (itr != _playerbotsAIMap.end())
+        // Construction may call back into the module. Publish only the complete AI.
         {
-            _playerbotsAIMap.erase(itr);
+            std::shared_lock<std::shared_mutex> lock(_playerbotsAIMutex);
+            if (_playerbotsAIMap.find(player) != _playerbotsAIMap.end())
+                return;
         }
-        PlayerbotAI* botAI = new PlayerbotAI(player);
-        ASSERT(_playerbotsAIMap.emplace(player->GetGUID(), botAI).second);
+        auto ai = std::make_shared<PlayerbotAI>(player);
+        std::unique_lock<std::shared_mutex> lock(_playerbotsAIMutex);
+        _playerbotsAIMap.try_emplace(player, std::move(ai));
     }
 }
 
-void PlayerbotsMgr::RemovePlayerBotData(ObjectGuid const& guid, bool is_AI)
+void PlayerbotsMgr::RemovePlayerbotAI(Player* player)
 {
-    if (is_AI)
+    // Erase before destroying. Destructor callbacks must see an unregistered AI.
+    std::shared_ptr<PlayerbotAI> removed;
     {
-        std::unordered_map<ObjectGuid, PlayerbotAIBase*>::iterator itr = _playerbotsAIMap.find(guid);
-        if (itr != _playerbotsAIMap.end())
-        {
-            _playerbotsAIMap.erase(itr);
-        }
+        std::unique_lock<std::shared_mutex> lock(_playerbotsAIMutex);
+        auto it = _playerbotsAIMap.find(player);
+        if (it == _playerbotsAIMap.end())
+            return;
+        removed = std::move(it->second);
+        _playerbotsAIMap.erase(it);
     }
-    else
-    {
-        std::unordered_map<ObjectGuid, PlayerbotAIBase*>::iterator itr = _playerbotsMgrMap.find(guid);
-        if (itr != _playerbotsMgrMap.end())
-        {
-            _playerbotsMgrMap.erase(itr);
-        }
-    }
+}
+
+void PlayerbotsMgr::RemovePlayerbotMgr(PlayerbotMgr* mgr)
+{
+    auto it = _playerbotsMgrMap.find(mgr->GetMaster()->GetGUID());
+    if (it != _playerbotsMgrMap.end() && it->second == mgr)
+        _playerbotsMgrMap.erase(it);
 }
 
 PlayerbotAI* PlayerbotsMgr::GetPlayerbotAI(Player* player)
 {
-    if (!(sPlayerbotAIConfig->enabled) || !player)
-    {
-        return nullptr;
-    }
-    // if (player->GetSession()->isLogingOut() || player->IsDuringRemoveFromWorld()) {
-    //     return nullptr;
-    // }
-    auto itr = _playerbotsAIMap.find(player->GetGUID());
-    if (itr != _playerbotsAIMap.end())
-    {
-        if (itr->second->IsBotAI())
-            return reinterpret_cast<PlayerbotAI*>(itr->second);
-    }
+    return AcquirePlayerbotAI(player).get();
+}
 
-    return nullptr;
+std::shared_ptr<PlayerbotAI> PlayerbotsMgr::AcquirePlayerbotAI(Player* player)
+{
+    if (!sPlayerbotAIConfig->enabled || !player)
+        return nullptr;
+
+    std::shared_lock<std::shared_mutex> lock(_playerbotsAIMutex);
+    auto it = _playerbotsAIMap.find(player);
+    return it != _playerbotsAIMap.end() ? it->second : nullptr;
 }
 
 PlayerbotMgr* PlayerbotsMgr::GetPlayerbotMgr(Player* player)
@@ -1575,8 +1563,9 @@ PlayerbotMgr* PlayerbotsMgr::GetPlayerbotMgr(Player* player)
     auto itr = _playerbotsMgrMap.find(player->GetGUID());
     if (itr != _playerbotsMgrMap.end())
     {
-        if (!itr->second->IsBotAI())
-            return reinterpret_cast<PlayerbotMgr*>(itr->second);
+        auto* mgr = static_cast<PlayerbotMgr*>(itr->second);
+        if (mgr->GetMaster() == player)
+            return mgr;
     }
 
     return nullptr;

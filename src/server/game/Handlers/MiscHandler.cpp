@@ -1912,7 +1912,11 @@ void WorldSession::HandleTimeSyncResp(WorldPacket& recvData)
     }
 
     if (counter != _player->m_timeSyncQueue.front())
+    {
+        // A deferred bot response may outlive its request. Never pop another pending request.
         TC_LOG_DEBUG("network", "Wrong time sync counter from player %s (cheater?)", _player->GetName().c_str());
+        return;
+    }
 
     TC_LOG_DEBUG("network", "Time sync received: counter %u, client ticks %u, time since last sync %u", counter, clientTicks, clientTicks - _player->m_timeSyncClient);
 

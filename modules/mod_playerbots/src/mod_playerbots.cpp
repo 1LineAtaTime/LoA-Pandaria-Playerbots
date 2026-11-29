@@ -214,6 +214,9 @@ public:
         }
 
         sRandomPlayerbotMgr->OnPlayerLogout(player);
+        // The holder may already have erased this bot before calling WorldSession::LogoutPlayer.
+        // Always detach by the departing instance while its Player and session are still alive.
+        sPlayerbotsMgr->RemovePlayerbotAI(player);
     }
 
     void OnPlayerbotLogoutBots() override { sRandomPlayerbotMgr->LogoutAllBots(); }
@@ -370,7 +373,8 @@ public:
 
     void OnAfterUpdate(Player* player, uint32 diff) override
     {
-        if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(player))
+        // Keep this instance's AI alive until its map update returns.
+        if (auto botAI = sPlayerbotsMgr->AcquirePlayerbotAI(player))
         {
             botAI->UpdateAI(diff);
         }
