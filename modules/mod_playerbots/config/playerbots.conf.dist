@@ -213,8 +213,8 @@ AiPlayerbot.FreeFood = 1
 AiPlayerbot.AllowInitOnPlayerAccounts = 0
 
 # Restrict which init commands non-GM players can use on eligible targets.
-# 1 = allow only init=auto (default), 0 = allow manual and automatic initialization.
-AiPlayerbot.AutoInitOnly = 1
+# 0 = allow manual and automatic initialization (default), 1 = allow only init=auto.
+AiPlayerbot.AutoInitOnly = 0
 
 # Maximum equipment quality for non-GM manual init when AutoInitOnly = 0.
 # Use a quality name: white/common, green/uncommon, blue/rare, epic/purple (default), legendary/yellow.
