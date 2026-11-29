@@ -279,7 +279,7 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 elapsed, bool /*minimal*/)
                 break;
         }
 
-        if (loginBots && botLoading.empty())
+        if (loginBots && botLoading->empty())
         {
             loginBots += updateBots;
             loginBots = std::min(loginBots, maxNewBots);

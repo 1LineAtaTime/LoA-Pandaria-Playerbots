@@ -54,35 +54,34 @@
 #include "Log.h"
 
 
-// #161: ".npcbot addclass" used to randomize and equip the added bot from a detached std::thread, off the
-// world thread. Record the request here and apply it in PlayerbotMgr::OnBotLoginInternal, which runs on the
-// world thread once the bot is in the world (AC queues the same work onto its world-thread processor).
-static std::mutex sAddclassMutex;
-static std::map<ObjectGuid, uint32> sAddclassPending; // bot guid -> master level at the time of the command
-
 PlayerbotHolder::PlayerbotHolder() : PlayerbotAIBase(false) {}
 class PlayerbotLoginQueryHolder : public LoginQueryHolder
 {
 private:
     uint32 masterAccountId;
-    PlayerbotHolder* playerbotHolder;
 
 public:
-    PlayerbotLoginQueryHolder(PlayerbotHolder* playerbotHolder, uint32 masterAccount, uint32 accountId, ObjectGuid guid)
+    PlayerbotLoginQueryHolder(uint32 masterAccount, uint32 accountId, ObjectGuid guid)
         : LoginQueryHolder(accountId, guid)
         , masterAccountId(masterAccount)
-        , playerbotHolder(playerbotHolder)
     {
     }
 
     uint32 GetMasterAccountId() const { return masterAccountId; }
-    PlayerbotHolder* GetPlayerbotHolder() { return playerbotHolder; }
 };
 
-void PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId)
+namespace
+{
+bool CanControlGuildBot(Player const* master, ObjectGuid::LowType guildId)
+{
+    return sPlayerbotAIConfig->allowGuildBots && master && guildId && master->GetGuildId() == guildId;
+}
+}
+
+void PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId, uint32 addclassLevel)
 {
     // bot is loading
-    if (botLoading.find(playerGuid) != botLoading.end())
+    if (botLoading->contains(playerGuid))
     {
         TC_LOG_DEBUG("playerbots", "Bot %u is already loading", playerGuid.GetCounter());
         return;
@@ -112,7 +111,7 @@ void PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId
         WorldSession* masterSession = sWorld->FindSession(masterAccountId);
         Player* masterPlayer = masterSession ? masterSession->GetPlayer() : nullptr;
         ObjectGuid::LowType const guildId = sCharacterCache->GetCharacterGuildIdByGuid(playerGuid);
-        if (!masterPlayer || !guildId || guildId != masterPlayer->GetGuildId())
+        if (!CanControlGuildBot(masterPlayer, guildId))
         {
             std::string botName;
             sCharacterCache->GetCharacterNameByGuid(playerGuid, botName);
@@ -125,18 +124,20 @@ void PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId
     }
 
     // will be delete in WorldSession
-    std::shared_ptr<PlayerbotLoginQueryHolder> holder = std::make_shared<PlayerbotLoginQueryHolder>(this, masterAccountId, accountId, playerGuid);
+    std::shared_ptr<PlayerbotLoginQueryHolder> holder = std::make_shared<PlayerbotLoginQueryHolder>(masterAccountId, accountId, playerGuid);
     if (!holder->Initialize())
     {
         TC_LOG_ERROR("playerbots", "Holder initialize failed");
         return;
     }
 
-    botLoading.insert(playerGuid);
+    botLoading->emplace(playerGuid, addclassLevel);
 
-    sWorld->AddQueryHolderCallback(CharacterDatabase.DelayQueryHolder(holder)).AfterComplete([this](SQLQueryHolderBase const& holder)
+    // The requesting holder may have logged out before the world thread receives the query result.
+    sWorld->AddQueryHolderCallback(CharacterDatabase.DelayQueryHolder(holder)).AfterComplete([this, pending = std::weak_ptr{botLoading}](SQLQueryHolderBase const& result)
     {
-            HandlePlayerBotLoginCallback(static_cast<PlayerbotLoginQueryHolder const&>(holder));
+        if (!pending.expired())
+            HandlePlayerBotLoginCallback(static_cast<PlayerbotLoginQueryHolder const&>(result));
     });
 }
 
@@ -148,7 +149,23 @@ void PlayerbotHolder::HandlePlayerBotLoginCallback(PlayerbotLoginQueryHolder con
     // Recheck on the world thread immediately before creating a second Player instance.
     if (ObjectAccessor::FindConnectedPlayer(botGUID))
     {
-        botLoading.erase(botGUID);
+        botLoading->erase(botGUID);
+        return;
+    }
+
+    uint32 const masterAccount = holder.GetMasterAccountId();
+    WorldSession* masterSession = masterAccount ? sWorld->FindSession(masterAccount) : nullptr;
+    Player* masterPlayer = masterSession ? masterSession->GetPlayer() : nullptr;
+    bool const guildAccessRequired = botAccountId != masterAccount && !sPlayerbotAIConfig->IsInRandomAccountList(botAccountId);
+    auto const pending = botLoading->find(botGUID);
+    if (pending == botLoading->end())
+        return;
+    bool const addclass = pending->second != 0;
+    auto const guildId = sCharacterCache->GetCharacterGuildIdByGuid(botGUID);
+    if ((guildAccessRequired && !CanControlGuildBot(masterPlayer, guildId)) ||
+        (addclass && guildId && PlayerbotGuildMgr::instance().IsRealGuild(guildId)))
+    {
+        botLoading->erase(botGUID);
         return;
     }
 
@@ -165,56 +182,41 @@ void PlayerbotHolder::HandlePlayerBotLoginCallback(PlayerbotLoginQueryHolder con
         TC_LOG_DEBUG("playerbots", "Bot player could not be loaded for account ID: %u", botAccountId);
         botSession->LogoutPlayer(true);
         delete botSession;
-        botLoading.erase(botGUID);
+        botLoading->erase(botGUID);
         return;
     }
 
-    uint32 masterAccount = holder.GetMasterAccountId();
-    WorldSession* masterSession = masterAccount ? sWorld->FindSession(masterAccount) : nullptr;
-
-    // Check if masterSession->GetPlayer() is valid
-    Player* masterPlayer = masterSession ? masterSession->GetPlayer() : nullptr;
-    if (masterSession && !masterPlayer)
-    {
-        TC_LOG_DEBUG("playerbots", "Master session found but no player is associated for master account ID: %u", masterAccount);
-    }
-
+    masterSession = masterAccount ? sWorld->FindSession(masterAccount) : nullptr;
+    masterPlayer = masterSession ? masterSession->GetPlayer() : nullptr;
     std::ostringstream out;
     bool allowed = true;
-    if (botAccountId == masterAccount)
+    if (guildAccessRequired || addclass)
     {
-        allowed = true;
+        // Login hooks can change the live roster after the login query took its snapshot.
+        auto const currentGuildId = sCharacterCache->GetCharacterGuildIdByGuid(botGUID);
+        if (guildAccessRequired)
+            allowed = CanControlGuildBot(masterPlayer, currentGuildId) && bot->GetGuildId() == currentGuildId;
+        if (addclass && ((currentGuildId && PlayerbotGuildMgr::instance().IsRealGuild(currentGuildId)) ||
+            PlayerbotGuildMgr::instance().IsRealGuild(bot)))
+            allowed = false;
     }
-    else if (masterSession /* && sPlayerbotAIConfig->allowGuildBots*/ && bot->GetGuildId() != 0 && bot->GetGuildId() == masterPlayer->GetGuildId())
-    {
-        allowed = true;
-    }
-    else if (sPlayerbotAIConfig->IsInRandomAccountList(botAccountId))
-    {
-        allowed = true;
-    }
-    else
-    {
-        allowed = false;
+    if (!allowed)
         out << "Failure: You are not allowed to control bot " << bot->GetName().c_str();
-    }
 
     if (allowed && masterSession && masterPlayer)
     {
         PlayerbotMgr* mgr = GET_PLAYERBOT_MGR(masterPlayer);
         if (!mgr)
         {
-            TC_LOG_DEBUG("playerbots", "PlayerbotMgr not found for master player with GUID: %u", masterPlayer->GetGUID().GetCounter());
+            allowed = false;
+            out << "Failure: Playerbot manager unavailable";
         }
-
-        uint32 count = mgr->GetPlayerbotsCount();
-        uint32 cls_count = mgr->GetPlayerbotsCountByClass(bot->GetClass());
-        if (count >= sPlayerbotAIConfig->maxAddedBots)
+        else if (mgr->GetPlayerbotsCount() >= sPlayerbotAIConfig->maxAddedBots)
         {
             allowed = false;
             out << "Failure: You have added too many bots";
         }
-        else if (cls_count >= sPlayerbotAIConfig->maxAddedBotsPerClass)
+        else if (mgr->GetPlayerbotsCountByClass(bot->GetClass()) >= sPlayerbotAIConfig->maxAddedBotsPerClass)
         {
             allowed = false;
             out << "Failure: You have added too many bots for this class";
@@ -235,7 +237,7 @@ void PlayerbotHolder::HandlePlayerBotLoginCallback(PlayerbotLoginQueryHolder con
         delete botSession;
     }
 
-    botLoading.erase(botGUID);
+    botLoading->erase(botGUID);
 }
 
 std::vector<Player*> PlayerbotHolder::GetPlayerBotsSnapshot() const
@@ -1018,7 +1020,7 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
         for (size_t i = 0; i < guidCache.size(); i++)
         {
             ObjectGuid guid = guidCache[i];
-            if (botLoading.find(guid) != botLoading.end())
+            if (botLoading->contains(guid))
                 continue;
             if (ObjectAccessor::FindConnectedPlayer(guid))
                 continue;
@@ -1027,11 +1029,7 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
             if (guildId && PlayerbotGuildMgr::instance().IsRealGuild(guildId))
                 continue;
 
-            {
-                std::lock_guard<std::mutex> lock(sAddclassMutex);
-                sAddclassPending[guid] = master->GetLevel();
-            }
-            AddPlayerBot(guid, master->GetSession()->GetAccountId());
+            AddPlayerBot(guid, master->GetSession()->GetAccountId(), master->GetLevel());
             
             messages.push_back("Add class " + std::string(charname));
             return messages;
@@ -1416,16 +1414,8 @@ void PlayerbotMgr::OnBotLoginInternal(Player* const bot)
     //botAI->ResetStrategies();
 
     // #161: apply a pending ".npcbot addclass" init here, on the world thread
-    uint32 addclassLevel = 0;
-    {
-        std::lock_guard<std::mutex> lock(sAddclassMutex);
-        auto it = sAddclassPending.find(bot->GetGUID());
-        if (it != sAddclassPending.end())
-        {
-            addclassLevel = it->second;
-            sAddclassPending.erase(it);
-        }
-    }
+    auto const pending = botLoading->find(bot->GetGUID());
+    uint32 const addclassLevel = pending != botLoading->end() ? pending->second : 0;
     if (addclassLevel)
     {
         sRandomPlayerbotMgr->SetValue(bot, "level", addclassLevel);

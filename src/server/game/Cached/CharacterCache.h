@@ -23,6 +23,8 @@
 #include "Optional.h"
 #include <string>
 
+class TransactionCallback;
+
 struct CharacterCacheEntry
 {
     ObjectGuid Guid;
@@ -33,7 +35,6 @@ struct CharacterCacheEntry
     uint8 Sex;
     uint8 Level;
     uint8 MailCount;
-    ObjectGuid::LowType GuildId;
     //std::array<uint32, MAX_ARENA_SLOT> ArenaTeamId;
     ObjectGuid GroupGuid;
 };
@@ -47,6 +48,8 @@ class TC_GAME_API CharacterCache
 
         void LoadCharacterCacheStorage();
         void RefreshCacheEntry(uint32 lowGuid);
+        void RegisterCharacterAfterCreate(ObjectGuid guid, uint32 accountId, TransactionCallback&& save);
+        void ProcessPendingCreates();
 
         void AddCharacterCacheEntry(ObjectGuid const& guid, uint32 accountId, std::string const& name, uint8 gender, uint8 race, uint8 playerClass, uint8 level);
         void DeleteCharacterCacheEntry(ObjectGuid const& guid, std::string const& name);

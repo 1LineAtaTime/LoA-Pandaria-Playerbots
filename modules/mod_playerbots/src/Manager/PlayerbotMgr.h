@@ -14,7 +14,7 @@
 
 #include <memory>
 #include <shared_mutex>
-#include <unordered_set>
+#include <unordered_map>
 #include <vector>
 
 class ChatHandler;
@@ -32,7 +32,7 @@ public:
     PlayerbotHolder();
     virtual ~PlayerbotHolder() {};
 
-    void AddPlayerBot(ObjectGuid guid, uint32 masterAccountId);
+    void AddPlayerBot(ObjectGuid guid, uint32 masterAccountId, uint32 addclassLevel = 0);
     void HandlePlayerBotLoginCallback(PlayerbotLoginQueryHolder const& holder);
 
     void LogoutPlayerBot(ObjectGuid guid);
@@ -72,7 +72,9 @@ protected:
     virtual void OnBotLoginInternal(Player* const bot) = 0;
 
     PlayerBotMap playerBots;
-    std::unordered_set<ObjectGuid> botLoading;
+    // A nonzero value is the level requested by addclass on this holder.
+    using PendingBotLogins = std::unordered_map<ObjectGuid, uint32>;
+    std::shared_ptr<PendingBotLogins> const botLoading = std::make_shared<PendingBotLogins>();
 
     /// Guards playerBots. Held exclusively for insert/erase, shared for the snapshot above.
     mutable std::shared_mutex playerBotsMutex;

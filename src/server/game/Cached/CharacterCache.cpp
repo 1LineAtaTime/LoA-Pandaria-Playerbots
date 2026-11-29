@@ -16,15 +16,24 @@
 */
 
 #include "CharacterCache.h"
+#include "AsyncCallbackProcessor.h"
 #include "DatabaseEnv.h"
 #include "Log.h"
 #include "Player.h"
 #include "Timer.h"
+#include "Transaction.h"
 #include "World.h"
+#include <mutex>
 #include <unordered_map>
+#include <utility>
 
 namespace
 {
+    std::mutex _pendingCreatesMutex;
+    AsyncCallbackProcessor<TransactionCallback> _pendingCreates;
+    // Guild rosters can change before a newly created character reaches the name cache.
+    std::mutex _guildMembershipMutex;
+    std::unordered_map<ObjectGuid, ObjectGuid::LowType> _guildMemberships;
     std::unordered_map<ObjectGuid, CharacterCacheEntry> _characterCacheStore;
     std::unordered_map<std::string, CharacterCacheEntry*> _characterCacheByNameStore;
 }
@@ -89,6 +98,29 @@ void CharacterCache::LoadCharacterCacheStorage()
     TC_LOG_INFO("server.loading", " ");
 }
 
+void CharacterCache::RegisterCharacterAfterCreate(ObjectGuid guid, uint32 accountId, TransactionCallback&& save)
+{
+    std::lock_guard<std::mutex> lock(_pendingCreatesMutex);
+    _pendingCreates.AddCallback(std::move(save)).AfterComplete([this, guid, accountId](bool committed)
+    {
+        if (!committed)
+            return;
+
+        // The character may have been renamed or deleted before the world thread observes the commit.
+        if (CharacterNameData const* data = sWorld->GetCharacterNameData(guid))
+        {
+            uint32 const currentAccount = data->m_accountID.IsEmpty() ? accountId : data->m_accountID.GetCounter();
+            AddCharacterCacheEntry(guid, currentAccount, data->m_name, data->m_gender, data->m_race, data->m_class, data->m_level);
+        }
+    });
+}
+
+void CharacterCache::ProcessPendingCreates()
+{
+    std::lock_guard<std::mutex> lock(_pendingCreatesMutex);
+    _pendingCreates.ProcessReadyCallbacks();
+}
+
 void CharacterCache::RefreshCacheEntry(uint32 lowGuid)
 {
     QueryResult result = CharacterDatabase.PQuery("SELECT guid, name, account, race, gender, class, level FROM characters WHERE guid = %u", lowGuid);
@@ -129,7 +161,6 @@ void CharacterCache::AddCharacterCacheEntry(ObjectGuid const& guid, uint32 accou
     data.Sex = gender;
     data.Class = playerClass;
     data.Level = level;
-    data.GuildId = 0;                           // Will be set in guild loading or guild setting
     //for (uint8 i = 0; i < MAX_ARENA_SLOT; ++i)
     //{
     //    data.ArenaTeamId[i] = 0; // Will be set in arena teams loading
@@ -196,13 +227,11 @@ void CharacterCache::UpdateCharacterAccountId(ObjectGuid const& guid, uint32 acc
 
 void CharacterCache::UpdateCharacterGuildId(ObjectGuid const& guid, ObjectGuid::LowType guildId)
 {
-    auto itr = _characterCacheStore.find(guid);
-    if (itr == _characterCacheStore.end())
-    {
-        return;
-    }
-
-    itr->second.GuildId = guildId;
+    std::lock_guard<std::mutex> lock(_guildMembershipMutex);
+    if (guildId)
+        _guildMemberships[guid] = guildId;
+    else
+        _guildMemberships.erase(guid);
 }
 
 /*void CharacterCache::UpdateCharacterArenaTeamId(ObjectGuid const& guid, uint8 slot, uint32 arenaTeamId)
@@ -349,13 +378,9 @@ uint8 CharacterCache::GetCharacterLevelByGuid(ObjectGuid guid) const
 
 ObjectGuid::LowType CharacterCache::GetCharacterGuildIdByGuid(ObjectGuid guid) const
 {
-    auto itr = _characterCacheStore.find(guid);
-    if (itr == _characterCacheStore.end())
-    {
-        return 0;
-    }
-
-    return itr->second.GuildId;
+    std::lock_guard<std::mutex> lock(_guildMembershipMutex);
+    auto const itr = _guildMemberships.find(guid);
+    return itr == _guildMemberships.end() ? 0 : itr->second;
 }
 
 /*uint32 CharacterCache::GetCharacterArenaTeamIdByGuid(ObjectGuid guid, uint8 type) const

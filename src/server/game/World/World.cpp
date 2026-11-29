@@ -4081,6 +4081,7 @@ uint64 World::getWorldState(uint32 index) const
 
 void World::ProcessQueryCallbacks()
 {
+    sCharacterCache->ProcessPendingCreates();
     _queryProcessor.ProcessReadyCallbacks();
     _queryHolderProcessor.ProcessReadyCallbacks();
     // PreparedQueryResult result;
