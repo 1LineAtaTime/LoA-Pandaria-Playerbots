@@ -210,7 +210,7 @@ AiPlayerbot.FreeFood = 1
 
 # Allow non-GM players to initialize player-account alts logged in as bots under their control.
 # 0 = exclude player accounts (default), 1 = allow eligible alts. Applies to every init= command.
-AiPlayerbot.AllowInitOnPlayerAccounts = 0
+AiPlayerbot.AllowInitOnAltBots = 0
 
 # Restrict which init commands non-GM players can use on eligible targets.
 # 0 = allow manual and automatic initialization (default), 1 = allow only init=auto.

@@ -809,7 +809,7 @@ std::string const PlayerbotHolder::ProcessBotCommand(std::string const cmd, Obje
                 if (!session)
                     return "bot not found";
                 bool const randomAccount = sPlayerbotAIConfig->IsInRandomAccountList(session->GetAccountId());
-                if (!randomAccount && !sConfigMgr->GetBoolDefault("AiPlayerbot.AllowInitOnPlayerAccounts", false, true))
+                if (!randomAccount && !sConfigMgr->GetBoolDefault("AiPlayerbot.AllowInitOnAltBots", false, true))
                     return "init is not allowed on player accounts";
                 if (!session->IsBot() || session->GetPlayer() != bot || session->PlayerLogout() ||
                     master != ObjectAccessor::FindConnectedPlayer(masterguid))
