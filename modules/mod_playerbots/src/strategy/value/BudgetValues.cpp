@@ -14,6 +14,7 @@
 // and ItemSubClassToDurabilityMultiplierId() is an inline in ItemPrototype.h.
 #include "DBCStores.h"
 #include "ObjectMgr.h"
+#include "BotTrainer.h"
 #include "Player.h"
 #include "Playerbots.h"
 
@@ -134,11 +135,7 @@ uint32 TrainCostValue::Calculate()
         if (!trainer)
             continue;
 
-        // AC's `trainer->GetTrainerType() != Trainer::Type::Class || !trainer->IsTrainerValidForPlayer(bot)`.
-        // IsTrainerValidForPlayer() has no counterpart on this core; TrainerAction.cpp:216-227
-        // establishes GetTrainerSpellState(...) == TRAINER_SPELL_GREEN as this fork's equivalent of
-        // AC's CanTeachSpell/IsTrainerSpellAllowedForBot pair.
-        if (trainer->trainerType != classTrainer)
+        if (trainer->trainerType != classTrainer || !BotTrainer::CanTrainClass(*bot, &itr->second))
             continue;
 
         // AC walks trainer->GetSpells() and re-looks-up each SpellId via GetSpell(); the map is
@@ -149,7 +146,7 @@ uint32 TrainCostValue::Calculate()
         {
             TrainerSpell const* trainerSpell = &spell->second;
 
-            if (bot->GetTrainerSpellState(trainerSpell) != TRAINER_SPELL_GREEN)
+            if (!BotTrainer::CanLearnSpell(*bot, *trainerSpell))
                 continue;
 
             if (spells.find(trainerSpell->spell) != spells.end())
