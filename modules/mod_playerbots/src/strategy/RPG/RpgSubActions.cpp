@@ -34,7 +34,7 @@
  *  - RpgTrainAction::isPossible: AC's Trainer::Trainer / GetTrainer / IsTrainerValidForPlayer / CanTeachSpell do not
  *    exist on this core. Same adaptation as strategy/actions/TrainerAction.cpp:5-93 and its isPossible (:182-205):
  *    sObjectMgr->GetNpcTrainerSpells(entry) (ObjectMgr.h:1640) -> TrainerSpellData::spellList, spell validity =
- *    bot->GetTrainerSpellState(spell) == TRAINER_SPELL_GREEN (Player.h:2019; level/skill/class/race/prereq),
+ *    the same bot trainer checks used by TrainerAction,
  *    MoneyCost -> spellCost, reputation discount via Player::GetReputationPriceDiscount(Creature const*)
  *    (Player.h:1650, takes the live creature instead of AC's FactionTemplateEntry; no loaded creature -> not possible).
  *  - AREA_FLAG_ALLOW_DUELS: AreaTableEntry::flags is `Flags` on 5.4.8 (the core duel check is
@@ -61,6 +61,7 @@
 #include "DBCEnums.h"
 #include "ItemVisitors.h"
 #include "ObjectMgr.h"
+#include "BotTrainer.h"
 #include "PlayerTaxi.h"
 #include "RpgAction.h"
 #include "TradeData.h"
@@ -397,11 +398,8 @@ bool RpgTrainAction::isPossible()
     // 5.4.8: AC `Trainer::Trainer* trainer = sObjectMgr->GetTrainer(cinfo->Entry)` -> the npc_trainer cache
     // (ObjectMgr.h:1640), see the file header.
     TrainerSpellData const* trainer = sObjectMgr->GetNpcTrainerSpells(cinfo->Entry);
-    if (!trainer)
+    if (!trainer || !BotTrainer::CanTrainClass(*bot, cinfo))
         return false;
-
-    // AC trainer->IsTrainerValidForPlayer(bot) is subsumed by the per-spell Player::GetTrainerSpellState check below
-    // (class/race/skill/level), as in strategy/actions/TrainerAction.cpp:5-93.
 
     // 5.4.8: GetReputationPriceDiscount takes the Creature (Player.h:1650); AC passes the template's faction.
     Creature* creature = gp.GetCreature();
@@ -416,7 +414,7 @@ bool RpgTrainAction::isPossible()
         TrainerSpell const* trainerSpell = &ref->second;
 
         // AC trainer->CanTeachSpell(bot, trainerSpell)
-        if (bot->GetTrainerSpellState(trainerSpell) != TRAINER_SPELL_GREEN)
+        if (!BotTrainer::CanLearnSpell(*bot, *trainerSpell))
             continue;
 
         // AC trainerSpell->MoneyCost

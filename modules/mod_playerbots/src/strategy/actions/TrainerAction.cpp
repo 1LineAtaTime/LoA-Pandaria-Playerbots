@@ -17,15 +17,7 @@
  *    in Factory/BotFactory.cpp:466-541 (InitAvailableSpells, issue #230) already walks, so this action
  *    reuses the same primitive rather than re-porting the learning path.
  *
- *  - CanTeachSpell + PlayerbotFactory::IsTrainerSpellAllowedForBot collapse into one call:
- *    `bot->GetTrainerSpellState(trainerSpell)` (Entities/Player/Player.h:2019). It already enforces level,
- *    reqSkill, class, race, previous rank, required spells and the primary profession limit - the union of
- *    AC's CanTeachSpell plus IsTrainerSpellAllowedForBot (see BotFactory.cpp:454-456). AC's
- *    IsTrainerValidForPlayer (which gates on the trainer being for the player's faction/class) is subsumed:
- *    the same NPC-flag interaction gate that reaches the trainer is Player::GetTrainerSpellState's caller in
- *    the core (WorldSession::HandleTrainerBuySpellOpcode, Handlers/NPCHandler.cpp:336-420, first calls
- *    GetPlayer()->GetNPCIfCanInteractWith(guid, UNIT_NPC_FLAG_TRAINER)), so a trainer the bot may not talk
- *    to never reaches here either.
+ *  - The trainer action and the initialization sweep share trainer class and spell eligibility checks.
  *
  *  - AC Learner branch. AC casts on SPELL_EFFECT_LEARN_SPELL and LearnSpell()s otherwise
  *    (AC TrainerAction.cpp:163-166). This core's own trainer handler branches on
@@ -97,6 +89,7 @@
 // #332: AC's own NeedMoneyFor enum and budget values (was a file-local copy of the enum).
 #include "BisListMgr.h"
 #include "BotFactory.h"
+#include "BotTrainer.h"
 #include "BudgetValues.h"
 #include "ChatHelper.h"
 #include "Config.h"
@@ -197,16 +190,12 @@ bool TrainerAction::isPossible()
         return false;
 
     TrainerSpellData const* trainer = sObjectMgr->GetNpcTrainerSpells(target->GetEntry());
-    if (!trainer)
+    if (!trainer || !BotTrainer::CanTrainClass(*bot, target->GetCreatureTemplate()))
         return false;
 
-    // AC TrainerAction.cpp:67-80 walks the spell list and returns true on the first spell it is both allowed
-    // to learn and can learn. GetTrainerSpellState == TRAINER_SPELL_GREEN is the same predicate on this core
-    // (see the file header), and is exactly the gate the sweep uses (BotFactory.cpp:514). This core's enum
-    // has no YELLOW (Entities/Player/Player.h:343-348: GRAY=0 GREEN=1 RED=2 GREEN_DISABLED=10).
     for (TrainerSpellMap::const_iterator ref = trainer->spellList.begin(); ref != trainer->spellList.end(); ++ref)
     {
-        if (bot->GetTrainerSpellState(&ref->second) == TRAINER_SPELL_GREEN)
+        if (BotTrainer::CanLearnSpell(*bot, ref->second))
             return true;
     }
 
@@ -235,7 +224,7 @@ void TrainerAction::Iterate(Creature* creature, bool learnSpells, uint32 spellId
     TellHeader(creature);
 
     TrainerSpellData const* trainer = sObjectMgr->GetNpcTrainerSpells(creature->GetEntry());
-    if (!trainer)
+    if (!trainer || !BotTrainer::CanTrainClass(*bot, creature->GetCreatureTemplate()))
         return;
 
     float reputationDiscount = bot->GetReputationPriceDiscount(creature);
@@ -249,8 +238,7 @@ void TrainerAction::Iterate(Creature* creature, bool learnSpells, uint32 spellId
         if (spellId && trainerSpell->spell != spellId)
             continue;
 
-        // AC's CanTeachSpell + PlayerbotFactory::IsTrainerSpellAllowedForBot; see the file header.
-        if (bot->GetTrainerSpellState(trainerSpell) != TRAINER_SPELL_GREEN)
+        if (!BotTrainer::CanLearnSpell(*bot, *trainerSpell))
             continue;
 
         SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(trainerSpell->spell);
