@@ -6,6 +6,7 @@
 #include "AttackersValue.h"
 
 #include "CellImpl.h"
+#include "CombatManager.h"
 #include "GridObject.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
@@ -101,6 +102,23 @@ GuidVector AttackersValue::Calculate()
             {
                 result.push_back(unit->GetGUID());
             }
+        }
+    }
+    // Beyond AC, AiPlayerbot.FightBackPlayers, default on: players are never on threat lists and the "pvp" strategy is on
+    // the non-combat engine only, so an open-world bot that a player hit first had no target in combat. Add the players
+    // the bot is in PvP combat with. IsValidTarget keeps the PvP-prohibited areas, unflagged players and line of sight.
+    else if (sPlayerbotAIConfig->fightBackPlayers)
+    {
+        for (auto const& [guid, combatRef] : bot->GetCombatManager().GetPvPCombatRefs())
+        {
+            if (combatRef->IsSuppressedFor(bot))
+                continue;
+
+            Unit* other = combatRef->GetOther(bot);
+            if (other && other->IsPlayer() && bot->IsInMap(other) &&
+                bot->GetDistance2d(other) < sPlayerbotAIConfig->sightDistance && IsValidTarget(other, bot) &&
+                std::find(result.begin(), result.end(), other->GetGUID()) == result.end())
+                result.push_back(other->GetGUID());
         }
     }
 

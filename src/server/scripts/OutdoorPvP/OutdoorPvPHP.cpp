@@ -254,7 +254,7 @@ void OPvPCapturePointHP::ChangeState()
         break;
     }
 
-    Map* map = sMapMgr->FindBaseMap(m_capturePoint->m_mapId);
+    Map* map = m_capturePoint ? sMapMgr->FindBaseMap(m_capturePoint->m_mapId) : nullptr;
     if (map)
     {
         GameObject *flag  = map->GetGameObject(m_capturePointGUID);
