@@ -265,7 +265,7 @@ void WorldSession::HandleCalendarGetCalendar(WorldPacket& /*recvData*/)
         if (!need_update)
             continue;
 
-        std::string holidayTexture = holiday->TextureFilename[LOCALE_enUS];
+        std::string holidayTexture = holiday->TextureFilename;
 
         data.WriteBits(holidayTexture.size(), 6);
 
