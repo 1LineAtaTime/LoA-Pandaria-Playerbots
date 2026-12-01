@@ -38,6 +38,8 @@
 #include "Define.h"
 #include "Group.h"
 #include "GroupMgr.h"
+#include "Guild.h"
+#include "GuildMgr.h"
 #include "ObjectAccessor.h"
 #include "ObjectGuid.h"
 #include "ObjectMgr.h"
@@ -105,8 +107,10 @@ void PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId
     {
         WorldSession* masterSession = sWorld->FindSession(masterAccountId);
         Player* masterPlayer = masterSession ? masterSession->GetPlayer() : nullptr;
-        ObjectGuid::LowType const guildId = sCharacterCache->GetCharacterGuildIdByGuid(playerGuid);
-        if (!masterPlayer || !guildId || guildId != masterPlayer->GetGuildId())
+        // AC Bot/PlayerbotMgr.cpp:104-105: the roster of the master's guild is asked, so an offline character counts too
+        Guild* guild = masterPlayer ? sGuildMgr->GetGuildById(masterPlayer->GetGuildId()) : nullptr;
+        bool const sameGuild = sPlayerbotAIConfig->allowGuildBots && guild && guild->GetMember(playerGuid);
+        if (!sameGuild)
         {
             std::string botName;
             sCharacterCache->GetCharacterNameByGuid(playerGuid, botName);
@@ -172,7 +176,7 @@ void PlayerbotHolder::HandlePlayerBotLoginCallback(PlayerbotLoginQueryHolder con
     {
         allowed = true;
     }
-    else if (masterSession /* && sPlayerbotAIConfig->allowGuildBots*/ && bot->GetGuildId() != 0 && bot->GetGuildId() == masterPlayer->GetGuildId())
+    else if (masterPlayer && sPlayerbotAIConfig->allowGuildBots && bot->GetGuildId() != 0 && bot->GetGuildId() == masterPlayer->GetGuildId())
     {
         allowed = true;
     }
@@ -194,8 +198,8 @@ void PlayerbotHolder::HandlePlayerBotLoginCallback(PlayerbotLoginQueryHolder con
             TC_LOG_DEBUG("playerbots", "PlayerbotMgr not found for master player with GUID: %u", masterPlayer->GetGUID().GetCounter());
         }
 
-        uint32 count = mgr->GetPlayerbotsCount();
-        uint32 cls_count = mgr->GetPlayerbotsCountByClass(bot->GetClass());
+        uint32 count = mgr ? mgr->GetPlayerbotsCount() : 0;
+        uint32 cls_count = mgr ? mgr->GetPlayerbotsCountByClass(bot->GetClass()) : 0;
         if (count >= sPlayerbotAIConfig->maxAddedBots)
         {
             allowed = false;
