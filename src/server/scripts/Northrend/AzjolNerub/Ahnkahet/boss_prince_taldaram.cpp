@@ -441,12 +441,12 @@ class go_prince_taldaram_sphere : public GameObjectScript
                     {
                         case GO_PRINCE_TALDARAM_SPHERE_1:
                             instance->SetData(DATA_SPHERE1_EVENT, IN_PROGRESS);
-                            instance->SetData64(DATA_SPHERE1, go->GetGUID());
+                            instance->SetGuidData(DATA_SPHERE1, go->GetGUID());
                             pPrinceTaldaram->AI()->Talk(SAY_SPHERE);
                             break;
                         case GO_PRINCE_TALDARAM_SPHERE_2:
                             instance->SetData(DATA_SPHERE2_EVENT, IN_PROGRESS);
-                            instance->SetData64(DATA_SPHERE2, go->GetGUID());
+                            instance->SetGuidData(DATA_SPHERE2, go->GetGUID());
                             pPrinceTaldaram->AI()->Talk(SAY_SPHERE);
                             break;
                     }

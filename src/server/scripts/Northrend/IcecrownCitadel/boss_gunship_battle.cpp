@@ -868,12 +868,12 @@ class npc_gunship_boss : public CreatureScript
                             if (IsAlliance())
                             {
                                 if (Creature* mage = SpawnDefense(NPC_GB_SKYBREAKER_SORCERERS, -9.479858f, 0.05663967f, 20.77026f, 4.729842f, 0))
-                                    instance->SetData64(DATA_GB_BATTLE_MAGE, mage->GetGUID());
+                                    instance->SetGuidData(DATA_GB_BATTLE_MAGE, mage->GetGUID());
                             }
                             else
                             {
                                 if (Creature* mage = SpawnDefense(NPC_GB_KORKRON_BATTLE_MAGE, 13.58548f, 0.3867192f, 34.99243f, 1.53589f, 0))
-                                    instance->SetData64(DATA_GB_BATTLE_MAGE, mage->GetGUID());
+                                    instance->SetGuidData(DATA_GB_BATTLE_MAGE, mage->GetGUID());
                             }
                             break;
                         }

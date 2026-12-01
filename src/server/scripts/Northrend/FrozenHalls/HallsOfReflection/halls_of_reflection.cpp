@@ -867,7 +867,7 @@ struct npc_hor_trash_ai : ScriptedAI
             Talk(SAY_TRASH_DEATH, killer);
 
         if (InstanceScript* instance = me->GetInstanceScript())
-            instance->SetData64(DATA_WAVE_COUNT, me->GetGUID());
+            instance->SetGuidData(DATA_WAVE_COUNT, me->GetGUID());
     }
 
     void JustSummoned(Creature* summon) override
@@ -1557,7 +1557,7 @@ class npc_jaina_and_sylvanas_hor_part2 : public CreatureScript
 
                 if (instance)
                 {
-                    instance->SetData64(DATA_ESCAPE_LIDER, me->GetGUID());
+                    instance->SetGuidData(DATA_ESCAPE_LIDER, me->GetGUID());
                     instance->SetData(DATA_LICHKING_EVENT, IN_PROGRESS);
                 }
                 return true;
