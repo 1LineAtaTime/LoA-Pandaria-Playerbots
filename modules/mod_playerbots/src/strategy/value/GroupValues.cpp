@@ -10,6 +10,30 @@
 #include "ServerFacade.h"
 #include "WorldPosition.h"
 
+Unit* LineTargetValue::Calculate()
+{
+    Player* master = GetMaster();
+    if (!master || master == bot || !bot->IsInWorld() || !master->IsInWorld() || master->GetMap() != bot->GetMap())
+        return nullptr;
+
+    Group* group = master->GetGroup();
+    if (!group)
+        return nullptr;
+
+    Player* previous = master;
+    for (auto const& slot : group->GetMemberSlots())
+    {
+        if (slot.guid == bot->GetGUID())
+            return bot->IsAlive() ? previous : master;
+
+        Player* member = ObjectAccessor::GetPlayer(*bot, slot.guid);
+        if (member && member != master && member->IsAlive())
+            previous = member;
+    }
+
+    return master;
+}
+
 GuidVector GroupMembersValue::Calculate()
 {
     GuidVector members;

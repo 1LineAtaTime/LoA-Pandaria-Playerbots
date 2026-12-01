@@ -8,6 +8,14 @@
 
 class PlayerbotAI;
 
+class LineTargetValue : public UnitCalculatedValue
+{
+public:
+    LineTargetValue(PlayerbotAI* botAI) : UnitCalculatedValue(botAI, "line target") {}
+
+    Unit* Calculate() override;
+};
+
 class GroupMembersValue : public ObjectGuidListCalculatedValue
 {
 public:
