@@ -20,6 +20,7 @@
 #include "Battleground.h"
 #include "BattlePayMgr.h"
 #include "CalendarMgr.h"
+#include "CharacterCache.h"
 #include "Chat.h"
 #include "Common.h"
 #include "CharacterHandler.h"
@@ -747,6 +748,7 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
             TC_LOG_INFO("entities.player.character", "Account: %d (IP: %s) Create Character:[%s] (GUID: %u)", GetAccountId(), IP_str.c_str(), createInfo->Name.c_str(), newChar.GetGUID().GetCounter());
             sScriptMgr->OnPlayerCreate(&newChar);
             sWorld->AddCharacterNameData(newChar.GetGUID(), newChar.GetName(), newChar.GetGender(), newChar.GetRace(), newChar.GetClass(), newChar.GetLevel());
+            sCharacterCache->AddCharacterCacheEntry(newChar.GetGUID(), GetAccountId(), newChar.GetName(), newChar.GetGender(), newChar.GetRace(), newChar.GetClass(), newChar.GetLevel());
 
             newChar.CleanupsBeforeDelete();
             delete createInfo;
@@ -1488,6 +1490,7 @@ void WorldSession::HandleChangePlayerNameOpcodeCallBack(PreparedQueryResult resu
     TC_LOG_INFO("entities.player.character", "Account: %d (IP: %s) Character:[%s] (guid:%u) Changed name to: %s", GetAccountId(), GetRemoteAddress().c_str(), oldName.c_str(), guidLow, newName.c_str());
 
     sWorld->UpdateCharacterNameData(guid, newName);
+    sCharacterCache->UpdateCharacterData(guid, newName);
 
     SendRenameResult(RESPONSE_SUCCESS, guid, newName);
 
@@ -1846,6 +1849,7 @@ void WorldSession::HandleCharCustomize(WorldPacket& recvData)
     CharacterDatabase.Execute(stmt);
 
     sWorld->UpdateCharacterNameData(guid, newName, gender, RACE_NONE);
+    sCharacterCache->UpdateCharacterData(guid, newName, gender);
 
     WorldPacket data(SMSG_CHAR_CUSTOMIZE, 1+8+(newName.size()+1)+6);
 
@@ -2324,6 +2328,7 @@ void WorldSession::HandleCharFactionOrRaceChange(WorldPacket& recvData)
     trans->Append(stmt);
 
     sWorld->UpdateCharacterNameData(guid, newName, gender, race);
+    sCharacterCache->UpdateCharacterData(guid, newName, gender, race);
 
     if (oldRace != race)
     {
