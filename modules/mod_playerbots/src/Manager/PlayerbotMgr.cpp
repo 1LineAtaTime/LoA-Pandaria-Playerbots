@@ -44,6 +44,8 @@
 #include "Define.h"
 #include "Group.h"
 #include "GroupMgr.h"
+#include "Guild.h"
+#include "GuildMgr.h"
 #include "ObjectAccessor.h"
 #include "ObjectGuid.h"
 #include "ObjectMgr.h"
@@ -72,9 +74,10 @@ public:
 
 namespace
 {
-bool CanControlGuildBot(Player const* master, ObjectGuid::LowType guildId)
+bool CanControlGuildBot(Player const* master, ObjectGuid botGuid)
 {
-    return sPlayerbotAIConfig->allowGuildBots && master && guildId && master->GetGuildId() == guildId;
+    Guild const* guild = master ? sGuildMgr->GetGuildById(master->GetGuildId()) : nullptr;
+    return sPlayerbotAIConfig->allowGuildBots && guild && guild->IsMember(botGuid);
 }
 }
 
@@ -110,8 +113,7 @@ void PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId
     {
         WorldSession* masterSession = sWorld->FindSession(masterAccountId);
         Player* masterPlayer = masterSession ? masterSession->GetPlayer() : nullptr;
-        ObjectGuid::LowType const guildId = sCharacterCache->GetCharacterGuildIdByGuid(playerGuid);
-        if (!CanControlGuildBot(masterPlayer, guildId))
+        if (!CanControlGuildBot(masterPlayer, playerGuid))
         {
             std::string botName;
             sCharacterCache->GetCharacterNameByGuid(playerGuid, botName);
@@ -161,8 +163,8 @@ void PlayerbotHolder::HandlePlayerBotLoginCallback(PlayerbotLoginQueryHolder con
     if (pending == botLoading->end())
         return;
     bool const addclass = pending->second != 0;
-    auto const guildId = sCharacterCache->GetCharacterGuildIdByGuid(botGUID);
-    if ((guildAccessRequired && !CanControlGuildBot(masterPlayer, guildId)) ||
+    auto const guildId = addclass ? sCharacterCache->GetCharacterGuildIdByGuid(botGUID) : 0;
+    if ((guildAccessRequired && !CanControlGuildBot(masterPlayer, botGUID)) ||
         (addclass && guildId && PlayerbotGuildMgr::instance().IsRealGuild(guildId)))
     {
         botLoading->erase(botGUID);
@@ -193,12 +195,15 @@ void PlayerbotHolder::HandlePlayerBotLoginCallback(PlayerbotLoginQueryHolder con
     if (guildAccessRequired || addclass)
     {
         // Login hooks can change the live roster after the login query took its snapshot.
-        auto const currentGuildId = sCharacterCache->GetCharacterGuildIdByGuid(botGUID);
         if (guildAccessRequired)
-            allowed = CanControlGuildBot(masterPlayer, currentGuildId) && bot->GetGuildId() == currentGuildId;
-        if (addclass && ((currentGuildId && PlayerbotGuildMgr::instance().IsRealGuild(currentGuildId)) ||
-            PlayerbotGuildMgr::instance().IsRealGuild(bot)))
-            allowed = false;
+            allowed = CanControlGuildBot(masterPlayer, botGUID) && bot->GetGuildId() == masterPlayer->GetGuildId();
+        if (addclass)
+        {
+            auto const currentGuildId = sCharacterCache->GetCharacterGuildIdByGuid(botGUID);
+            if ((currentGuildId && PlayerbotGuildMgr::instance().IsRealGuild(currentGuildId)) ||
+                PlayerbotGuildMgr::instance().IsRealGuild(bot))
+                allowed = false;
+        }
     }
     if (!allowed)
         out << "Failure: You are not allowed to control bot " << bot->GetName().c_str();
