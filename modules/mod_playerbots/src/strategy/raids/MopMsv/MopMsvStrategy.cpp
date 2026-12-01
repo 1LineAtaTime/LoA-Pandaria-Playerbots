@@ -1,0 +1,39 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+// Mogu'shan Vaults (map 1008) strategy "mop-msv". See MopMsvShared.h for the mechanics and ids.
+
+#include "MopMsvStrategy.h"
+#include "MopMsvMultipliers.h"
+#include "Playerbots.h"
+
+void MopMsvStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
+{
+    // --- The Stone Guard ---
+    // Everybody: leave Cobalt Mines and Amethyst Pools, walk to the Jasper Chains partner.
+    triggers.push_back(new TriggerNode("mop msv cobalt mine",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 5), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv amethyst pool",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 4), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv jasper chains",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_RAID + 5), nullptr)));
+
+    // Tanks: hold the assigned guardians (main tank: the petrifying one + a partner; off-tanks: the rest, apart).
+    triggers.push_back(new TriggerNode("mop msv stone guard pick up",
+        NextAction::array(0, new NextAction("mop msv stone guard pick up", ACTION_RAID + 4), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv stone guard separate",
+        NextAction::array(0, new NextAction("mop msv stone guard separate", ACTION_RAID + 3), nullptr)));
+
+    // DPS: hit a guardian in True Form (health is shared; Solid Stone takes almost no damage).
+    triggers.push_back(new TriggerNode("mop msv focus target",
+        NextAction::array(0, new NextAction("mop msv focus target", ACTION_RAID + 1), nullptr)));
+}
+
+void MopMsvStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
+{
+    multipliers.push_back(new MopMsvHazardMultiplier(botAI));
+    multipliers.push_back(new MopMsvStoneGuardTargetMultiplier(botAI));
+}

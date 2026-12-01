@@ -575,7 +575,9 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         // epic #373 (MoP-only dungeons)
         "cata-bc", "cata-dm", "cata-et", "cata-gb", "cata-hoo", "cata-hot", "cata-lct", "cata-sc",
         "cata-sfk", "cata-tott", "cata-vp", "cata-woe", "cata-za", "cata-zg", "mop-gss", "mop-msp",
-        "mop-scholo", "mop-sh", "mop-sm", "mop-snt", "mop-spm", "mop-ssb", "mop-tjs"
+        "mop-scholo", "mop-sh", "mop-sm", "mop-snt", "mop-spm", "mop-ssb", "mop-tjs",
+        // Mists of Pandaria raids (strategy/raids/RaidStrategyContext.h)
+        "mop-msv", "mop-hof", "mop-toes", "mop-tot", "mop-soo"
     };
 
     for (std::string const& strat : allInstanceStrategies)
@@ -645,10 +647,15 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         case 961: strategyName = "mop-ssb"; break;       // Stormstout Brewery
         case 962: strategyName = "mop-gss"; break;       // Gate of the Setting Sun
         case 994: strategyName = "mop-msp"; break;       // Mogu'shan Palace
+        case 996: strategyName = "mop-toes"; break;      // Terrace of Endless Spring (raid, not registered yet)
         case 1001: strategyName = "mop-sh"; break;       // Scarlet Halls
         case 1004: strategyName = "mop-sm"; break;       // Scarlet Monastery
         case 1007: strategyName = "mop-scholo"; break;   // Scholomance
+        case 1008: strategyName = "mop-msv"; break;      // Mogu'shan Vaults (raid)
+        case 1009: strategyName = "mop-hof"; break;      // Heart of Fear (raid, not registered yet)
         case 1011: strategyName = "mop-snt"; break;      // Siege of Niuzao Temple
+        case 1098: strategyName = "mop-tot"; break;      // Throne of Thunder (raid, not registered yet)
+        case 1136: strategyName = "mop-soo"; break;      // Siege of Orgrimmar (raid, not registered yet)
         default:
             break;
     }
