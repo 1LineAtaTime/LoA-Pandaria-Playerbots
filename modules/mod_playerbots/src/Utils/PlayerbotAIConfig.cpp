@@ -560,6 +560,7 @@ bool PlayerbotAIConfig::Initialize()
     followTeleport = sConfigMgr->GetBoolDefault("AiPlayerbot.FollowTeleport", false);
     followTeleportDelay = sConfigMgr->GetIntDefault("AiPlayerbot.FollowTeleportDelay", 2000);
     respectCrowdControl = sConfigMgr->GetBoolDefault("AiPlayerbot.RespectCrowdControl", true);
+    fightBackPlayers = sConfigMgr->GetBoolDefault("AiPlayerbot.FightBackPlayers", true);
     botRepairWhenSummon = sConfigMgr->GetBoolDefault("AiPlayerbot.BotRepairWhenSummon", true);
     summonAtInnkeepersEnabled = sConfigMgr->GetBoolDefault("AiPlayerbot.SummonAtInnkeepersEnabled", true);
     logInGroupOnly = sConfigMgr->GetBoolDefault("AiPlayerbot.LogInGroupOnly", true);

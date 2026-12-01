@@ -271,6 +271,12 @@ AiPlayerbot.FollowTeleportDelay = 2000
 # default: 1 (enabled)
 AiPlayerbot.RespectCrowdControl = 1
 
+# BEYOND AZEROTHCORE (not in mod-playerbots): a bot in the open world that a player attacks first fights back. Only players
+# already in PvP combat with the bot count, so it starts no fights; PvP-prohibited zones and areas are respected.
+# With FightBackPlayers = 0 such a bot picks no player as target while in combat (AzerothCore behaviour).
+# default: 1 (enabled)
+AiPlayerbot.FightBackPlayers = 1
+
 # Enable/Disable bot repair gear when summon (0 = no, 1 = yes)
 # default: 1
 AiPlayerbot.BotRepairWhenSummon = 1
