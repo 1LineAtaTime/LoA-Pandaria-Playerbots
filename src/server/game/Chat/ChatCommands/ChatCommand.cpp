@@ -287,9 +287,9 @@ namespace ChatCommands
         std::string zoneName = "Unknown";
         if (AreaTableEntry const* area = sAreaTableStore.LookupEntry(areaId))
         {
-            areaName = area->area_name[sObjectMgr->GetDBCLocaleIndex()];
+            areaName = area->area_name;
             if (AreaTableEntry const* zone = sAreaTableStore.LookupEntry(area->ParentAreaID))
-                zoneName = zone->area_name[sObjectMgr->GetDBCLocaleIndex()];
+                zoneName = zone->area_name;
         }
 
         std::string fullCmd(fullCommand);

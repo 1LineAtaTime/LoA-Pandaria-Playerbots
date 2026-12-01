@@ -2086,11 +2086,11 @@ public:
         AreaTableEntry const* area = sAreaTableStore.LookupEntry(areaId);
         if (area)
         {
-            areaName = area->area_name[handler->GetSessionDbcLocale()];
+            areaName = area->area_name;
 
             AreaTableEntry const* zone = sAreaTableStore.LookupEntry(area->ParentAreaID);
             if (zone)
-                zoneName = zone->area_name[handler->GetSessionDbcLocale()];
+                zoneName = zone->area_name;
         }
 
         if (target)
@@ -3452,7 +3452,7 @@ public:
             auto classEntry = specEntry ? sChrClassesStore.LookupEntry(specEntry->classId) : nullptr;
             if (specEntry && classEntry)
                 if (itemSpec->HasSpecializationId(specEntry->Id))
-                    handler->PSendSysMessage("%s %s", classEntry->name[handler->GetSessionDbcLocale()], specEntry->Name[handler->GetSessionDbcLocale()]);
+                    handler->PSendSysMessage("%s %s", classEntry->name, specEntry->Name);
         }
         return true;
     }
@@ -3528,7 +3528,7 @@ public:
         if (!loot)
             return handler->SendError("No personal loot for %u", id);
 
-        handler->PSendSysMessage("Personal loot lootid: %u for spec: %s", id, specEntry->Name[handler->GetSessionDbcLocale()]);
+        handler->PSendSysMessage("Personal loot lootid: %u for spec: %s", id, specEntry->Name);
 
         std::string name;
         for (auto&& itr : loot)

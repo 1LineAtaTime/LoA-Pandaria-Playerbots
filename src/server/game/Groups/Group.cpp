@@ -3804,12 +3804,12 @@ std::string Group::GetPlayerTalentString(Player const* player)
     std::string activeStr, secondaryStr;
 
     if (auto entry = sChrSpecializationStore.LookupEntry(player->GetTalentSpecialization(active)))
-        activeStr = entry->Name[0];
+        activeStr = entry->Name;
     else
         activeStr = std::to_string(active);
 
     if (auto entry = sChrSpecializationStore.LookupEntry(player->GetTalentSpecialization(secondary)))
-        secondaryStr = entry->Name[0];
+        secondaryStr = entry->Name;
     else
         secondaryStr = std::to_string(secondary);
 
