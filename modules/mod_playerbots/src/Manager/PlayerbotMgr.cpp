@@ -109,7 +109,7 @@ void PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId
         Player* masterPlayer = masterSession ? masterSession->GetPlayer() : nullptr;
         // AC Bot/PlayerbotMgr.cpp:104-105: the roster of the master's guild is asked, so an offline character counts too
         Guild* guild = masterPlayer ? sGuildMgr->GetGuildById(masterPlayer->GetGuildId()) : nullptr;
-        bool const sameGuild = sPlayerbotAIConfig->allowGuildBots && guild && guild->GetMember(playerGuid);
+        bool const sameGuild = sPlayerbotAIConfig->allowGuildBots && guild && guild->IsMember(playerGuid);
         if (!sameGuild)
         {
             std::string botName;
