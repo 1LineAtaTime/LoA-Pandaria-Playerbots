@@ -5016,6 +5016,12 @@ void Player::DeleteFromDB(ObjectGuid playerguid, uint32 accountId, bool updateRe
         sWorld->UpdateRealmCharCount(accountId);
 
     sWorld->DeleteCharacterNameData(playerguid);
+
+    if (CharacterCacheEntry const* cache = sCharacterCache->GetCharacterCacheByGuid(playerguid))
+    {
+        std::string const name = cache->Name;
+        sCharacterCache->DeleteCharacterCacheEntry(playerguid, name);
+    }
 }
 
 /**
