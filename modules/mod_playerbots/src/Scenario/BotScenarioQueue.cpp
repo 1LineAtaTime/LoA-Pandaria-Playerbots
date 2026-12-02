@@ -119,7 +119,7 @@ namespace
     bool HandleSpec(ChatHandler* handler, std::string const& name, std::istringstream& in)
     {
         Player* bot = name.empty() ? nullptr : ObjectAccessor::FindPlayerByName(name);
-        PlayerbotAI* botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
+        auto botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
         if (!botAI)
         {
             handler->SendSysMessage(("botscenario: no online bot named '" + name + "'").c_str());
@@ -605,7 +605,7 @@ namespace
     bool HandleStrategy(ChatHandler* handler, std::string const& name, std::istringstream& in)
     {
         Player* bot = name.empty() ? nullptr : ObjectAccessor::FindPlayerByName(name);
-        PlayerbotAI* botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
+        auto botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
         if (!botAI)
         {
             ReplyLine(handler, "botscenario: no online bot named '" + name + "'");
@@ -637,9 +637,9 @@ namespace
 
         std::string out = "botscenario: " + name + " strategy";
         if (which.empty() || which == "co")
-            out += " co=" + JoinStrategies(botAI, BOT_STATE_COMBAT);
+            out += " co=" + JoinStrategies(botAI.get(), BOT_STATE_COMBAT);
         if (which.empty() || which == "nc")
-            out += " nc=" + JoinStrategies(botAI, BOT_STATE_NON_COMBAT);
+            out += " nc=" + JoinStrategies(botAI.get(), BOT_STATE_NON_COMBAT);
         ReplyLine(handler, out);
         return true;
     }
@@ -1195,7 +1195,7 @@ namespace
         // switch, and a re-invite never reaches it while the first invite is still pending. This runs the same
         // AcceptInvitationAction on the pending invite, so the bot joins exactly as if the trigger had fired.
         Player* bot = name.empty() ? nullptr : ObjectAccessor::FindPlayerByName(name);
-        PlayerbotAI* botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
+        auto botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
         if (!botAI)
         {
             handler->SendSysMessage(("botscenario: no online bot named '" + name + "'").c_str());

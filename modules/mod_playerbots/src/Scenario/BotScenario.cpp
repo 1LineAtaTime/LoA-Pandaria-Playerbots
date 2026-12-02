@@ -2657,13 +2657,12 @@ namespace
         }
 
         // --- resolve + validate every member (section 3.2 step 3) --------------------------------
-        struct Member { Player* player; PlayerbotAI* ai; };
-        std::vector<Member> members;
+        std::vector<Player*> members;
         members.reserve(botNames.size());
         for (std::string const& n : botNames)
         {
             Player* p = ObjectAccessor::FindPlayerByName(n);
-            PlayerbotAI* ai = p ? GET_PLAYERBOT_AI(p) : nullptr;
+            auto ai = p ? GET_PLAYERBOT_AI(p) : nullptr;
             if (!p || !ai)
             {
                 handler->SendSysMessage(("botscenario: bg member '" + n + "' is not an online bot").c_str());
@@ -2674,21 +2673,21 @@ namespace
                 handler->SendSysMessage(("botscenario: bg member '" + n + "' is already in a battleground").c_str());
                 return false;
             }
-            members.push_back({p, ai});
+            members.push_back(p);
         }
 
-        PvPDifficultyEntry const* bracket0 = BgBracket(mapId, members.front().player->GetLevel());
+        PvPDifficultyEntry const* bracket0 = BgBracket(mapId, members.front()->GetLevel());
         if (!bracket0)
         {
             handler->SendSysMessage("botscenario: bg anchor has no PvP bracket for this map");
             return false;
         }
-        for (Member const& m : members)
+        for (Player* m : members)
         {
-            PvPDifficultyEntry const* d = BgBracket(mapId, m.player->GetLevel());
+            PvPDifficultyEntry const* d = BgBracket(mapId, m->GetLevel());
             if (!d || d->GetBracketId() != bracket0->GetBracketId())
             {
-                handler->SendSysMessage(("botscenario: bg member '" + m.player->GetName() +
+                handler->SendSysMessage(("botscenario: bg member '" + m->GetName() +
                     "' is not in the anchor's PvP bracket for this map").c_str());
                 return false;
             }
@@ -2703,7 +2702,7 @@ namespace
         memberTeam.reserve(members.size());
         for (size_t i = 0; i < members.size(); ++i)
         {
-            Player* m = members[i].player;
+            Player* m = members[i];
 
             m->RemoveFromGroup();
 
@@ -2744,7 +2743,7 @@ namespace
         // --- queue each faction as one premade group (see QueueFactionGroupForBg for why) ----------
         std::vector<Player*> allianceMembers, hordeMembers;
         for (size_t i = 0; i < members.size(); ++i)
-            (memberTeam[i] == TEAM_ALLIANCE ? allianceMembers : hordeMembers).push_back(members[i].player);
+            (memberTeam[i] == TEAM_ALLIANCE ? allianceMembers : hordeMembers).push_back(members[i]);
         if (allianceMembers.empty() || hordeMembers.empty())
         {
             handler->SendSysMessage("botscenario: bg roster must have at least one member per faction");
@@ -2772,7 +2771,7 @@ namespace
                 bool const ok = memberTeam[i] == TEAM_ALLIANCE ? allianceOk[ai++] : hordeOk[hi++];
                 queuedOk[i] = ok ? 1 : 0;
                 TC_LOG_DEBUG("playerbots", "[BGSTAGE] %s queued name=%s team=%s ok=%d",
-                    bot->GetName().c_str(), members[i].player->GetName().c_str(), BgTeamLetter(memberTeam[i]), ok ? 1 : 0);
+                    bot->GetName().c_str(), members[i]->GetName().c_str(), BgTeamLetter(memberTeam[i]), ok ? 1 : 0);
             }
         }
         // Kept as a defensive no-op safety net (CheckPremadeMatch above should already invite the whole
@@ -2940,7 +2939,7 @@ namespace
         {
             for (size_t i = 0; i < live.size(); ++i)
                 if (live[i])
-                    if (PlayerbotAI* ai = GET_PLAYERBOT_AI(live[i]))
+                    if (auto ai = GET_PLAYERBOT_AI(live[i]))
                         ai->GetAiObjectContext()->GetValue<uint32>("bg role")->Set(uint32(i % 10));
         }
 
@@ -3134,7 +3133,7 @@ namespace
             // "bg objective" position is legitimately standing at a node it holds or is assaulting,
             // not idle.
             bool exempt = false;
-            if (PlayerbotAI* ai = GET_PLAYERBOT_AI(m))
+            if (auto ai = GET_PLAYERBOT_AI(m))
             {
                 PositionInfo objPos = ai->GetAiObjectContext()->GetValue<PositionMap&>("position")->Get()["bg objective"];
                 if (objPos.isSet() && m->GetDistance(objPos.x, objPos.y, objPos.z) < 20.0f)
@@ -3388,7 +3387,7 @@ namespace
         // stage pins it, so both cores stay on the BG resurrection path for the whole match.
         for (Player* m : live)
             if (m && m->InBattleground())
-                if (PlayerbotAI* ai = GET_PLAYERBOT_AI(m))
+                if (auto ai = GET_PLAYERBOT_AI(m))
                     ai->GetAiObjectContext()->GetValue<uint32>("death count")->Set(0);
 
         // Outsider guard (section 3.2 step 4: "outsiders cannot join ... that is not a valid run").
@@ -3503,7 +3502,7 @@ namespace
         {
             for (size_t i = 0; i < live.size(); ++i)
                 if (live[i])
-                    if (PlayerbotAI* ai = GET_PLAYERBOT_AI(live[i]))
+                    if (auto ai = GET_PLAYERBOT_AI(live[i]))
                         ai->GetAiObjectContext()->GetValue<uint32>("bg role")->Set(uint32(i % 10));
         }
 
@@ -4367,7 +4366,7 @@ bool IsStatusLocked(Player* bot)
     // PlayerbotAI-owned state, not the scenario side table's, and this is always called from
     // NewRpgStatusUpdateAction::Execute on the bot's own map/AI update thread.
     if (kind == ScenarioKind::Taxi)
-        if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot))
+        if (auto botAI = GET_PLAYERBOT_AI(bot))
             if (botAI->GetRpgInfo().GetStatus() == RPG_TRAVEL_FLIGHT)
                 return false;
 
@@ -4589,7 +4588,7 @@ void LogTarget(Player* bot, char const* kind, WorldObject const* target, float x
         }
     }
 
-    PlayerbotAI* rpgAI = GET_PLAYERBOT_AI(bot);
+    auto rpgAI = GET_PLAYERBOT_AI(bot);
     int const status = rpgAI ? int(rpgAI->GetRpgInfo().GetStatus()) : 0;
 
     TC_LOG_DEBUG("playerbots",
@@ -5382,7 +5381,7 @@ bool HandleScenarioCommandImpl(ChatHandler* handler, char const* args)
         {
             std::string op;
             in >> op;
-            PlayerbotAI* rai = GET_PLAYERBOT_AI(target);
+            auto rai = GET_PLAYERBOT_AI(target);
             if (!rai)
             {
                 handler->SendSysMessage(("botscenario: " + name + " rpgtarget refused (not a bot)").c_str());
@@ -5915,7 +5914,7 @@ bool HandleScenarioCommandImpl(ChatHandler* handler, char const* args)
     }
 
     Player* bot = name.empty() ? nullptr : ObjectAccessor::FindPlayerByName(name);
-    PlayerbotAI* botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
+    auto botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
     if (!botAI)
     {
         handler->SendSysMessage(("botscenario: no online bot named '" + name + "'").c_str());
@@ -6194,7 +6193,7 @@ bool HandleScenarioCommandImpl(ChatHandler* handler, char const* args)
         // is a distinct state rather than a reaction worth printing. The master null check is
         // load-bearing, not defensive noise: the core's GetReactionTo dereferences its argument
         // unconditionally (Unit.cpp:6837) and MoP is the only tree that guards it.
-        Player* const master = SafeMaster(botAI, bot);
+        Player* const master = SafeMaster(botAI.get(), bot);
         int reaction = -1;
         char masterBuf[48];
         if (!master)
@@ -6237,7 +6236,7 @@ bool HandleScenarioCommandImpl(ChatHandler* handler, char const* args)
 
     ScenarioState state;
     state.botName = bot->GetName();
-    if (!h->parse(handler, bot, botAI, in, state))
+    if (!h->parse(handler, bot, botAI.get(), in, state))
         return false;
 
     // 1:1 runs start from the same state on both cores: full health and full mana (otherwise a bot
@@ -6301,7 +6300,7 @@ bool HandleProbeCommandImpl(ChatHandler* handler, char const* args)
     in >> mode;
 
     Player* bot = name.empty() ? nullptr : ObjectAccessor::FindPlayerByName(name);
-    PlayerbotAI* botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
+    auto botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
     if (!botAI)
     {
         handler->SendSysMessage(("botprobe: no online bot named '" + name + "'").c_str());

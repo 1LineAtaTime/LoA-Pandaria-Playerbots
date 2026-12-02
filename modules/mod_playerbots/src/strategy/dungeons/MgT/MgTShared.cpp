@@ -290,7 +290,7 @@ void CollectCreaturesByEntry(Player* bot, std::vector<uint32> const& entries, fl
 void CollectAttackersByEntry(Player* bot, std::vector<uint32> const& entries, float radius,
                              std::vector<Unit*>& out)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
 
     auto const& attackers = botAI->GetAiObjectContext()->GetValue<GuidVector>("attackers")->Get();
     for (ObjectGuid const guid : attackers)
@@ -627,7 +627,7 @@ uint8 RetinueFocusRank(uint32 entry)
 Unit* PickRankedFocus(Player* bot, uint8 (*rank)(uint32), std::vector<Unit*> const& extra,
                       ObjectGuid& latched)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
 
     Unit* held = nullptr;
     uint8 heldRank = 0;
@@ -678,7 +678,7 @@ Unit* PickRankedFocus(Player* bot, uint8 (*rank)(uint32), std::vector<Unit*> con
 
 bool RetinueEngaged(Player* bot)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
 
     auto const& attackers = botAI->GetAiObjectContext()->GetValue<GuidVector>("attackers")->Get();
     for (ObjectGuid const guid : attackers)
@@ -1052,12 +1052,14 @@ float BurningPhoenixKaelGap(Player* bot, Unit* kael)
 
 Unit* GetSelin(Player* bot)
 {
-    return GET_PLAYERBOT_AI(bot)->GetAiObjectContext()->GetValue<Unit*>("find target", SELIN_NAME)->Get();
+    auto ai = GET_PLAYERBOT_AI(bot);
+    return ai ? ai->GetAiObjectContext()->GetValue<Unit*>("find target", SELIN_NAME)->Get() : nullptr;
 }
 
 Unit* GetKaelthas(Player* bot)
 {
-    return GET_PLAYERBOT_AI(bot)->GetAiObjectContext()->GetValue<Unit*>("find target", KAEL_NAME)->Get();
+    auto ai = GET_PLAYERBOT_AI(bot);
+    return ai ? ai->GetAiObjectContext()->GetValue<Unit*>("find target", KAEL_NAME)->Get() : nullptr;
 }
 
 Unit* GetActiveFelCrystal(Player* bot)
@@ -1141,7 +1143,7 @@ uint8 GetInterruptUrgency(Unit* caster)
 
 Unit* GetInterruptTarget(Player* bot)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
 
     Unit* best = nullptr;
     uint8 bestPrio = 0;
@@ -1239,9 +1241,9 @@ FocusOrder ResolveFocusOrderOwner(PlayerbotAI* botAI)
 
 void CollectFocusExclusions(Player* bot, std::vector<ObjectGuid>& out)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
 
-    ObjectGuid const order = ResolveFocusOrder(botAI);
+    ObjectGuid const order = ResolveFocusOrder(botAI.get());
     if (order.IsEmpty())
         return;
 
@@ -1330,7 +1332,7 @@ Unit* GetDelrissaFocusTarget(Player* bot, ObjectGuid& latched)
 
 void CollectDelrissaInterruptPreference(Player* bot, std::vector<Unit*>& out)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
 
     std::vector<std::pair<uint8, Unit*>> ranked;
     auto const& attackers = botAI->GetAiObjectContext()->GetValue<GuidVector>("attackers")->Get();

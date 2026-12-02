@@ -1832,7 +1832,7 @@ bool PlayerbotAI::AllowActive(ActivityType activityType)
     // bot has a real player master (not another bot)
     if (GetMaster())
     {
-        PlayerbotAI* masterBotAI = GET_PLAYERBOT_AI(GetMaster());
+        auto masterBotAI = GET_PLAYERBOT_AI(GetMaster());
         if (!masterBotAI || masterBotAI->IsRealPlayer())
             return true;
     }
@@ -1850,7 +1850,7 @@ bool PlayerbotAI::AllowActive(ActivityType activityType)
             if (member == bot)
                 continue;
 
-            PlayerbotAI* memberBotAI = GET_PLAYERBOT_AI(member);
+            auto memberBotAI = GET_PLAYERBOT_AI(member);
 
             // group member is a real player or owned by one - stay active
             if (!memberBotAI || memberBotAI->HasGameClientMaster())
@@ -1891,7 +1891,7 @@ bool PlayerbotAI::AllowActive(ActivityType activityType)
                 player->GetSession()->isLogingOut())
                 continue;
 
-            PlayerbotAI* playerAI = GET_PLAYERBOT_AI(player);
+            auto playerAI = GET_PLAYERBOT_AI(player);
             if (!playerAI || !playerAI->IsRealPlayer())
                 continue;
 
@@ -2179,14 +2179,12 @@ void PlayerbotAI::UpdateAIGroupMaster()
         SetMaster(nullptr);
     }
 
-    PlayerbotAI* masterBotAI = nullptr;
-    if (master)
-        masterBotAI = GET_PLAYERBOT_AI(master);
+    auto masterBotAI = GET_PLAYERBOT_AI(master);
 
     // Test BG master set
     if ((!master || (masterBotAI && !masterBotAI->IsRealPlayer())) && group)
     {
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        auto botAI = GET_PLAYERBOT_AI(bot);
         if (!botAI)
         {
             return;
@@ -2206,7 +2204,7 @@ void PlayerbotAI::UpdateAIGroupMaster()
                     !member->IsInSameRaidWith(bot))
                     continue;
 
-                PlayerbotAI* memberBotAI = GET_PLAYERBOT_AI(member);
+                auto memberBotAI = GET_PLAYERBOT_AI(member);
                 if (memberBotAI)
                 {
                     if (memberBotAI->IsRealPlayer() && !inPvpRaid)
@@ -2935,7 +2933,7 @@ bool PlayerbotAI::HasRealPlayerMaster()
 {
     if (master)
     {
-        PlayerbotAI* masterBotAI = GET_PLAYERBOT_AI(master);
+        auto masterBotAI = GET_PLAYERBOT_AI(master);
         return !masterBotAI || masterBotAI->IsRealPlayer();
     }
 
@@ -3382,9 +3380,7 @@ bool PlayerbotAI::TellMasterNoFacing(std::ostringstream& stream, PlayerbotSecuri
 bool PlayerbotAI::TellMasterNoFacing(std::string const text, PlayerbotSecurityLevel securityLevel)
 {
     Player* master = GetMaster();
-    PlayerbotAI* masterBotAI = nullptr;
-    if (master)
-        masterBotAI = GET_PLAYERBOT_AI(master);
+    auto masterBotAI = GET_PLAYERBOT_AI(master);
 
     if ((!master || (masterBotAI && !masterBotAI->IsRealPlayer())) &&
         (sPlayerbotAIConfig->randomBotSayWithoutMaster || HasStrategy("debug", BOT_STATE_NON_COMBAT)))

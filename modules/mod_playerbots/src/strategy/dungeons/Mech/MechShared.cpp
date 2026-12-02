@@ -104,7 +104,7 @@ namespace MechanarFlames
 
     bool HealerHoldsFire(Player* bot)
     {
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        auto botAI = GET_PLAYERBOT_AI(bot);
         if (!PlayerBotSpec::IsHeal(bot))
             return false;
         if (bot->GetHealthPct() <= HEALER_FIRE_BAIL_PCT)
@@ -203,7 +203,7 @@ namespace MechanarFlames
 
     Unit* GetFixatingFlame(Player* bot)
     {
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        auto botAI = GET_PLAYERBOT_AI(bot);
         ObjectGuid guid =
             botAI->GetAiObjectContext()->GetValue<ObjectGuid>("sepethrea fixating flame")->Get();
         if (guid.IsEmpty())
@@ -252,19 +252,19 @@ namespace MechanarFlames
 
     bool InTrailDangerCached(Player* bot)
     {
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        auto botAI = GET_PLAYERBOT_AI(bot);
         return botAI->GetAiObjectContext()->GetValue<bool>("sepethrea trail danger")->Get();
     }
 
     bool IsFlameNearCached(Player* bot)
     {
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        auto botAI = GET_PLAYERBOT_AI(bot);
         return botAI->GetAiObjectContext()->GetValue<bool>("sepethrea flame near")->Get();
     }
 
     Unit* GetSepethrea(Player* bot)
     {
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        auto botAI = GET_PLAYERBOT_AI(bot);
         return botAI->GetAiObjectContext()->GetValue<Unit*>("find target", "nethermancer sepethrea")->Get();
     }
 }

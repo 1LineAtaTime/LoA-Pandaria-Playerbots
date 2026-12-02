@@ -22,7 +22,7 @@ namespace
 {
 bool IsSelfBot(Player* player)
 {
-    PlayerbotAI* playerAI = player ? GET_PLAYERBOT_AI(player) : nullptr;
+    auto playerAI = player ? GET_PLAYERBOT_AI(player) : nullptr;
     return playerAI && playerAI->IsRealPlayer();
 }
 
@@ -67,7 +67,7 @@ bool LeaveLargeGuildTrigger::IsActive()
     Player* leader = ObjectAccessor::FindPlayer(guild->GetLeaderGUID());
 
     // Only leave the guild if the leader is a bot (but not a selfbot).
-    PlayerbotAI* leaderBotAI = leader ? GET_PLAYERBOT_AI(leader) : nullptr;
+    auto leaderBotAI = leader ? GET_PLAYERBOT_AI(leader) : nullptr;
     if (!leaderBotAI || IsSelfBot(leader))
         return false;
 

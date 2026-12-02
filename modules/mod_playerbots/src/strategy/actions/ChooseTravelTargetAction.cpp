@@ -420,7 +420,7 @@ bool ChooseTravelTargetAction::SetGroupTarget(TravelTarget* target)
         if (!player)
             continue;
 
-        PlayerbotAI* playerBotAI = GET_PLAYERBOT_AI(player);
+        auto playerBotAI = GET_PLAYERBOT_AI(player);
         if (!playerBotAI)
             continue;
 

@@ -264,7 +264,7 @@ GuidVector FindShadowGuids(Player* bot)
 // Interrupts ------------------------------------------------------------------------------------------------------
 Unit* GetInterruptTarget(Player* bot)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
         return nullptr;
 

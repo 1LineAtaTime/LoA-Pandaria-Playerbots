@@ -212,7 +212,7 @@ bool SayAction::Execute(Event /*event*/)
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            PlayerbotAI* memberAi = GET_PLAYERBOT_AI(member);
+            auto memberAi = GET_PLAYERBOT_AI(member);
             if (memberAi)
                 members.push_back(member);
         }
@@ -234,7 +234,7 @@ bool SayAction::Execute(Event /*event*/)
         int index = 0;
         for (auto& member : members)
         {
-            PlayerbotAI* memberAi = GET_PLAYERBOT_AI(member);
+            auto memberAi = GET_PLAYERBOT_AI(member);
             if (memberAi)
                 memberAi->GetAiObjectContext()
                     ->GetValue<time_t>("last said", qualifier)
@@ -432,7 +432,7 @@ bool ChatReplyAction::HandleToxicLinksReply(Player* bot, ChatChannelSource chatC
 // AC SayAction.cpp:316-410
 bool ChatReplyAction::HandleWTBItemsReply(Player* bot, ChatChannelSource chatChannelSource, std::string& msg, std::string& name)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
         return false;
 
@@ -529,7 +529,7 @@ bool ChatReplyAction::HandleWTBItemsReply(Player* bot, ChatChannelSource chatCha
 // AC SayAction.cpp:411-496
 bool ChatReplyAction::HandleLFGQuestsReply(Player* bot, ChatChannelSource chatChannelSource, std::string& msg, std::string& name)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
         return false;
 
@@ -617,7 +617,7 @@ bool ChatReplyAction::HandleLFGQuestsReply(Player* bot, ChatChannelSource chatCh
 // AC SayAction.cpp:498-571
 bool ChatReplyAction::SendGeneralResponse(Player* bot, ChatChannelSource chatChannelSource, std::string& responseMessage, std::string& name)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
         return false;
 

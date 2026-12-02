@@ -5170,7 +5170,7 @@ Unit* BGTactics::CaptureThreat(Player* bot)
 // trigger -> "check mount state" dismounts it once the target is within the dismount distance (AC behaviour).
 bool BGTactics::EngageThreat(Player* bot, Unit* threat)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI || !threat || threat == bot || !threat->IsInWorld() || !threat->IsAlive() ||
         threat->GetMapId() != bot->GetMapId() || !bot->IsValidAttackTarget(threat) || !bot->CanSeeOrDetect(threat) ||
         !bot->IsWithinLOSInMap(threat))

@@ -1314,7 +1314,7 @@ TravelNodeRoute TravelNodeMap::getRoute(TravelNode* start, TravelNode* goal, Pla
     {
         // AC TravelNode.cpp:1186-1203: the budget is reserved through the "free money for" value,
         // or unlimited under the gold cheat.
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        auto botAI = GET_PLAYERBOT_AI(bot);
         if (botAI)
         {
             // AC's BotCheatMask::gold branch (10000000) is omitted: no bot-cheat-mask system on this
@@ -1579,7 +1579,7 @@ TravelPath TravelNodeMap::getFullPathLocked(WorldPosition startPos, WorldPositio
 TravelPath TravelNodeMap::getFullPath(WorldPosition startPos, WorldPosition endPos, Player* bot)
 {
     TravelPath movePath;
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     std::vector<WorldPosition> beginPath, endPath;
 
     beginPath = endPos.getPathFromPath({startPos}, nullptr, 40);

@@ -142,7 +142,7 @@ bool IsRealPlayer(Player* master)
     if (!master)
         return true;
 
-    PlayerbotAI* masterBotAI = GET_PLAYERBOT_AI(master);
+    auto masterBotAI = GET_PLAYERBOT_AI(master);
     return !masterBotAI || masterBotAI->IsRealPlayer();
 }
 

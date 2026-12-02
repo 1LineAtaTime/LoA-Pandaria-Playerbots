@@ -49,7 +49,7 @@ PlayerbotSecurityLevel PlayerbotSecurity::LevelFor(Player* from, DenyReason* rea
     if (from->GetSession()->HasPermission(rbac::RBAC_PERM_COMMAND_GM))
         return PLAYERBOT_SECURITY_ALLOW_ALL;
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
     {
         if (reason)
@@ -196,11 +196,11 @@ bool PlayerbotSecurity::CheckLevelFor(PlayerbotSecurityLevel level, bool silent,
     if (realLevel >= level || from == bot)
         return true;
 
-    PlayerbotAI* fromBotAI = GET_PLAYERBOT_AI(from);
+    auto fromBotAI = GET_PLAYERBOT_AI(from);
     if (silent || (fromBotAI && !fromBotAI->IsRealPlayer()))
         return false;
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
         return false;
 

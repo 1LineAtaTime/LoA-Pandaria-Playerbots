@@ -482,7 +482,7 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                         Player* member = ref->GetSource();
                         if (!member || member == bot)
                             continue;
-                        PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
+                        auto memberAI = GET_PLAYERBOT_AI(member);
                         if (!memberAI || memberAI->IsRealPlayer())
                         {
                             leave = true;

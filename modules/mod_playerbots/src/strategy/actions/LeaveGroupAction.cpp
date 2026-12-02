@@ -37,7 +37,7 @@ bool LeaveGroupAction::Leave(Player* player)
     bool randomBot = sRandomPlayerbotMgr->IsRandomBot(bot);
     if (randomBot)
     {
-        GET_PLAYERBOT_AI(bot)->SetMaster(nullptr);
+        botAI->SetMaster(nullptr);
     }
 
     if (!aiMaster)
@@ -206,7 +206,7 @@ bool LeaveFarAwayAction::isUseful()
     if (!groupLeader || (bot == groupLeader && !botAI->IsRealPlayer()))
         return false;
 
-    PlayerbotAI* groupLeaderBotAI = GET_PLAYERBOT_AI(groupLeader);
+    auto groupLeaderBotAI = GET_PLAYERBOT_AI(groupLeader);
     if (!groupLeaderBotAI)
         return false;
 

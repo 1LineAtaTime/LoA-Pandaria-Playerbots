@@ -17,7 +17,7 @@
 
 static GuidVector FindMaxDensity(Player* bot)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     GuidVector units = botAI->GetAiObjectContext()->GetValue<GuidVector>("possible targets")->Get();
 
     std::map<ObjectGuid, GuidVector> groups;
@@ -65,7 +65,7 @@ WorldLocation AoePositionValue::Calculate()
     float y2 = 0.f;
     for (GuidVector::iterator i = group.begin(); i != group.end(); ++i)
     {
-        Unit* unit = GET_PLAYERBOT_AI(bot)->GetUnit(*i);
+        Unit* unit = botAI->GetUnit(*i);
         if (!unit)
             continue;
 

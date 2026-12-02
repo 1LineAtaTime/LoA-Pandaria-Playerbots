@@ -28,7 +28,7 @@ bool TalkAction::Execute(Event /*event*/)
     {
         if (Player* player = dynamic_cast<Player*>(target))
         {
-            if (PlayerbotAI* targetAI = GET_PLAYERBOT_AI(player))
+            if (auto targetAI = GET_PLAYERBOT_AI(player))
                 targetAI->GetAiObjectContext()->GetValue<ObjectGuid>("talk target")->Set(bot->GetGUID());
         }
 

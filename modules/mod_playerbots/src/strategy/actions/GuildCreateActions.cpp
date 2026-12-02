@@ -99,7 +99,7 @@ bool BuyPetitionAction::canBuyPetition(Player* bot)
     if (bot->GetGuildIdInvited())
         return false;
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     AiObjectContext* context = botAI->GetAiObjectContext();
 
     if (AI_VALUE2(uint32, "item count", std::to_string(5863)))
@@ -235,7 +235,7 @@ bool PetitionOfferNearbyAction::Execute(Event /*event*/)
         if (player->GetGuildIdInvited())
             continue;
 
-        PlayerbotAI* playerAI = GET_PLAYERBOT_AI(player);
+        auto playerAI = GET_PLAYERBOT_AI(player);
 
         if (playerAI)
         {

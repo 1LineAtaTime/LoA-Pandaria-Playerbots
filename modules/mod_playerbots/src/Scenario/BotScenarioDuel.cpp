@@ -714,7 +714,7 @@ void DuelProbeFields(Player* p, PlayerbotAI* botAI, std::string& duel, std::stri
 
 void DuelScenarioStopped(Player* bot)
 {
-    ReleaseHpHold(bot, GET_PLAYERBOT_AI(bot), "stop"); // #201 (#613 t2)
+    ReleaseHpHold(bot, GET_PLAYERBOT_AI(bot).get(), "stop"); // #201 (#613 t2)
     {
         std::lock_guard<std::mutex> lock(g_duelReqMutex); // #201 (#398): a queued startduel req
         g_duelReq.erase(bot->GetGUID().GetCounter());
@@ -794,13 +794,13 @@ bool HandleDuelScenarioCommand(ChatHandler* handler, std::string const& name, st
         handler->SendSysMessage(("botscenario: no online player named '" + name + "'").c_str());
         return false;
     }
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(target);
+    auto botAI = GET_PLAYERBOT_AI(target);
 
     if (scenario == "duelinfo")
     {
         Player* opp = DuelOpponent(target);
         int32 idx = -1;
-        std::string const spotName = SpotNameFor(target, botAI, idx);
+        std::string const spotName = SpotNameFor(target, botAI.get(), idx);
 
         std::string arb = "-";
         if (target->duel)

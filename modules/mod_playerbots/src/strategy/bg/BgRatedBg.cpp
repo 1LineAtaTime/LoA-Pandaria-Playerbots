@@ -191,7 +191,7 @@ bool PlayerbotRatedBg::GatherAndQueue(Player* bot)
         if (!member || member == bot || !member->IsInWorld())
             continue;
 
-        PlayerbotAI* memberBotAI = GET_PLAYERBOT_AI(member);
+        auto memberBotAI = GET_PLAYERBOT_AI(member);
         if (!memberBotAI)
             continue;
 
@@ -235,7 +235,7 @@ bool PlayerbotRatedBg::GatherAndQueue(Player* bot)
         if (member->GetGroup())
             member->GetGroup()->RemoveMember(member->GetGUID());
 
-        if (PlayerbotAI* memberBotAI = GET_PLAYERBOT_AI(member))
+        if (auto memberBotAI = GET_PLAYERBOT_AI(member))
             memberBotAI->Reset();
     }
 
@@ -261,7 +261,7 @@ bool PlayerbotRatedBg::GatherAndQueue(Player* bot)
         if (!member || !group->AddMember(member))
             continue;
 
-        if (PlayerbotAI* memberBotAI = GET_PLAYERBOT_AI(member))
+        if (auto memberBotAI = GET_PLAYERBOT_AI(member))
             memberBotAI->Reset();
         member->RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_TELEPORTED);
         member->RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_CHANGE_MAP);
@@ -320,7 +320,7 @@ void PlayerbotRatedBg::LeaveGroupAfterMatch(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        PlayerbotAI* memberBotAI = member ? GET_PLAYERBOT_AI(member) : nullptr;
+        auto memberBotAI = member ? GET_PLAYERBOT_AI(member) : nullptr;
         if (!memberBotAI || !sRandomPlayerbotMgr->IsRandomBot(member) || memberBotAI->HasActivePlayerMaster())
             return;  // a real player's group stays
     }

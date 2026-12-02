@@ -585,7 +585,7 @@ bool BGJoinAction::gatherArenaParty(uint8 arenaType)
         if (!member || member == bot || !member->IsInWorld())  // AC :77-81, :103
             continue;
 
-        PlayerbotAI* memberBotAI = GET_PLAYERBOT_AI(member);
+        auto memberBotAI = GET_PLAYERBOT_AI(member);
         if (!memberBotAI)  // AC :90-92
             continue;
 
@@ -637,7 +637,7 @@ bool BGJoinAction::gatherArenaParty(uint8 arenaType)
         if (member->GetGroup())
             member->GetGroup()->RemoveMember(member->GetGUID());
 
-        if (PlayerbotAI* memberBotAI = GET_PLAYERBOT_AI(member))
+        if (auto memberBotAI = GET_PLAYERBOT_AI(member))
             memberBotAI->Reset();
     }
 
@@ -672,7 +672,7 @@ bool BGJoinAction::gatherArenaParty(uint8 arenaType)
         if (!group->AddMember(member))
             continue;
 
-        PlayerbotAI* memberBotAI = GET_PLAYERBOT_AI(member);
+        auto memberBotAI = GET_PLAYERBOT_AI(member);
         if (!memberBotAI)
             continue;
 

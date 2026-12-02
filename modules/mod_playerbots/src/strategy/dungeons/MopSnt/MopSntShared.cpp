@@ -308,7 +308,7 @@ bool PitchHazard(Player* bot, Hazard& out)
     // the MOVING bot at every refresh of this value (250 ms), so the best spot drifts and the escape saw a new point each
     // time instead of finishing its walk (w50 neronok: escape FAILED 231 / OK 62; 116 of the FAILED came <= 6 AI ticks
     // after the bot's own escape move, the bot still walking).
-    if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot))
+    if (auto botAI = GET_PLAYERBOT_AI(bot))
     {
         LastMovement const& last = botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get();
         if (last.priority == MovementPriority::MOVEMENT_FORCED && bot->isMoving() && last.lastMoveToMapId == bot->GetMapId() &&

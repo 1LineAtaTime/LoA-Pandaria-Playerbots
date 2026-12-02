@@ -167,7 +167,7 @@ uint32 MoneyNeededForValue::Calculate()
 {
     NeedMoneyFor needMoneyFor = NeedMoneyFor(stoi(getQualifier()));
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);  // AC BudgetValues.cpp:140
+    auto botAI = GET_PLAYERBOT_AI(bot);  // AC BudgetValues.cpp:140
     AiObjectContext* context = botAI->GetAiObjectContext();
 
     uint32 moneyWanted = 0;

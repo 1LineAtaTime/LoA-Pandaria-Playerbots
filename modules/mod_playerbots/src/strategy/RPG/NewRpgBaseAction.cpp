@@ -2577,7 +2577,7 @@ void Watch(Player* bot, NewRpgStatus status)
     }
     if (status == RPG_GO_CAMP || status == RPG_WANDER_NPC || (status == RPG_TRAVEL_FLIGHT && errand.flightPending))
         return;
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     EndForStatus(bot, errand, status, status == RPG_IDLE && botAI && botAI->GetRpgInfo().startT == 0);
 }
 

@@ -85,10 +85,10 @@ public:
             TC_LOG_DEBUG("playerbots", "GroupInviteOperation: Successfully added %s to group", target->GetName().c_str());
             if (sPlayerbotAIConfig->summonWhenGroup && target->GetDistance(bot) > sPlayerbotAIConfig->sightDistance)
             {
-                PlayerbotAI* targetAI = GET_PLAYERBOT_AI(target);
+                auto targetAI = GET_PLAYERBOT_AI(target);
                 if (targetAI)
                 {
-                    SummonAction summonAction(targetAI, "group summon");
+                    SummonAction summonAction(targetAI.get(), "group summon");
                     summonAction.Teleport(bot, target, true);
                 }
             }

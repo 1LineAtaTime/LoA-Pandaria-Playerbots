@@ -430,7 +430,7 @@ bool NeedsEscortAssist(Player* bot)
     if (!bot || bot->GetMapId() != HOT_MAP_HOUR_OF_TWILIGHT || !bot->IsAlive() || PlayerBotSpec::IsHeal(bot))
         return false;
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
         return false;
 

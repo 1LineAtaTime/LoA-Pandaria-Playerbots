@@ -49,7 +49,7 @@ bool IsRealPlayer(Player* player) { return player && !GET_PLAYERBOT_AI(player); 
 
 bool IsSelfBot(Player* player)
 {
-    PlayerbotAI* playerAI = player ? GET_PLAYERBOT_AI(player) : nullptr;
+    auto playerAI = player ? GET_PLAYERBOT_AI(player) : nullptr;
     return playerAI && playerAI->IsRealPlayer();
 }
 
@@ -301,7 +301,7 @@ bool GuildManageNearbyAction::Execute(Event /*event*/)
         if (player->GetGuildIdInvited())
             continue;
 
-        PlayerbotAI* botAi = GET_PLAYERBOT_AI(player);
+        auto botAi = GET_PLAYERBOT_AI(player);
 
         if (!sPlayerbotAIConfig->randomBotInvitePlayer && botAi && IsSelfBot(player))
             continue;

@@ -276,7 +276,7 @@ static bool CombatReachCanFlyStraight(Player* bot)
     if (!bot->HasIncreaseMountedFlightSpeedAura() && !bot->HasFlyAura())
         return false;
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     Player* master = botAI ? botAI->GetMaster() : nullptr;
     return !master || master->HasUnitMovementFlag(MOVEMENTFLAG_FLYING);
 }
@@ -837,7 +837,7 @@ bool MovementAction::Follow(Unit* target, float distance, float angle)
         {
             Player* pTarget = (Player*)target;
 
-            PlayerbotAI* targetBotAI = GET_PLAYERBOT_AI(pTarget);
+            auto targetBotAI = GET_PLAYERBOT_AI(pTarget);
             if (targetBotAI)  // Try to move to where the bot is going if it is closer and in the same direction.
             {
                 WorldPosition botPos(bot);

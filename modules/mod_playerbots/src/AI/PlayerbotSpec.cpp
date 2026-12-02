@@ -64,7 +64,7 @@ unsigned int PlayerBotSpec::GetSpectab(Player* player)
 
 bool PlayerBotSpec::IsRanged(Player* player, bool bySpec)
 {
-    PlayerbotAI* botAi = GET_PLAYERBOT_AI(player);
+    auto botAi = GET_PLAYERBOT_AI(player);
     if (!bySpec && botAi)
         return botAi->ContainsStrategy(STRATEGY_TYPE_RANGED);
 
@@ -130,7 +130,7 @@ bool PlayerBotSpec::IsRangedDps(Player* player, bool bySpec)
 
 bool PlayerBotSpec::IsTank(Player* player, bool bySpec)
 {
-    PlayerbotAI* botAi = GET_PLAYERBOT_AI(player);
+    auto botAi = GET_PLAYERBOT_AI(player);
     if (!bySpec && botAi)
         return botAi->ContainsStrategy(STRATEGY_TYPE_TANK);
 
@@ -145,7 +145,7 @@ bool PlayerBotSpec::IsTank(Player* player, bool bySpec)
 
 bool PlayerBotSpec::IsHeal(Player* player, bool bySpec)
 {
-    PlayerbotAI* botAi = GET_PLAYERBOT_AI(player);
+    auto botAi = GET_PLAYERBOT_AI(player);
     if (!bySpec && botAi)
         return botAi->ContainsStrategy(STRATEGY_TYPE_HEAL);
 
@@ -162,7 +162,7 @@ bool PlayerBotSpec::IsHeal(Player* player, bool bySpec)
 
 bool PlayerBotSpec::IsDps(Player* player, bool bySpec)
 {
-    PlayerbotAI* botAi = GET_PLAYERBOT_AI(player);
+    auto botAi = GET_PLAYERBOT_AI(player);
     if (!bySpec && botAi)
         return botAi->ContainsStrategy(STRATEGY_TYPE_DPS);
 

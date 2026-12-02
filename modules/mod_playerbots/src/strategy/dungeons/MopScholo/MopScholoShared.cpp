@@ -110,7 +110,7 @@ Unit* FindFailedStudent(Player* bot)
     if (!gandling || !(gandling->HasAura(SPELL_RISE) || gandling->FindCurrentSpellBySpellId(SPELL_RISE)))
         return nullptr;
 
-    if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot))
+    if (auto botAI = GET_PLAYERBOT_AI(bot))
     {
         Unit* current = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
         if (current && current->GetEntry() == NPC_FAILED_STUDENT && current->IsAlive() &&
@@ -486,8 +486,8 @@ Unit* FindFocusTarget(Player* bot)
     // Fresh Test Subject dispels instead (MopScholoHarshLessonAction), otherwise it kills its way out like everyone else.
     if (Unit* lesson = FindLessonTarget(bot))
     {
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-        if (!PlayerBotSpec::IsHeal(bot) || !botAI || !FindExplosivePainSubject(bot) || !HasFriendlyDispel(botAI))
+        auto botAI = GET_PLAYERBOT_AI(bot);
+        if (!PlayerBotSpec::IsHeal(bot) || !botAI || !FindExplosivePainSubject(bot) || !HasFriendlyDispel(botAI.get()))
             return lesson;
     }
 

@@ -79,10 +79,11 @@ uint32 GroupBoolCountValue::Calculate()
         if (player->GetMapId() != bot->GetMapId())
             continue;
 
-        if (!GET_PLAYERBOT_AI(player))
+        auto ai = GET_PLAYERBOT_AI(player);
+        if (!ai)
             continue;
 
-        if (PAI_VALUE2(bool, "and", getQualifier()))
+        if (ai->GetAiObjectContext()->GetValue<bool>("and", getQualifier())->Get())
             return count++;
     }
 
@@ -101,10 +102,11 @@ bool GroupBoolANDValue::Calculate()
         if (player->GetMapId() != bot->GetMapId())
             continue;
 
-        if (!GET_PLAYERBOT_AI(player))
+        auto ai = GET_PLAYERBOT_AI(player);
+        if (!ai)
             continue;
 
-        if (!PAI_VALUE2(bool, "and", getQualifier()))
+        if (!ai->GetAiObjectContext()->GetValue<bool>("and", getQualifier())->Get())
             return false;
     }
 
@@ -123,10 +125,11 @@ bool GroupBoolORValue::Calculate()
         if (player->GetMapId() != bot->GetMapId())
             continue;
 
-        if (!GET_PLAYERBOT_AI(player))
+        auto ai = GET_PLAYERBOT_AI(player);
+        if (!ai)
             continue;
 
-        if (PAI_VALUE2(bool, "and", getQualifier()))
+        if (ai->GetAiObjectContext()->GetValue<bool>("and", getQualifier())->Get())
             return true;
     }
 
@@ -146,7 +149,7 @@ bool GroupReadyValue::Calculate()
 
         if (inDungeon)  // In dungeons all following members need to be alive before continueing.
         {
-            PlayerbotAI* memberAi = GET_PLAYERBOT_AI(member);
+            auto memberAi = GET_PLAYERBOT_AI(member);
 
             bool isFollowing = memberAi ? memberAi->HasStrategy("follow", BOT_STATE_NON_COMBAT) : true;
 

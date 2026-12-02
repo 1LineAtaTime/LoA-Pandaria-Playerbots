@@ -104,12 +104,12 @@ bool FindPetVisitor::Accept(ItemTemplate const* proto)
 
 FindItemUsageVisitor::FindItemUsageVisitor(Player* bot, ItemUsage usage) : FindUsableItemVisitor(bot), usage(usage)
 {
-    context = GET_PLAYERBOT_AI(bot)->GetAiObjectContext();
+    ai = GET_PLAYERBOT_AI(bot);
 };
 
 bool FindItemUsageVisitor::Accept(ItemTemplate const* proto)
 {
-    if (AI_VALUE2(ItemUsage, "item usage", proto->ItemId) == usage)
+    if (ai && ai->GetAiObjectContext()->GetValue<ItemUsage>("item usage", proto->ItemId)->Get() == usage)
         return true;
 
     return false;

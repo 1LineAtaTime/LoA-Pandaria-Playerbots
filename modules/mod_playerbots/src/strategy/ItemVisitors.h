@@ -15,7 +15,9 @@
 #include "Common.h"
 #include "Item.h"
 
-class AiObjectContext;
+#include <memory>
+
+class PlayerbotAI;
 class Player;
 
 char* strstri(char const* str1, char const* str2);
@@ -422,7 +424,7 @@ public:
     bool Accept(ItemTemplate const* proto) override;
 
 private:
-    AiObjectContext* context;
+    std::shared_ptr<PlayerbotAI> ai;
     ItemUsage usage;
 };
 

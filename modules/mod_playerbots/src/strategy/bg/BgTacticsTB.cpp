@@ -307,7 +307,7 @@ namespace TolBaradBots
     // #900 (beyond AC): generalised from the Tol Barad-only swap. "swapped" = bots whose roaming strategies are off for a war.
     void Sync(Player* bot)
     {
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        auto botAI = GET_PLAYERBOT_AI(bot);
         if (!botAI)
             return;
 

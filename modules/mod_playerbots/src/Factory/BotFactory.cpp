@@ -854,7 +854,7 @@ void BotFactory::Randomize(bool incremental)
     // strategies (w67: revenge / shield slam / devastate never resolved). The stored strategies go too.
     if (botAI)
     {
-        PlayerbotRepository::instance().Reset(botAI);
+        PlayerbotRepository::instance().Reset(botAI.get());
         botAI->ResetStrategies(false);  // fix wrong stored strategy
     }
 

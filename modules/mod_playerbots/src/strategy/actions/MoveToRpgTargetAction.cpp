@@ -66,9 +66,9 @@ bool MoveToRpgTargetAction::Execute(Event /*event*/)
     {
         Player* player = guidP.GetPlayer();
 
-        if (player && GET_PLAYERBOT_AI(player))
+        if (auto ai = GET_PLAYERBOT_AI(player))
         {
-            GuidPosition guidPP = PAI_VALUE(GuidPosition, "rpg target");
+            GuidPosition guidPP = ai->GetAiObjectContext()->GetValue<GuidPosition>("rpg target")->Get();
 
             if (guidPP.IsPlayer())
             {

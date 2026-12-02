@@ -73,7 +73,7 @@ private:
     uint32 gearScoreLimit;
 protected:
     Player* bot;
-    PlayerbotAI* botAI;
+    std::shared_ptr<PlayerbotAI> botAI;
 };
 
 #endif

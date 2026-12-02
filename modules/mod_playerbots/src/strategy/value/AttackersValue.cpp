@@ -201,7 +201,7 @@ bool AttackersValue::hasRealThreat(Unit* attacker)
 // unit immune to all damage is skipped. The #397 PvP-prohibited duel exemption is AC's own (AC :174-197).
 bool AttackersValue::IsPossibleTarget(Unit* attacker, Player* bot, float /*range*/)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
         return false;
 

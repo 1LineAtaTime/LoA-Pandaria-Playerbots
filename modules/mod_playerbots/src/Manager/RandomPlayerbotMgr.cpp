@@ -543,7 +543,7 @@ void RandomPlayerbotMgr::CheckPlayers()
 bool RandomPlayerbotMgr::ProcessBot(uint32 bot)
 {
     Player* player = GetPlayerBot(bot);
-    PlayerbotAI* botAI = player ? GET_PLAYERBOT_AI(player) : nullptr;
+    auto botAI = player ? GET_PLAYERBOT_AI(player) : nullptr;
     ObjectGuid botGUID = ObjectGuid::Create<HighGuid::Player>(bot);
 
     uint32 isValid = GetEventValue(bot, "add");
@@ -624,7 +624,7 @@ bool RandomPlayerbotMgr::ProcessBot(uint32 bot)
 
             if (player->GetGroup() && botAI->GetGroupMaster())
             {
-                PlayerbotAI* groupMasterBotAI = GET_PLAYERBOT_AI(botAI->GetGroupMaster());
+                auto groupMasterBotAI = GET_PLAYERBOT_AI(botAI->GetGroupMaster());
                 if (!groupMasterBotAI || groupMasterBotAI->IsRealPlayer())
                 {
                     update = false;
@@ -731,7 +731,7 @@ bool RandomPlayerbotMgr::ProcessBot(Player* player)
         if (!group->isLFGGroup() && !group->isBFGroup() && !group->isBGGroup() &&
             IsRandomBot(ObjectAccessor::FindConnectedPlayer(group->GetLeaderGUID())))
         {
-            PlayerbotAI* leaverAI = GET_PLAYERBOT_AI(player);
+            auto leaverAI = GET_PLAYERBOT_AI(player);
             if (!(leaverAI && leaverAI->IsRealPlayer()))  // AC LeaveOrDisbandGroup: never a selfbot
             {
                 player->RemoveFromGroup(GROUP_REMOVEMETHOD_LEAVE);
@@ -742,7 +742,7 @@ bool RandomPlayerbotMgr::ProcessBot(Player* player)
 
     // only randomize and teleport idle bots
     bool idleBot = false;
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
+    auto botAI = GET_PLAYERBOT_AI(player);
     if (botAI)
     {
         /*if (TravelTarget* target = botAI->GetAiObjectContext()->GetValue<TravelTarget*>("travel target")->Get())
@@ -976,7 +976,7 @@ bool RandomTeleportToLocs(Player* bot, std::vector<WorldLocation> const& locs, b
         return false;
     if (bot->GetGroup() && !bot->GetGroup()->IsLeader(bot->GetGUID()))
         return false;
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
         return false;
     if (bot->GetTransport() && bot->HasUnitState(UNIT_STATE_IGNORE_PATHFINDING) && botAI->HasPlayerNearby())
@@ -1374,8 +1374,8 @@ void RandomPlayerbotMgr::RandomizeFirst(Player* bot)
     PlayerbotsDatabase.Execute(stmt);
 
     // teleport to a random inn for bot level
-    if (GET_PLAYERBOT_AI(bot))
-        GET_PLAYERBOT_AI(bot)->Reset(true);
+    if (auto ai = GET_PLAYERBOT_AI(bot))
+        ai->Reset(true);
 
     if (bot->GetGroup())
         bot->RemoveFromGroup();
@@ -1422,8 +1422,8 @@ void RandomPlayerbotMgr::Randomize(Player* bot)
 
     // Legacy MoP path, kept for addclass bots only (PlayerbotMgr.cpp:843 - not random bots, so AC's Randomize never
     // sees them): the master-level Randomize(false) + Refresh + teleport.
-    if (GET_PLAYERBOT_AI(bot))
-        GET_PLAYERBOT_AI(bot)->Reset(true);
+    if (auto ai = GET_PLAYERBOT_AI(bot))
+        ai->Reset(true);
 
     uint8 level = GetValue(bot, "level");
     BotFactory factory(bot, level);
@@ -1567,7 +1567,7 @@ bool HandleRandomPlayerbotConsoleCommand(ChatHandler* /*handler*/, char const* a
 
 void RandomPlayerbotMgr::Refresh(Player* bot)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
         return;
 
@@ -1618,13 +1618,8 @@ void RandomPlayerbotMgr::AddCurrentBotForTest(uint32 guidLow)
 
 bool RandomPlayerbotMgr::IsRandomBot(Player* bot)
 {
-    if (bot && GET_PLAYERBOT_AI(bot))
-    {
-        if (GET_PLAYERBOT_AI(bot)->IsRealPlayer())
-        {
-            return false;
-        }
-    }
+    if (auto ai = GET_PLAYERBOT_AI(bot); ai && ai->IsRealPlayer())
+        return false;
     if (bot)
     {
         return IsRandomBot(bot->GetGUID().GetCounter());
@@ -1647,11 +1642,8 @@ bool RandomPlayerbotMgr::IsRandomBot(ObjectGuid::LowType bot)
 // of an addclass account (playerbots_account_type 2).
 bool RandomPlayerbotMgr::IsAddclassBot(Player* bot)
 {
-    if (bot && GET_PLAYERBOT_AI(bot))
-    {
-        if (GET_PLAYERBOT_AI(bot)->IsRealPlayer())
-            return false;
-    }
+    if (auto ai = GET_PLAYERBOT_AI(bot); ai && ai->IsRealPlayer())
+        return false;
     if (bot)
     {
         return IsAddclassBot(bot->GetGUID().GetCounter());
@@ -2482,7 +2474,7 @@ int RandomBotLevelMgr::GetOrFlagPlayerBracket(Player* player)
     if (isRandomBot && IsNameInExcludeList(player, c.levelBracketsExcludeNames))
         return -1;
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
+    auto botAI = GET_PLAYERBOT_AI(player);
     if (isRandomBot && c.levelBracketsIgnoreGuildWithRealPlayers && botAI && botAI->IsInRealGuild())
         return -1;
 
@@ -2757,7 +2749,7 @@ void RandomBotLevelMgr::RunLevelBracketsDistribution()
         if (IsNameInExcludeList(player, c.levelBracketsExcludeNames))
             continue;
 
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
+        auto botAI = GET_PLAYERBOT_AI(player);
         if (c.levelBracketsIgnoreGuildWithRealPlayers && botAI && botAI->IsInRealGuild())
             continue;
         if (c.levelBracketsIgnoreFriendListed && BotInFriendList(player, _socialFriendsList))
@@ -2835,7 +2827,7 @@ void RandomBotLevelMgr::ProcessPendingLevelResets()
 
         int targetRange = it->targetRange;
 
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        auto botAI = GET_PLAYERBOT_AI(bot);
         if (c.levelBracketsIgnoreGuildWithRealPlayers && botAI && botAI->IsInRealGuild())
         {
             it = _pendingLevelResets.erase(it);
@@ -2968,7 +2960,7 @@ void RandomBotLevelMgr::RunResetPlayedTimeCheck()
         if (IsNameInExcludeList(candidate, c.resetBotLevelExcludeNames))
             continue;
 
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(candidate);
+        auto botAI = GET_PLAYERBOT_AI(candidate);
         if (c.resetBotLevelIgnoreGuildWithRealPlayers && botAI && botAI->IsInRealGuild())
             continue;
 
@@ -3050,7 +3042,7 @@ void RandomBotLevelMgr::OnBotLogin(Player* player)
     if (IsNameInExcludeList(player, c.resetBotLevelExcludeNames))
         return;
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
+    auto botAI = GET_PLAYERBOT_AI(player);
     if (c.resetBotLevelIgnoreGuildWithRealPlayers && botAI && botAI->IsInRealGuild())
         return;
 
@@ -3107,7 +3099,7 @@ void RandomBotLevelMgr::OnBotLevelChanged(Player* player, uint8 oldLevel)
     if (IsNameInExcludeList(player, c.resetBotLevelExcludeNames))
         return;
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
+    auto botAI = GET_PLAYERBOT_AI(player);
     if (c.resetBotLevelIgnoreGuildWithRealPlayers && botAI && botAI->IsInRealGuild())
         return;
 
@@ -3231,7 +3223,7 @@ void RandomPlayerbotMgr::HandleCommand(uint32 type, std::string const text, Play
             }
         }
 
-        if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot))
+        if (auto botAI = GET_PLAYERBOT_AI(bot))
             botAI->HandleCommand(type, text, fromPlayer);
     }
 
@@ -3252,7 +3244,7 @@ void RandomPlayerbotMgr::OnPlayerLogout(Player* player)
     for (PlayerBotMap::const_iterator it = GetPlayerBotsBegin(); it != GetPlayerBotsEnd(); ++it)
     {
         Player* const bot = it->second;
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        auto botAI = GET_PLAYERBOT_AI(bot);
         if (botAI && player == botAI->GetMaster())
         {
             botAI->SetMaster(nullptr);
@@ -3359,7 +3351,7 @@ void RandomPlayerbotMgr::OnBotLoginInternal(Player* const bot)
     // OnBotLogin already carries (AC: KeepAltsInGroup). Battlegrounds are left alone (AC GroupHandler.cpp:497).
     if (Group* group = bot->GetGroup())
     {
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        auto botAI = GET_PLAYERBOT_AI(bot);
         Player* master = botAI ? botAI->GetMaster() : nullptr;
         if (!master && !bot->InBattleground() && !group->isBGGroup() && !group->isBFGroup())
         {
@@ -3482,7 +3474,7 @@ void RandomPlayerbotMgr::OnBotLoginInternal(Player* const bot)
     // zone with a farm row). Entry point first, as AC, then the homebind. No taxi restore: the stored path is stale.
     if (bot->IsInWorld() && !bot->IsBeingTeleported() && !bot->GetGroup() && bot->GetMap() && bot->GetMap()->IsDungeon())
     {
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        auto botAI = GET_PLAYERBOT_AI(bot);
         if (!botAI || !botAI->GetMaster())
         {
             WorldLocation const& entry = bot->GetBattlegroundEntryPoint();
@@ -3604,7 +3596,7 @@ void RandomPlayerbotMgr::OnPlayerLogin(Player* player)
         for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
         {
             Player* member = gref->GetSource();
-            PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+            auto botAI = GET_PLAYERBOT_AI(bot);
             // #180: also re-attach when the current master is a stale Player object of the same character (this core
             // parks the old Player for 60 s on a socket drop and creates a new one on relog; AC re-binds the same
             // Player, so its bots never hold a stale master).

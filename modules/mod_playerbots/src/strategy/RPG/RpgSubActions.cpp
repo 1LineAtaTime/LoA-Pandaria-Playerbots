@@ -493,7 +493,8 @@ std::vector<Item*> RpgTradeUsefulAction::CanGiveItems(GuidPosition guidPosition)
 
     std::vector<Item*> giveItems;
 
-    if (botAI->HasActivePlayerMaster() || !GET_PLAYERBOT_AI(player))
+    auto otherAI = GET_PLAYERBOT_AI(player);
+    if (botAI->HasActivePlayerMaster() || !otherAI)
         return giveItems;
 
     std::vector<ItemUsage> myUsages = {ITEM_USAGE_NONE, ITEM_USAGE_VENDOR, ITEM_USAGE_AH, ITEM_USAGE_DISENCHANT};
@@ -512,7 +513,7 @@ std::vector<Item*> RpgTradeUsefulAction::CanGiveItems(GuidPosition guidPosition)
             if (bot->GetTradeData() && bot->GetTradeData()->HasItem(item->GetGUID()))
                 continue;
 
-            ItemUsage otherUsage = PAI_VALUE2(ItemUsage, "item usage", item->GetEntry());
+            ItemUsage otherUsage = otherAI->GetAiObjectContext()->GetValue<ItemUsage>("item usage", item->GetEntry())->Get();
 
             if (std::find(myUsages.begin(), myUsages.end(), otherUsage) == myUsages.end())
                 giveItems.push_back(item);

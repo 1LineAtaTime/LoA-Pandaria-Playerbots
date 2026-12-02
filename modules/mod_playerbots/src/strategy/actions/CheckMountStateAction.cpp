@@ -105,7 +105,7 @@ static bool ShouldLogMountDiagnostics(Player* bot)
     if (!sPlayerbotAIConfig->logInGroupOnly)
         return true;
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     return bot->GetGroup() && botAI && botAI->HasRealPlayerMaster();
 }
 

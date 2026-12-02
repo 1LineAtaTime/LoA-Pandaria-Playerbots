@@ -50,7 +50,7 @@ namespace
 // is a person at a client. Same body as TalkToQuestGiverAction.cpp:67-71.
 bool IsRealPlayer(Player* master)
 {
-    PlayerbotAI* masterBotAI = master ? GET_PLAYERBOT_AI(master) : nullptr;
+    auto masterBotAI = master ? GET_PLAYERBOT_AI(master) : nullptr;
     return !masterBotAI || masterBotAI->IsRealPlayer();
 }
 
@@ -140,7 +140,7 @@ bool AutoShareQuestAction::Execute(Event /*event*/)
 
             if (auto ai = GET_PLAYERBOT_AI(player))
             {
-                if (PAI_VALUE(uint8, "free quest log slots") < 15 || !urand(0, 5))
+                if (ai->GetAiObjectContext()->GetValue<uint8>("free quest log slots")->Get() < 15 || !urand(0, 5))
                 {
                     WorldPacket packet(CMSG_PUSHQUESTTOPARTY, 20);
                     packet << logQuest;

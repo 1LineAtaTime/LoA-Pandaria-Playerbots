@@ -40,8 +40,11 @@ public:
             if (bot->HasAura(spellId))
                 return true;
 
+            auto ai = GET_PLAYERBOT_AI(bot);
+            if (!ai)
+                return false;
             Item* itemForSpell =
-                *GET_PLAYERBOT_AI(bot)->GetAiObjectContext()->GetValue<Item*>("item for spell", int32(spellId));
+                *ai->GetAiObjectContext()->GetValue<Item*>("item for spell", int32(spellId));
             if (itemForSpell && itemForSpell->IsInWorld() && itemForSpell->GetEnchantmentId(TEMP_ENCHANTMENT_SLOT))
                 return true;
 

@@ -2462,7 +2462,7 @@ namespace SotaBeyondAc
                 if (!BotDue(bot, 40, 2000))
                     return false;
 
-                PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+                auto botAI = GET_PLAYERBOT_AI(bot);
                 bool const boarded = botAI && Board(bot, botAI->GetAiObjectContext(), cannon, "cannon");
                 if (PrepPostDue(bot, bg) || boarded)
                     TC_LOG_DEBUG("playerbots", "[SOTA] prep-post bot=%s role=%u post=turret gate=%s cannon=%u boarded=%u at=%.1f,%.1f,%.1f",

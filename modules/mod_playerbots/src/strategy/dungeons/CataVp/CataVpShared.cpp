@@ -534,7 +534,7 @@ bool SlipstreamTarget(Player* bot, float& x, float& y, float& z, Creature*& slip
     if (instance->GetBossState(spot.gateBoss) != DONE)
         return false;
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     Player* leader = botAI ? botAI->GetGroupMaster() : nullptr;
     int32 wanted = mine;
     if (leader && leader != bot)

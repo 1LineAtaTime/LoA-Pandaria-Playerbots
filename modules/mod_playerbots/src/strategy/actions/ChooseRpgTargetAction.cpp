@@ -51,14 +51,14 @@ bool ChooseRpgTargetAction::HasSameTarget(ObjectGuid guid, uint32 max, GuidVecto
         if (!player)
             continue;
 
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
+        auto botAI = GET_PLAYERBOT_AI(player);
         if (!botAI)
             continue;
 
         if (!botAI->AllowActivity(GRIND_ACTIVITY))
             continue;
 
-        if (PAI_VALUE(GuidPosition, "rpg target") != guid)
+        if (botAI->GetAiObjectContext()->GetValue<GuidPosition>("rpg target")->Get() != guid)
             continue;
 
         num++;
@@ -141,10 +141,10 @@ bool ChooseRpgTargetAction::Execute(Event /*event*/)
 {
     Player* master = botAI->GetMaster();
     GuidPosition masterRpgTarget;
-    if (master && master != bot && GET_PLAYERBOT_AI(master) && master->GetMapId() == bot->GetMapId() && !master->IsBeingTeleported())
+    auto masterAI = GET_PLAYERBOT_AI(master);
+    if (masterAI && master != bot && master->GetMapId() == bot->GetMapId() && !master->IsBeingTeleported())
     {
-        Player* player = master;
-        masterRpgTarget = PAI_VALUE(GuidPosition, "rpg target");
+        masterRpgTarget = masterAI->GetAiObjectContext()->GetValue<GuidPosition>("rpg target")->Get();
     }
     else
         master = nullptr;
@@ -206,9 +206,9 @@ bool ChooseRpgTargetAction::Execute(Event /*event*/)
             if (!player)
                 continue;
 
-            if (GET_PLAYERBOT_AI(player))
+            if (auto ai = GET_PLAYERBOT_AI(player))
             {
-                GuidPosition guidPP = PAI_VALUE(GuidPosition, "rpg target");
+                GuidPosition guidPP = ai->GetAiObjectContext()->GetValue<GuidPosition>("rpg target")->Get();
                 if (guidPP.IsPlayer())
                 {
                     continue;
@@ -332,7 +332,7 @@ bool ChooseRpgTargetAction::isFollowValid(Player* bot, WorldObject* target)
 
 bool ChooseRpgTargetAction::isFollowValid(Player* bot, WorldPosition pos)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    auto botAI = GET_PLAYERBOT_AI(bot);
     Player* groupLeader = botAI->GetGroupMaster();
     Player* realMaster = botAI->GetMaster();
     AiObjectContext* context = botAI->GetAiObjectContext();
@@ -363,9 +363,9 @@ bool ChooseRpgTargetAction::isFollowValid(Player* bot, WorldPosition pos)
 
     if (!botAI->HasActivePlayerMaster() && distance < 50.0f)
     {
-        Player* player = groupLeader;
-        if ((groupLeader && !groupLeader->isMoving()) ||
-            PAI_VALUE(WorldPosition, "last long move").distance(pos) < sPlayerbotAIConfig->reactDistance)
+        auto leaderAI = GET_PLAYERBOT_AI(groupLeader);
+        if (!groupLeader->isMoving() || (leaderAI &&
+            leaderAI->GetAiObjectContext()->GetValue<WorldPosition>("last long move")->Get().distance(pos) < sPlayerbotAIConfig->reactDistance))
             return true;
     }
 

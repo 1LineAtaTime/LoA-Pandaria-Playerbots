@@ -1021,7 +1021,7 @@ FlakState ComputeFlak(Player* bot)
             if (!member || !member->IsAlive() || member->GetMapId() != bot->GetMapId() || member->GetVehicle())
                 continue;
 
-            PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
+            auto memberAI = GET_PLAYERBOT_AI(member);
             if (!memberAI || memberAI->IsRealPlayer())
                 continue;
 

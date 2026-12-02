@@ -12,6 +12,7 @@
 #include "QueryHolder.h"
 #include "QueryResult.h"
 
+#include <memory>
 #include <shared_mutex>
 #include <unordered_set>
 #include <vector>
@@ -120,13 +121,13 @@ public:
     }
 
     void AddPlayerbotData(Player* player, bool isBotAI);
-    void RemovePlayerBotData(ObjectGuid const& guid, bool is_AI);
+    void RemovePlayerbotAI(Player* player);
+    void RemovePlayerbotMgr(PlayerbotMgr* mgr);
 
-    PlayerbotAI* GetPlayerbotAI(Player* player);
+    std::shared_ptr<PlayerbotAI> GetPlayerbotAI(Player* player);
     PlayerbotMgr* GetPlayerbotMgr(Player* player);
 
 private:
-    std::unordered_map<ObjectGuid, PlayerbotAIBase*> _playerbotsAIMap;
     std::unordered_map<ObjectGuid, PlayerbotAIBase*> _playerbotsMgrMap;
 };
 

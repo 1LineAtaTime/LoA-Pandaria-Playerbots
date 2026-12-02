@@ -49,7 +49,8 @@ std::vector<Item*> ItemsUsefulToGiveValue::Calculate()
     // 5.4.8: see the IsRealPlayer() note in the file header. The null check on `player` is a small
     // defensive addition - AC does not have it, relying on GuidPosition::GetPlayer() and
     // GET_PLAYERBOT_AI(nullptr) both being safe to call with no target set.
-    if (!player || !GET_PLAYERBOT_AI(botAI->GetMaster()) || !GET_PLAYERBOT_AI(player))
+    auto otherAI = GET_PLAYERBOT_AI(player);
+    if (!otherAI || !GET_PLAYERBOT_AI(botAI->GetMaster()))
         return giveItems;
 
     static std::vector<ItemUsage> const myUsages = {ITEM_USAGE_NONE, ITEM_USAGE_VENDOR, ITEM_USAGE_AH,
@@ -82,7 +83,7 @@ std::vector<Item*> ItemsUsefulToGiveValue::Calculate()
         if (std::find(myUsages.begin(), myUsages.end(), myUsage) == myUsages.end())
             continue;
 
-        ItemUsage otherUsage = PAI_VALUE2(ItemUsage, "item usage", std::to_string(item->GetEntry()));
+        ItemUsage otherUsage = otherAI->GetAiObjectContext()->GetValue<ItemUsage>("item usage", std::to_string(item->GetEntry()))->Get();
 
         if (std::find(myUsages.begin(), myUsages.end(), otherUsage) == myUsages.end())
             giveItems.push_back(item);

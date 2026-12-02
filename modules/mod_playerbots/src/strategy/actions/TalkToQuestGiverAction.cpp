@@ -72,7 +72,7 @@ bool IsAltBot(PlayerbotAI* botAI)
 // PlayerbotAI::HasRealPlayerMaster() (PlayerbotAI.cpp:2053-2054).
 bool IsRealPlayer(Player* master)
 {
-    PlayerbotAI* masterBotAI = GET_PLAYERBOT_AI(master);
+    auto masterBotAI = GET_PLAYERBOT_AI(master);
     return !masterBotAI || masterBotAI->IsRealPlayer();
 }
 

@@ -32,7 +32,7 @@ namespace
     // AC Bot/PlayerbotAI.cpp:4640-4645: a selfbot is a player whose PlayerbotAI master is the player itself.
     bool IsSelfBot(Player* player)
     {
-        PlayerbotAI* ai = GET_PLAYERBOT_AI(player);
+        auto ai = GET_PLAYERBOT_AI(player);
         return ai && ai->GetMaster() == player;
     }
 
@@ -168,7 +168,7 @@ bool InviteNearbyToGroupAction::Execute(Event /*event*/)
         if (player->IsBeingTeleported())
             continue;
 
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        auto botAI = GET_PLAYERBOT_AI(bot);
 
         if (botAI)
         {
@@ -300,7 +300,7 @@ bool InviteGuildToGroupAction::Execute(Event /*event*/)
         if (WorldPosition(player).distance(WorldPosition(bot)) > 1000 && player->GetLevel() < 15)
             continue;
 
-        PlayerbotAI* playerAi = GET_PLAYERBOT_AI(player);
+        auto playerAi = GET_PLAYERBOT_AI(player);
 
         if (playerAi)
         {
@@ -314,7 +314,7 @@ bool InviteGuildToGroupAction::Execute(Event /*event*/)
             if (player->GetLevel() >
                 bot->GetLevel() + 5)  // Invite higher levels that need money so they can grind money and help out.
             {
-                if (!PAI_VALUE(bool, "should get money"))
+                if (!playerAi->GetAiObjectContext()->GetValue<bool>("should get money")->Get())
                     continue;
             }
         }

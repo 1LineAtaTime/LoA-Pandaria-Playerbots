@@ -1764,7 +1764,7 @@ namespace
             EndTrip(trip, bot, now, nullptr);
             return true;
         }
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        auto botAI = GET_PLAYERBOT_AI(bot);
         if (!botAI || !trip.driverT)
             return false;
         NewRpgInfo const& info = botAI->GetRpgInfo();

@@ -57,7 +57,7 @@ uint32 NonZero(uint32 t)
 
 bool IsRealPlayerChar(Player* p)
 {
-    PlayerbotAI* ai = GET_PLAYERBOT_AI(p);
+    auto ai = GET_PLAYERBOT_AI(p);
     return !ai || ai->IsRealPlayer();
 }
 
@@ -185,7 +185,7 @@ bool ScanLogged(Player* bot)
 {
     if (BotScenario::IsStatusLocked(bot))
         return true;
-    PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
+    auto ai = GET_PLAYERBOT_AI(bot);
     auto const* ds = ai ? std::get_if<NewRpgInfo::DuelSpot>(&ai->GetRpgInfo().data) : nullptr;
     return ds && ds->seeded;
 }
@@ -725,7 +725,7 @@ void DuelSpotMgr::Update(uint32 /*diff*/)
         {
             bot->ResurrectPlayer(1.0f, false);
             bot->SpawnCorpseBones();
-            if (PlayerbotAI* reviveAI = GET_PLAYERBOT_AI(bot))
+            if (auto reviveAI = GET_PLAYERBOT_AI(bot))
                 reviveAI->ResetStrategies();  // AC: ResetStrategies(false)
             TeleportToSpot(bot, spots[idx]);
             {
@@ -887,7 +887,7 @@ void DuelSpotMgr::Update(uint32 /*diff*/)
                     pick->SetPower(POWER_ENERGY, pick->GetMaxPower(POWER_ENERGY));
 
                 // #201 (SPEC amendment A9): AC sequence - AI reset, teleport, then the pending hand-off.
-                if (PlayerbotAI* pickAI = GET_PLAYERBOT_AI(pick))
+                if (auto pickAI = GET_PLAYERBOT_AI(pick))
                     pickAI->Reset(true);
                 TeleportToSpot(pick, spot);
                 SetPending(pick->GetGUID(), idx, teamId);

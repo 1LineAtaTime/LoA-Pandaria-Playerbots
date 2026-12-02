@@ -167,7 +167,7 @@ public:
 
     bool OnPlayerbotCheckUpdatesToSend(Player* player) override
     {
-        if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(player))
+        if (auto botAI = GET_PLAYERBOT_AI(player))
             return botAI->IsRealPlayer();
 
         return true;
@@ -178,7 +178,7 @@ public:
         if (!player)
             return;
         
-        if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(player))
+        if (auto botAI = GET_PLAYERBOT_AI(player))
         {
             botAI->HandleBotOutgoingPacket(*packet);
         }
@@ -206,7 +206,7 @@ public:
     {
         if (PlayerbotMgr* playerbotMgr = GET_PLAYERBOT_MGR(player))
         {
-            PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
+            auto botAI = GET_PLAYERBOT_AI(player);
             if (!botAI || botAI->IsRealPlayer())
             {
                 playerbotMgr->LogoutAllBots();
@@ -214,6 +214,7 @@ public:
         }
 
         sRandomPlayerbotMgr->OnPlayerLogout(player);
+        sPlayerbotsMgr->RemovePlayerbotAI(player);
     }
 
     void OnPlayerbotLogoutBots() override { sRandomPlayerbotMgr->LogoutAllBots(); }
@@ -241,7 +242,7 @@ void ResetDuelant(Player* player, bool duelEnded)
 // duellists' AI through OnAfterUpdate).
 void WakeDuelant(Player* player)
 {
-    PlayerbotAI* botAI = player ? GET_PLAYERBOT_AI(player) : nullptr;
+    auto botAI = player ? GET_PLAYERBOT_AI(player) : nullptr;
     if (!botAI)
         return;
     botAI->AllowActivity(ALL_ACTIVITY, true);
@@ -282,7 +283,7 @@ public:
         if (type != CHAT_MSG_WHISPER)
             return;
 
-        if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(receiver))
+        if (auto botAI = GET_PLAYERBOT_AI(receiver))
             botAI->HandleCommand(type, msg, player);
     }
 
@@ -297,7 +298,7 @@ public:
             if (!member)
                 continue;
 
-            if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(member))
+            if (auto botAI = GET_PLAYERBOT_AI(member))
                 botAI->HandleCommand(type, msg, player);
         }
     }
@@ -317,7 +318,7 @@ public:
             if (!bot || bot->GetGuildId() != player->GetGuildId())
                 continue;
 
-            if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot))
+            if (auto botAI = GET_PLAYERBOT_AI(bot))
                 botAI->HandleCommand(type, msg, player);
         }
     }
@@ -370,7 +371,7 @@ public:
 
     void OnAfterUpdate(Player* player, uint32 diff) override
     {
-        if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(player))
+        if (auto botAI = GET_PLAYERBOT_AI(player))
         {
             botAI->UpdateAI(diff);
         }
