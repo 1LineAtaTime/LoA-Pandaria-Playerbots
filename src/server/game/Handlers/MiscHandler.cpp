@@ -15,6 +15,8 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include <algorithm>
+#include <iterator>
 #include <mutex>
 #include "AccountMgr.h"
 #include "RBAC.h"
@@ -1902,26 +1904,24 @@ void WorldSession::HandleTimeSyncResp(WorldPacket& recvData)
     uint32 counter, clientTicks;
     recvData >> counter >> clientTicks;
 
-    // An answer with no request pending (a late or repeated reply, e.g. around logout) must not touch the empty
-    // queue: front()/pop() on it is undefined behaviour and crashed the map thread. TrinityCore and AzerothCore
-    // drop a response whose counter matches no pending request the same way.
-    if (!_player || _player->m_timeSyncQueue.empty())
-    {
-        TC_LOG_DEBUG("network", "CMSG_TIME_SYNC_RESP counter %u with no pending time sync request, ignored", counter);
+    if (!_player)
         return;
-    }
 
-    if (counter != _player->m_timeSyncQueue.front())
-        TC_LOG_DEBUG("network", "Wrong time sync counter from player %s (cheater?)", _player->GetName().c_str());
+    auto& pending = _player->m_timeSyncQueue;
+    auto match = std::find_if(pending.begin(), pending.end(), [counter](auto const& probe) { return probe.counter == counter; });
+    if (match == pending.end())
+        return;
+
+    uint32 const serverTimeAtSent = match->sentAt;
+    pending.erase(pending.begin(), std::next(match));
 
     TC_LOG_DEBUG("network", "Time sync received: counter %u, client ticks %u, time since last sync %u", counter, clientTicks, clientTicks - _player->m_timeSyncClient);
 
-    uint32 ourTicks = clientTicks + (getMSTime() - _player->m_timeSyncServer);
+    uint32 ourTicks = clientTicks + (getMSTime() - serverTimeAtSent);
 
     // diff should be small
     TC_LOG_DEBUG("network", "Our ticks: %u, diff %u, latency %u", ourTicks, ourTicks - clientTicks, GetLatency());
 
-    uint32 serverTimeAtSent = _player->m_timeSyncServer;
     uint32 roundTripDuration = getMSTimeDiff(serverTimeAtSent, getMSTime());
     uint32 lagDelay = roundTripDuration / 2;
 
@@ -1940,7 +1940,6 @@ void WorldSession::HandleTimeSyncResp(WorldPacket& recvData)
     ComputeNewClockDelta();
 
     _player->m_timeSyncClient = clientTicks;
-    _player->m_timeSyncQueue.pop();
 }
 
 void WorldSession::HandleResetInstancesOpcode(WorldPacket& /*recvData*/)

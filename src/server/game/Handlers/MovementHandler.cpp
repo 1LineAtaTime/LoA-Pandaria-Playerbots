@@ -41,6 +41,9 @@
 
 uint32 WorldSession::AdjustClientMovementTime(uint32 time) const
 {
+    if (_isBot)
+        return GameTime::GetGameTimeMS();
+
     int64 movementTime = int64(time) + _timeSyncClockDelta;
     if (_timeSyncClockDelta == 0 || movementTime < 0 || movementTime > SI64LIT(0xFFFFFFFF))
     {
