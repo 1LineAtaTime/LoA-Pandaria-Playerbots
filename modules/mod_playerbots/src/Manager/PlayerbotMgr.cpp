@@ -1,4 +1,4 @@
-﻿/*
+/*
 * This file is part of the Legends of Azeroth Pandaria Project. See THANKS file for Copyright information
 *
 * This program is free software; you can redistribute it and/or modify it
@@ -48,6 +48,11 @@
 #include "WorldSession.h"
 #include "ChannelMgr.h"
 #include "Log.h"
+#include "Util.h"
+
+#include <sstream>
+#include <string_view>
+#include <unordered_map>
 
 
 // #161: ".npcbot addclass" used to randomize and equip the added bot from a detached std::thread, off the
@@ -869,6 +874,83 @@ bool PlayerbotMgr::HandlePlayerbotMgrCommand(ChatHandler* handler, char const* a
     return true;
 }
 
+std::vector<std::string> PlayerbotHolder::AddBotTargets(std::string const& command, std::string const& targets, Player* master)
+{
+    std::vector<std::string> messages;
+    Group const* group = master->GetGroup();
+    if (targets == "*" && !group)
+        return { "you must be in group" };
+
+    // Include outstanding requests: the login callbacks run after the chat command returns.
+    auto const& pending = botLoading;
+    std::unordered_map<uint8, uint32> countByClass;
+    for (auto const& [guid, player] : playerBots)
+        if (player && player->IsInWorld())
+            ++countByClass[player->GetClass()];
+    for (ObjectGuid guid : pending)
+        if (auto const* entry = sCharacterCache->GetCharacterCacheByGuid(guid))
+            ++countByClass[entry->Class];
+
+    std::unordered_set<ObjectGuid> seen;
+    auto add = [&](std::string const& name, CharacterCacheEntry const* entry)
+    {
+        if (!entry)
+        {
+            messages.push_back("Character '" + name + "' not found");
+            return;
+        }
+
+        ObjectGuid const guid = entry->Guid;
+        if (!seen.insert(guid).second)
+            return;
+
+        std::string result;
+        if (guid == master->GetGUID())
+            result = "cannot target yourself";
+        else if (ObjectAccessor::FindConnectedPlayer(guid))
+            result = "player already logged in";
+        else if (pending.contains(guid))
+            result = "player already loading";
+        else if (GetPlayerbotsCount() + pending.size() >= sPlayerbotAIConfig->maxAddedBots)
+            result = "too many bots";
+        else if (countByClass[entry->Class] >= sPlayerbotAIConfig->maxAddedBotsPerClass)
+            result = "too many bots for this class";
+        else
+        {
+            result = ProcessBotCommand(command, guid, master->GetGUID(), master->GetSession()->HasPermission(rbac::RBAC_PERM_COMMAND_GM),
+                master->GetSession()->GetAccountId(), master->GetGuildId());
+            if (pending.contains(guid))
+                ++countByClass[entry->Class];
+            else if (result == "ok")
+                result = "login not queued";
+        }
+        messages.push_back(command + ": " + name + " - " + result);
+    };
+
+    if (targets == "*")
+    {
+        for (Group::MemberSlot const& slot : group->GetMemberSlots())
+            if (slot.guid != master->GetGUID())
+                add(slot.name, sCharacterCache->GetCharacterCacheByGuid(slot.guid));
+        if (messages.empty())
+            messages.emplace_back("no other group members");
+    }
+    else
+    {
+        for (std::string_view token : Trinity::Tokenize(targets, ',', false))
+        {
+            std::string name(token);
+            if (TrimString(name, " \t\r\n").empty())
+                continue;
+            auto const* entry = name.front() != '-' && normalizePlayerName(name) ? sCharacterCache->GetCharacterCacheByName(name) : nullptr;
+            add(name, entry);
+        }
+        if (messages.empty())
+            messages.emplace_back("usage: add NAME,NAME or add *");
+    }
+    return messages;
+}
+
 std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* args, Player* master)
 {
     std::vector<std::string> messages;
@@ -876,13 +958,26 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
     if (!*args)
     {
         messages.push_back("usage: list/reload/tweak/self or add/init/remove PLAYERNAME\n");
-        messages.push_back("usage: addclass CLASSNAME");
+        messages.push_back("usage: add NAME,NAME or add * (group members); addclass CLASSNAME");
         return messages;
     }
 
-    char* cmd = strtok((char*)args, " ");
-    char* charname = strtok(nullptr, " ");
-    if (!cmd)
+    std::istringstream input(args);
+    std::string command, firstArg;
+    input >> command >> firstArg;
+    if (master && (command == "add" || command == "login"))
+    {
+        std::string rest;
+        std::getline(input, rest);
+        std::string targets = firstArg + rest;
+        TrimString(targets, " \t\r\n");
+        if (targets == "*" || targets.find(',') != std::string::npos)
+            return AddBotTargets(command, targets, master);
+    }
+
+    char const* cmd = command.c_str();
+    char const* charname = firstArg.empty() ? nullptr : firstArg.c_str();
+    if (command.empty())
     {
         messages.push_back("usage: list/reload/tweak/self or add/init/remove PLAYERNAME or addclass CLASSNAME");
         return messages;
@@ -1012,11 +1107,6 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
         return messages;
     }
 
-    // #177 (AC PlayerbotMgr.cpp:1022-1025,1181-1320): "list", then the generic add/remove/login/
-    // logout/init dispatch onto ProcessBotCommand() above. Trimmed from AC's version: no "*" (whole
-    // group) / "!" (GM: every logged-in bot) / comma-separated multi-target expansion - one bot name
-    // (or the master's current target, same fallback AC itself falls back to) per command. The
-    // "addaccount"-lists-every-character-on-that-account expansion is dropped for the same reason.
     if (!strcmp(cmd, "list"))
     {
         messages.push_back(ListBots(master));
@@ -1415,7 +1505,7 @@ void PlayerbotMgr::OnBotLoginInternal(Player* const bot)
 void PlayerbotMgr::OnPlayerLogin(Player* player)
 {
     // #503 (AC Bot/PlayerbotMgr.cpp:1660-1661): SelfBotLevel 3 turns every real player into a selfbot at login.
-    // HandlePlayerbotCommand strtok()s its argument, so it gets a writable copy.
+    // Enable selfbot through the same command handler as the player.
     if (sPlayerbotAIConfig->selfBotLevel > 2)
     {
         char selfCmd[] = "self";
