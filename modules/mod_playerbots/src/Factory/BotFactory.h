@@ -3,18 +3,21 @@
 
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include <optional>
 
 class BotFactory
 {
 public:
     BotFactory(Player* bot, uint32 level, uint32 itemQuality = 0, uint32 gearScoreLimit = 0);
 
+    static bool IsSettingLimitedInitLevel(Player const* bot);
+    static BotFactory ForAutoInit(Player* bot, Player* master, bool applyServerLimits);
     static ObjectGuid GetRandomBot();
     // AC PlayerbotFactory::CalcMixedGearScore (Bot/Factory/PlayerbotFactory.cpp:3912)
     static uint32 CalcMixedGearScore(uint32 gs, uint32 quality);
     static void Init();
     void Refresh();
-    void Randomize(bool incremental);
+    void Randomize(bool incremental, bool limitManualInitQuality = false);
     void ClearEverything();
 
     void InitEquipment(bool incremental, bool second_chance = false);
@@ -60,7 +63,7 @@ private:
     static std::vector<uint32> enchantSpellIdCache;
     static std::vector<uint32> enchantGemIdCache;
 
-    void Prepare();
+    void Prepare(bool preserveInitGear);
     void CancelAuras();
 
     // -- GEARING
@@ -71,6 +74,7 @@ private:
     uint32 level;
     uint32 itemQuality;
     uint32 gearScoreLimit;
+    std::optional<uint32> autoInitItemLevelLimit;
 protected:
     Player* bot;
     PlayerbotAI* botAI;

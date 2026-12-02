@@ -16,9 +16,12 @@
 */
 
 #include "PlayerbotAI.h"
+#include "BotFactory.h"
+#include "AutoMaintenanceOnLevelupAction.h"
 #include "RBAC.h"
 #include "Timer.h"
 #include <map>
+#include <utility>
 
 #include <algorithm>
 #include <atomic>
@@ -124,11 +127,16 @@ void PacketHandlingHelper::Handle(ExternalEventHelper& helper)
         std::lock_guard<std::mutex> guard(sPacketQueueLock);
         pending.swap(_queue);
     }
+    bool handledLevelup = false;
     while (!pending.empty())
     {
         WorldPacket packet = pending.top();
         pending.pop();
 
+        // The trigger retains one level-up event. The stack's first one is the newest.
+        if ((packet.GetOpcode() == SMSG_LEVELUP_INFO || packet.GetOpcode() == AutoMaintenanceOnLevelupAction::InitLevelupEvent) &&
+            std::exchange(handledLevelup, true))
+            continue;
         helper.HandlePacket(_handlers, packet);
     }
 }
@@ -239,6 +247,7 @@ PlayerbotAI::PlayerbotAI(Player* bot)
     masterIncomingPacketHandlers.AddHandler(CMSG_CAST_SPELL, "see spell");
 
     botOutgoingPacketHandlers.AddHandler(SMSG_LEVELUP_INFO, "levelup");
+    botOutgoingPacketHandlers.AddHandler(AutoMaintenanceOnLevelupAction::InitLevelupEvent, "levelup");
     botOutgoingPacketHandlers.AddHandler(SMSG_GROUP_INVITE, "group invite");
     botOutgoingPacketHandlers.AddHandler(SMSG_GROUP_DESTROYED, "group destroyed");
     botOutgoingPacketHandlers.AddHandler(SMSG_PARTY_COMMAND_RESULT, "party command");  // #178: AC Bot/PlayerbotAI.cpp:313
@@ -2703,6 +2712,14 @@ void PlayerbotAI::HandleBotOutgoingPacket(WorldPacket const& packet)
         return;
     if (!bot || !bot->IsInWorld() || bot->IsDuringRemoveFromWorld())
     {
+        return;
+    }
+    if (packet.GetOpcode() == SMSG_LEVELUP_INFO && BotFactory::IsSettingLimitedInitLevel(bot))
+    {
+        // Mark only the AI's queued copy. The ordinary level-up action still processes its payload.
+        WorldPacket event(packet);
+        event.SetOpcode(AutoMaintenanceOnLevelupAction::InitLevelupEvent);
+        botOutgoingPacketHandlers.AddPacket(event);
         return;
     }
 
