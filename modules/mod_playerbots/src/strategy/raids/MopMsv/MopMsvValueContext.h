@@ -52,6 +52,16 @@ protected:
     ObjectGuid Calculate() override { return MopMsv::ComputeFocusTarget(bot); }
 };
 
+// "mop msv exclusions": units no target picker may choose (Gara'jal's Spirit Totem, unless this bot's team is ready).
+class MopMsvExclusionsValue : public CalculatedValue<GuidVector>
+{
+public:
+    MopMsvExclusionsValue(PlayerbotAI* botAI) : CalculatedValue<GuidVector>(botAI, "mop msv exclusions", 500) {}
+
+protected:
+    GuidVector Calculate() override { return MopMsv::ComputeExclusions(bot); }
+};
+
 class MopMsvValueContext : public NamedObjectContext<UntypedValue>
 {
 public:
@@ -60,12 +70,14 @@ public:
         creators["mop msv hazard"] = &MopMsvValueContext::mop_msv_hazard;
         creators["mop msv tank plan"] = &MopMsvValueContext::mop_msv_tank_plan;
         creators["mop msv focus target"] = &MopMsvValueContext::mop_msv_focus_target;
+        creators["mop msv exclusions"] = &MopMsvValueContext::mop_msv_exclusions;
     }
 
 private:
     static UntypedValue* mop_msv_hazard(PlayerbotAI* botAI) { return new MopMsvHazardValue(botAI); }
     static UntypedValue* mop_msv_tank_plan(PlayerbotAI* botAI) { return new MopMsvTankPlanValue(botAI); }
     static UntypedValue* mop_msv_focus_target(PlayerbotAI* botAI) { return new MopMsvFocusTargetValue(botAI); }
+    static UntypedValue* mop_msv_exclusions(PlayerbotAI* botAI) { return new MopMsvExclusionsValue(botAI); }
 };
 
 #endif

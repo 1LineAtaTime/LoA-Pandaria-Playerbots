@@ -89,5 +89,5 @@ float MopMsvFengTauntMultiplier::GetValue(Action* action)
     if (!PlayerBotSpec::IsTank(bot) || !IsTaunt(action))
         return 1.0f;
 
-    return MopMsv::FengBlockTaunt(bot) ? 0.0f : 1.0f;
+    return MopMsv::FengBlockTaunt(bot) || MopMsv::GarajalBlockTaunt(bot) ? 0.0f : 1.0f;
 }

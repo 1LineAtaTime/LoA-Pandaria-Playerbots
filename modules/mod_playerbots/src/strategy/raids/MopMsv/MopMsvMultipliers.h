@@ -29,7 +29,7 @@ public:
     float GetValue(Action* action) override;
 };
 
-// Feng: a tank may taunt him only when a swap is due, so the two tanks do not fight over him.
+// Feng and Gara'jal: a tank may taunt the boss only when a swap is due, so the two tanks do not fight over him.
 class MopMsvFengTauntMultiplier : public Multiplier
 {
 public:

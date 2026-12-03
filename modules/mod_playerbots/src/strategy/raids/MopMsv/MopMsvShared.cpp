@@ -391,6 +391,80 @@ bool FengHazard(Player* bot, Hazard& out)
            FengResonanceHazard(bot, out);
 }
 
+// --- Gara'jal the Spiritbinder ---
+
+Creature* FindGarajal(Player* bot)
+{
+    Creature* garajal = bot->FindNearestCreature(MSV_NPC_GARAJAL, 120.0f);
+    return garajal && garajal->IsInCombat() ? garajal : nullptr;
+}
+
+bool CrossedOver(Player* player) { return player->HasAura(MSV_SPELL_CROSSED_OVER); }
+
+// May this player be sent over by the totem? DPS only, no Voodoo Doll, not already over, no heroic Frail Soul.
+bool TotemCandidate(Player* player)
+{
+    return player && player->IsAlive() && player->IsInWorld() && PlayerBotSpec::IsDps(player) &&
+           !PlayerBotSpec::IsTank(player) && !PlayerBotSpec::IsHeal(player) && !player->HasAura(MSV_SPELL_VOODOO_DOLL) &&
+           !CrossedOver(player) && !player->HasAura(MSV_SPELL_FRAIL_SOUL) && !player->HasAura(MSV_SPELL_BANISHMENT);
+}
+
+// The team: ranged DPS first, then melee, in group order, so every bot computes the same list.
+std::vector<Player*> TotemTeam(Player* bot, Creature* totem)
+{
+    std::vector<Player*> team;
+    Group* group = bot->GetGroup();
+    if (!group)
+        return team;
+
+    size_t const size = group->GetMembersCount() > 10 ? GJ_TEAM_SIZE_25 : GJ_TEAM_SIZE_10;
+    for (bool const ranged : {true, false})
+    {
+        for (GroupReference* ref = group->GetFirstMember(); ref && team.size() < size; ref = ref->next())
+        {
+            Player* member = ref->GetSource();
+            if (!TotemCandidate(member) || member->GetMap() != bot->GetMap() || member->GetExactDist2d(totem) > 80.0f)
+                continue;
+
+            if (PlayerBotSpec::IsRangedDps(member) == ranged)
+                team.push_back(member);
+        }
+    }
+
+    return team;
+}
+
+bool GarajalTotemHazard(Player* bot, Hazard& out)
+{
+    TotemPlan const plan = ComputeTotemPlan(bot);
+    Creature* totem = plan.totem.IsEmpty() ? nullptr : bot->GetMap()->GetCreature(plan.totem);
+    if (!totem)
+        return false;
+
+    if (plan.onTeam)
+    {
+        float const dist = bot->GetExactDist2d(totem);
+        if (dist <= GJ_TOTEM_GATHER)
+            return false;
+
+        float const step = dist - GJ_TOTEM_GATHER + 0.5f;
+        out.kind = HazardKind::GarajalTotemGather;
+        out.x = bot->GetPositionX() + (totem->GetPositionX() - bot->GetPositionX()) / dist * step;
+        out.y = bot->GetPositionY() + (totem->GetPositionY() - bot->GetPositionY()) / dist * step;
+        return true;
+    }
+
+    // a Voodoo Doll holder is never taken, so only the others keep out
+    if (bot->HasAura(MSV_SPELL_VOODOO_DOLL))
+        return false;
+
+    if (!SetAway(bot, totem->GetPositionX(), totem->GetPositionY(), GJ_TOTEM_KEEP_OUT, out.x, out.y))
+        return false;
+
+    out.kind = HazardKind::GarajalTotemKeepOut;
+    return true;
+}
+
 std::vector<Player*> AssistTanks(Player* bot)
 {
     std::vector<Player*> tanks;
@@ -438,7 +512,7 @@ bool ComputeHazard(Player* bot, Hazard& out)
 
     // most urgent first: a mine explodes, a pool ticks, chains ramp up
     return CobaltMineHazard(bot, out) || AmethystPoolHazard(bot, out) || JasperChainsHazard(bot, out) ||
-           FengHazard(bot, out);
+           FengHazard(bot, out) || GarajalTotemHazard(bot, out);
 }
 
 TankPlan ComputeTankPlan(Player* bot)
@@ -556,6 +630,19 @@ ObjectGuid ComputeFocusTarget(Player* bot)
     if (!bot || !bot->IsAlive() || bot->GetMapId() != MSV_MAP_ID)
         return ObjectGuid::Empty;
 
+    // Gara'jal: over in the spirit world, kill the Shadowy Minions; on the ready totem team, kill the totem
+    if (CrossedOver(bot))
+    {
+        if (Creature* minion = bot->FindNearestCreature(MSV_NPC_SHADOWY_MINION_SPIRIT, 80.0f))
+            return minion->GetGUID();
+
+        return ObjectGuid::Empty;
+    }
+
+    TotemPlan const totemPlan = ComputeTotemPlan(bot);
+    if (totemPlan.onTeam && totemPlan.ready)
+        return totemPlan.totem;
+
     std::vector<Creature*> guardians = FindGuardians(bot);
     if (guardians.empty())
         return ObjectGuid::Empty;
@@ -627,5 +714,96 @@ bool FengBlockTaunt(Player* bot)
         return false;
 
     return !FengShouldTaunt(bot);
+}
+
+TotemPlan ComputeTotemPlan(Player* bot)
+{
+    TotemPlan plan;
+    if (!bot || !bot->IsAlive() || bot->GetMapId() != MSV_MAP_ID || CrossedOver(bot))
+        return plan;
+
+    Creature* garajal = FindGarajal(bot);
+    if (!garajal || garajal->HasAura(MSV_SPELL_GARAJAL_FRENZY))
+        return plan;  // frenzied: the totem sends nobody over any more, burn the boss
+
+    Creature* totem = bot->FindNearestCreature(MSV_NPC_SPIRIT_TOTEM, 100.0f);
+    if (!totem)
+        return plan;
+
+    plan.totem = totem->GetGUID();
+    std::vector<Player*> team = TotemTeam(bot, totem);
+    plan.onTeam = std::find(team.begin(), team.end(), bot) != team.end();
+    if (team.empty())
+        return plan;
+
+    plan.ready = true;
+    for (Player* member : team)
+        if (member->GetExactDist2d(totem) > GJ_TOTEM_READY)
+            plan.ready = false;
+
+    return plan;
+}
+
+bool ShouldReturnSoul(Player* bot)
+{
+    if (!bot || !bot->IsAlive() || !CrossedOver(bot))
+        return false;
+
+    // give the phase change a moment before deciding the spirit world is empty
+    if (Aura* aura = bot->GetAura(MSV_SPELL_CROSSED_OVER))
+        if (aura->GetMaxDuration() > 0 && aura->GetMaxDuration() - aura->GetDuration() < 3000)
+            return false;
+
+    // creatures of the spirit world are only visible from it, so this finds the ones still to kill
+    return !bot->FindNearestCreature(MSV_NPC_SHADOWY_MINION_SPIRIT, 80.0f) &&
+           !bot->FindNearestCreature(MSV_NPC_SEVERER_OF_SOULS, 80.0f);
+}
+
+bool GarajalShouldTaunt(Player* bot)
+{
+    if (!bot || !bot->IsAlive() || bot->GetMapId() != MSV_MAP_ID || !PlayerBotSpec::IsTank(bot) ||
+        bot->HasAura(MSV_SPELL_BANISHMENT) || CrossedOver(bot))
+        return false;
+
+    Creature* garajal = FindGarajal(bot);
+    if (!garajal)
+        return false;
+
+    Unit* victim = garajal->GetVictim();
+    if (!victim || victim == bot)
+        return false;
+
+    Player* victimPlayer = victim->ToPlayer();
+    return !victimPlayer || !PlayerBotSpec::IsTank(victimPlayer) || victimPlayer->HasAura(MSV_SPELL_BANISHMENT);
+}
+
+bool GarajalBlockTaunt(Player* bot)
+{
+    if (!bot || bot->GetMapId() != MSV_MAP_ID || !PlayerBotSpec::IsTank(bot))
+        return false;
+
+    Creature* garajal = FindGarajal(bot);
+    if (!garajal)
+        return false;
+
+    Unit* victim = garajal->GetVictim();
+    if (!victim || victim == bot)
+        return false;
+
+    Player* victimPlayer = victim->ToPlayer();
+    if (!victimPlayer || !PlayerBotSpec::IsTank(victimPlayer))
+        return false;
+
+    return !GarajalShouldTaunt(bot);
+}
+
+GuidVector ComputeExclusions(Player* bot)
+{
+    GuidVector exclusions;
+    TotemPlan const plan = ComputeTotemPlan(bot);
+    if (!plan.totem.IsEmpty() && !(plan.onTeam && plan.ready))
+        exclusions.push_back(plan.totem);
+
+    return exclusions;
 }
 }  // namespace MopMsv

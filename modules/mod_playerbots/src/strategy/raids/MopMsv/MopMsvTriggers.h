@@ -59,4 +59,20 @@ public:
     bool IsActive() override;
 };
 
+// Gara'jal: over in the spirit world with nothing left to kill: go back.
+class MopMsvGarajalReturnSoulTrigger : public Trigger
+{
+public:
+    MopMsvGarajalReturnSoulTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mop msv garajal return soul", 1000) {}
+    bool IsActive() override;
+};
+
+// Gara'jal: this tank should take him (the tank holding him is banished) and is not on him.
+class MopMsvGarajalTankSwapTrigger : public Trigger
+{
+public:
+    MopMsvGarajalTankSwapTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mop msv garajal tank swap") {}
+    bool IsActive() override;
+};
+
 #endif

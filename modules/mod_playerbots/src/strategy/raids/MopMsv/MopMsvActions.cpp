@@ -92,3 +92,22 @@ bool MopMsvFengTankSwapAction::Execute(Event /*event*/)
 
     return Attack(feng);
 }
+
+bool MopMsvGarajalReturnSoulAction::Execute(Event /*event*/)
+{
+    if (!MopMsv::ShouldReturnSoul(bot))
+        return false;
+
+    // Return Soul is the extra-action button of the spirit world; triggered so a bot needs no button
+    bot->CastSpell(bot, MopMsv::MSV_SPELL_RETURN_SOUL, true);
+    return true;
+}
+
+bool MopMsvGarajalTankSwapAction::Execute(Event /*event*/)
+{
+    Creature* garajal = bot->FindNearestCreature(MopMsv::MSV_NPC_GARAJAL, 120.0f);
+    if (!garajal || !garajal->IsAlive() || AI_VALUE(Unit*, "current target") == garajal)
+        return false;
+
+    return Attack(garajal);
+}

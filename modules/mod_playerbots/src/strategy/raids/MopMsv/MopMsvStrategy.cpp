@@ -50,6 +50,20 @@ void MopMsvStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     // Tanks: swap at FENG_SWAP_STACKS of the phase debuff (no taunting otherwise, see MopMsvFengTauntMultiplier).
     triggers.push_back(new TriggerNode("mop msv feng tank swap",
         NextAction::array(0, new NextAction("mop msv feng tank swap", ACTION_RAID + 4), nullptr)));
+
+    // --- Gara'jal the Spiritbinder ---
+    // The totem team walks onto the Spirit Totem (and kills it once all are there, see the focus value); everybody
+    // else keeps away from it. Over in the spirit world: kill the Shadowy Minions (focus), then Return Soul.
+    triggers.push_back(new TriggerNode("mop msv garajal totem gather",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_RAID + 6), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv garajal totem keep out",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_RAID + 6), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv garajal return soul",
+        NextAction::array(0, new NextAction("mop msv garajal return soul", ACTION_RAID + 7), nullptr)));
+
+    // Tanks: the free tank takes Gara'jal while the other one is banished (no taunting otherwise).
+    triggers.push_back(new TriggerNode("mop msv garajal tank swap",
+        NextAction::array(0, new NextAction("mop msv garajal tank swap", ACTION_RAID + 4), nullptr)));
 }
 
 void MopMsvStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
@@ -57,4 +71,12 @@ void MopMsvStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
     multipliers.push_back(new MopMsvHazardMultiplier(botAI));
     multipliers.push_back(new MopMsvStoneGuardTargetMultiplier(botAI));
     multipliers.push_back(new MopMsvFengTauntMultiplier(botAI));
+}
+
+// Gara'jal: nobody picks the Spirit Totem except its team once every member stands on it.
+void MopMsvStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExclusionType /*type*/)
+{
+    AiObjectContext* context = botAI->GetAiObjectContext();
+    auto const& excluded = AI_VALUE_REF(GuidVector, "mop msv exclusions");
+    exclusions.insert(excluded.begin(), excluded.end());
 }
