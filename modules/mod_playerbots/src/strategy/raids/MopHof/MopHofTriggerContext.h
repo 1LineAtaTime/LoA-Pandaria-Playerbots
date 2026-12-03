@@ -28,6 +28,8 @@ public:
         creators["mop hof mj blade"] = &MopHofTriggerContext::mop_hof_mj_blade;
         creators["mop hof mj wind bomb"] = &MopHofTriggerContext::mop_hof_mj_wind_bomb;
         creators["mop hof mj resin"] = &MopHofTriggerContext::mop_hof_mj_resin;
+        creators["mop hof us scalpel"] = &MopHofTriggerContext::mop_hof_us_scalpel;
+        creators["mop hof us burning amber"] = &MopHofTriggerContext::mop_hof_us_burning_amber;
         creators["mop hof focus target"] = &MopHofTriggerContext::mop_hof_focus_target;
     }
 
@@ -80,6 +82,16 @@ private:
     static Trigger* mop_hof_mj_resin(PlayerbotAI* botAI)
     {
         return new MopHofHazardTrigger(botAI, "mop hof mj resin", MopHof::HazardKind::MjResin);
+    }
+
+    static Trigger* mop_hof_us_scalpel(PlayerbotAI* botAI)
+    {
+        return new MopHofHazardTrigger(botAI, "mop hof us scalpel", MopHof::HazardKind::UsScalpel);
+    }
+
+    static Trigger* mop_hof_us_burning_amber(PlayerbotAI* botAI)
+    {
+        return new MopHofHazardTrigger(botAI, "mop hof us burning amber", MopHof::HazardKind::UsBurningAmber);
     }
 
     static Trigger* mop_hof_focus_target(PlayerbotAI* botAI) { return new MopHofFocusTrigger(botAI); }

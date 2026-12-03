@@ -47,6 +47,13 @@ void MopHofStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 5), nullptr)));
     triggers.push_back(new TriggerNode("mop hof mj resin",
         NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 4), nullptr)));
+
+    // --- Amber-Shaper Un'sok ---
+    // Everybody away from the Amber Scalpel and out of Burning Amber pools.
+    triggers.push_back(new TriggerNode("mop hof us scalpel",
+        NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 5), nullptr)));
+    triggers.push_back(new TriggerNode("mop hof us burning amber",
+        NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 4), nullptr)));
 }
 
 void MopHofStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)

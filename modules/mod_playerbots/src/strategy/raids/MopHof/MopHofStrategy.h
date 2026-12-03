@@ -5,7 +5,7 @@
  */
 
 // Heart of Fear (map 1009) raid strategy "mop-hof". Bosses covered: Imperial Vizier Zor'lok, Blade Lord Ta'yak, Garalon,
-// Wind Lord Mel'jarak.
+// Wind Lord Mel'jarak, Amber-Shaper Un'sok.
 
 #ifndef PLAYERBOTS_MOPHOFSTRATEGY_H
 #define PLAYERBOTS_MOPHOFSTRATEGY_H
