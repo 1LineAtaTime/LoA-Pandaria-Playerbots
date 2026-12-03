@@ -21,6 +21,7 @@
 #include "EstimatedLifetimeValue.h"
 #include "Formations.h"
 #include "GroupValues.h"
+#include "LineTargetValue.h"
 #include "GrindTargetValue.h"
 #include "HasTotemValue.h"
 #include "InvalidTargetValue.h"
@@ -148,6 +149,7 @@ public:
         creators["can move around"] = &ValueContext::can_move_around;
 
         creators["master target"] = &ValueContext::master;
+        creators["line target"] = &ValueContext::line_target;
         creators["all targets"] = &ValueContext::all_targets;
         creators["self target"] = &ValueContext::self_target;
         creators["pet target"] = &ValueContext::pet_target;
@@ -429,6 +431,7 @@ private:
     static UntypedValue* prioritized_targets(PlayerbotAI* botAI) { return new PrioritizedTargetsValue(botAI); }
 
     static UntypedValue* master(PlayerbotAI* botAI) { return new MasterTargetValue(botAI); }
+    static UntypedValue* line_target(PlayerbotAI* botAI) { return new LineTargetValue(botAI); }
     static UntypedValue* all_targets(PlayerbotAI* botAI) { return new AllTargetsValue(botAI); }
     static UntypedValue* self_target(PlayerbotAI* botAI) { return new SelfTargetValue(botAI); }
     static UntypedValue* pet_target(PlayerbotAI* botAI) { return new PetTargetValue(botAI); }
