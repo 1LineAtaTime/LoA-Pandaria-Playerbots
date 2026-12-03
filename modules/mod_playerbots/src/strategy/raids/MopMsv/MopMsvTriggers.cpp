@@ -56,3 +56,14 @@ bool MopMsvFengTankSwapTrigger::IsActive()
     Unit* current = AI_VALUE(Unit*, "current target");
     return !current || current->GetEntry() != MopMsv::MSV_NPC_FENG;
 }
+
+bool MopMsvGarajalReturnSoulTrigger::IsActive() { return MopMsv::ShouldReturnSoul(bot); }
+
+bool MopMsvGarajalTankSwapTrigger::IsActive()
+{
+    if (!MopMsv::GarajalShouldTaunt(bot))
+        return false;
+
+    Unit* current = AI_VALUE(Unit*, "current target");
+    return !current || current->GetEntry() != MopMsv::MSV_NPC_GARAJAL;
+}

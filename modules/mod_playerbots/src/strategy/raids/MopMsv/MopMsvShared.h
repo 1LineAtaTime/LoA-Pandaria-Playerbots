@@ -32,6 +32,17 @@
 //   Not covered: the heroic Shield phase (Siphoning Shield, Soul Fragments, Chains of Shadow) and the extra-action
 //   buttons (Nullification Barrier, Shroud of Reversal).
 //
+// Gara'jal the Spiritbinder (60143), boss_garajal.cpp:
+//   - Spirit Totem (npc 60240): when it dies, up to 3 (25: 5) players within 6 yd who have no Voodoo Doll cross over
+//     to the spirit world (Crossed Over 116161, health set to 10%). There they kill the Shadowy Minions (npc 60184)
+//     and return with Return Soul (120715). Bots: a fixed team of up to 3 DPS walks onto the totem, then kills it;
+//     everybody else keeps away from it and does not attack it.
+//   - Voodoo Doll (122151): the tank and 2 (25: 3) others share damage; they never cross over.
+//   - Banishment (116272): the tank on top of the threat list goes to the spirit world with a Severer of Souls
+//     (npc 62003) to kill; the other tank takes Gara'jal meanwhile.
+//   - Below 20% Gara'jal is frenzied and the totem no longer sends anyone over: everybody burns him.
+//   Not covered: the heroic Frail Soul / Soul Explosion.
+//
 // The Stone Guard, not covered yet: the Living Crystals / energized tiles (clicking crystals to lower the petrification bar),
 // heroic tile power-downs, and Rend Flesh (tank bleed, no swap needed in this script).
 
@@ -94,6 +105,25 @@ constexpr float FENG_WILDFIRE_FALLBACK = 4.0f;
 constexpr float FENG_RESONANCE_FALLBACK = 6.0f;
 constexpr uint8 FENG_SWAP_STACKS = 2;
 
+// --- Gara'jal the Spiritbinder ---
+constexpr uint32 MSV_NPC_GARAJAL = 60143;
+constexpr uint32 MSV_NPC_SPIRIT_TOTEM = 60240;
+constexpr uint32 MSV_NPC_SHADOWY_MINION_SPIRIT = 60184;
+constexpr uint32 MSV_NPC_SEVERER_OF_SOULS = 62003;
+
+constexpr uint32 MSV_SPELL_VOODOO_DOLL = 122151;
+constexpr uint32 MSV_SPELL_BANISHMENT = 116272;
+constexpr uint32 MSV_SPELL_CROSSED_OVER = 116161;
+constexpr uint32 MSV_SPELL_FRAIL_SOUL = 117723;
+constexpr uint32 MSV_SPELL_RETURN_SOUL = 120715;
+constexpr uint32 MSV_SPELL_GARAJAL_FRENZY = 117752;
+
+constexpr float GJ_TOTEM_GATHER = 3.0f;      // the team stands this close (the totem takes players within 6 yd)
+constexpr float GJ_TOTEM_READY = 5.0f;       // ... and kills it once every member is this close
+constexpr float GJ_TOTEM_KEEP_OUT = 9.0f;    // everybody else stays this far from it
+constexpr uint8 GJ_TEAM_SIZE_10 = 3;
+constexpr uint8 GJ_TEAM_SIZE_25 = 5;
+
 // tuning
 constexpr float SG_TRUE_FORM_RANGE = 12.0f;     // script: CheckNearGuardians() radius
 constexpr float SG_SEPARATE_DIST = 20.0f;       // an off-tank drags its guardians this far from the others
@@ -114,7 +144,9 @@ enum class HazardKind : uint8
     FengFist,
     FengSparkTarget,
     FengWildfire,
-    FengResonance
+    FengResonance,
+    GarajalTotemGather,
+    GarajalTotemKeepOut
 };
 
 // Where the bot must go right now, 2D; z is validated by the action.
@@ -155,6 +187,28 @@ bool FengShouldTaunt(Player* bot);
 
 // Feng: true while Feng is on another tank and this tank must not taunt (no swap due).
 bool FengBlockTaunt(Player* bot);
+
+// Gara'jal: the totem team (up to 3 / 5 DPS without Voodoo Doll, in group order) and whether it may kill the totem.
+struct TotemPlan
+{
+    ObjectGuid totem;
+    bool onTeam = false;
+    bool ready = false;  // every team member stands on the totem
+};
+
+TotemPlan ComputeTotemPlan(Player* bot);
+
+// Gara'jal: a crossed-over bot with no Shadowy Minion / Severer of Souls left near it should return.
+bool ShouldReturnSoul(Player* bot);
+
+// Gara'jal: the tank should take Gara'jal (the one holding him is banished, or he is on a non-tank).
+bool GarajalShouldTaunt(Player* bot);
+
+// Gara'jal: true while he is on another, not banished tank (this tank must not taunt).
+bool GarajalBlockTaunt(Player* bot);
+
+// Units no target picker may choose (the Spirit Totem, unless this bot's team is ready to kill it).
+GuidVector ComputeExclusions(Player* bot);
 
 // DPS target: a guardian in True Form (Solid Stone takes almost no damage). Health is shared, so any will do.
 ObjectGuid ComputeFocusTarget(Player* bot);

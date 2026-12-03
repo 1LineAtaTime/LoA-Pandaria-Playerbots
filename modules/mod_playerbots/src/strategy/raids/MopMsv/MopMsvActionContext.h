@@ -24,6 +24,8 @@ public:
         creators["mop msv stone guard separate"] = &MopMsvActionContext::mop_msv_stone_guard_separate;
         creators["mop msv focus target"] = &MopMsvActionContext::mop_msv_focus_target;
         creators["mop msv feng tank swap"] = &MopMsvActionContext::mop_msv_feng_tank_swap;
+        creators["mop msv garajal return soul"] = &MopMsvActionContext::mop_msv_garajal_return_soul;
+        creators["mop msv garajal tank swap"] = &MopMsvActionContext::mop_msv_garajal_tank_swap;
     }
 
 private:
@@ -32,6 +34,8 @@ private:
     static Action* mop_msv_stone_guard_separate(PlayerbotAI* botAI) { return new MopMsvStoneGuardSeparateAction(botAI); }
     static Action* mop_msv_focus_target(PlayerbotAI* botAI) { return new MopMsvFocusAction(botAI); }
     static Action* mop_msv_feng_tank_swap(PlayerbotAI* botAI) { return new MopMsvFengTankSwapAction(botAI); }
+    static Action* mop_msv_garajal_return_soul(PlayerbotAI* botAI) { return new MopMsvGarajalReturnSoulAction(botAI); }
+    static Action* mop_msv_garajal_tank_swap(PlayerbotAI* botAI) { return new MopMsvGarajalTankSwapAction(botAI); }
 };
 
 #endif

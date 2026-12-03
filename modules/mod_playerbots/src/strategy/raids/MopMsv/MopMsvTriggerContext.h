@@ -31,6 +31,10 @@ public:
         creators["mop msv feng wildfire"] = &MopMsvTriggerContext::mop_msv_feng_wildfire;
         creators["mop msv feng resonance"] = &MopMsvTriggerContext::mop_msv_feng_resonance;
         creators["mop msv feng tank swap"] = &MopMsvTriggerContext::mop_msv_feng_tank_swap;
+        creators["mop msv garajal totem gather"] = &MopMsvTriggerContext::mop_msv_garajal_totem_gather;
+        creators["mop msv garajal totem keep out"] = &MopMsvTriggerContext::mop_msv_garajal_totem_keep_out;
+        creators["mop msv garajal return soul"] = &MopMsvTriggerContext::mop_msv_garajal_return_soul;
+        creators["mop msv garajal tank swap"] = &MopMsvTriggerContext::mop_msv_garajal_tank_swap;
     }
 
 private:
@@ -84,6 +88,19 @@ private:
     }
 
     static Trigger* mop_msv_feng_tank_swap(PlayerbotAI* botAI) { return new MopMsvFengTankSwapTrigger(botAI); }
+
+    static Trigger* mop_msv_garajal_totem_gather(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv garajal totem gather", MopMsv::HazardKind::GarajalTotemGather);
+    }
+
+    static Trigger* mop_msv_garajal_totem_keep_out(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv garajal totem keep out", MopMsv::HazardKind::GarajalTotemKeepOut);
+    }
+
+    static Trigger* mop_msv_garajal_return_soul(PlayerbotAI* botAI) { return new MopMsvGarajalReturnSoulTrigger(botAI); }
+    static Trigger* mop_msv_garajal_tank_swap(PlayerbotAI* botAI) { return new MopMsvGarajalTankSwapTrigger(botAI); }
 };
 
 #endif

@@ -64,4 +64,20 @@ public:
     bool Execute(Event event) override;
 };
 
+// Gara'jal: casts Return Soul to leave the spirit world.
+class MopMsvGarajalReturnSoulAction : public Action
+{
+public:
+    MopMsvGarajalReturnSoulAction(PlayerbotAI* botAI) : Action(botAI, "mop msv garajal return soul") {}
+    bool Execute(Event event) override;
+};
+
+// Gara'jal tank swap: target him; the class "lose aggro" taunt then takes him.
+class MopMsvGarajalTankSwapAction : public AttackAction
+{
+public:
+    MopMsvGarajalTankSwapAction(PlayerbotAI* botAI) : AttackAction(botAI, "mop msv garajal tank swap") {}
+    bool Execute(Event event) override;
+};
+
 #endif
