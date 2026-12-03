@@ -386,6 +386,10 @@ void PoolGroup<GameObject>::Spawn1Object(ActivePoolData& spawns, PoolObject* obj
         // We use current coords to unspawn, not spawn coords since creature can have changed grid
         if (spawns.GetMap()->IsGridLoaded(data->posX, data->posY))
         {
+            // A grid load may already have registered this spawn on this map.
+            if (spawns.GetMap()->GetGameObjectBySpawnIdStore().count(obj->guid))
+                return;
+
             GameObject* go = new GameObject;
             //TC_LOG_DEBUG("pool", "Spawning gameobject %u", guid);
             if (!go->LoadGameObjectFromDB(obj->guid, spawns.GetMap(), false))
