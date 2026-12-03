@@ -11,6 +11,9 @@
 #include "Trigger.h"
 #include "Value.h"
 
+#include "MopHofActionContext.h"
+#include "MopHofTriggerContext.h"
+#include "MopHofValueContext.h"
 #include "MopMsvActionContext.h"
 #include "MopMsvTriggerContext.h"
 #include "MopMsvValueContext.h"
@@ -24,14 +27,17 @@ void RaidContexts::AddStrategyContexts(NamedObjectContextList<Strategy>& strateg
 void RaidContexts::AddActionContexts(NamedObjectContextList<Action>& actionContexts)
 {
     actionContexts.Add(new MopMsvActionContext());
+    actionContexts.Add(new MopHofActionContext());
 }
 
 void RaidContexts::AddTriggerContexts(NamedObjectContextList<Trigger>& triggerContexts)
 {
     triggerContexts.Add(new MopMsvTriggerContext());
+    triggerContexts.Add(new MopHofTriggerContext());
 }
 
 void RaidContexts::AddValueContexts(NamedObjectContextList<UntypedValue>& valueContexts)
 {
     valueContexts.Add(new MopMsvValueContext());
+    valueContexts.Add(new MopHofValueContext());
 }

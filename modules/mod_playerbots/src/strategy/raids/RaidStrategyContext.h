@@ -10,6 +10,7 @@
 #ifndef PLAYERBOTS_RAIDSTRATEGYCONTEXT_H
 #define PLAYERBOTS_RAIDSTRATEGYCONTEXT_H
 
+#include "MopHofStrategy.h"
 #include "MopMsvStrategy.h"
 #include "NamedObjectContext.h"
 #include "Strategy.h"
@@ -20,12 +21,14 @@ public:
     RaidStrategyContext() : NamedObjectContext<Strategy>(false, true)
     {
         creators["mop-msv"] = &RaidStrategyContext::mop_msv;  // Mogu'shan Vaults (map 1008)
-        // not yet: "mop-hof" Heart of Fear (1009), "mop-toes" Terrace of Endless Spring (996),
+        creators["mop-hof"] = &RaidStrategyContext::mop_hof;  // Heart of Fear (map 1009)
+        // not yet: "mop-toes" Terrace of Endless Spring (996),
         //          "mop-tot" Throne of Thunder (1098), "mop-soo" Siege of Orgrimmar (1136)
     }
 
 private:
     static Strategy* mop_msv(PlayerbotAI* botAI) { return new MopMsvStrategy(botAI); }
+    static Strategy* mop_hof(PlayerbotAI* botAI) { return new MopHofStrategy(botAI); }
 };
 
 #endif

@@ -652,7 +652,7 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         case 1004: strategyName = "mop-sm"; break;       // Scarlet Monastery
         case 1007: strategyName = "mop-scholo"; break;   // Scholomance
         case 1008: strategyName = "mop-msv"; break;      // Mogu'shan Vaults (raid)
-        case 1009: strategyName = "mop-hof"; break;      // Heart of Fear (raid, not registered yet)
+        case 1009: strategyName = "mop-hof"; break;      // Heart of Fear (raid)
         case 1011: strategyName = "mop-snt"; break;      // Siege of Niuzao Temple
         case 1098: strategyName = "mop-tot"; break;      // Throne of Thunder (raid, not registered yet)
         case 1136: strategyName = "mop-soo"; break;      // Siege of Orgrimmar (raid, not registered yet)
