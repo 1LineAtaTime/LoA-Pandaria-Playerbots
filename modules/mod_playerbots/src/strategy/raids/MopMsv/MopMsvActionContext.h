@@ -23,6 +23,7 @@ public:
         creators["mop msv stone guard pick up"] = &MopMsvActionContext::mop_msv_stone_guard_pick_up;
         creators["mop msv stone guard separate"] = &MopMsvActionContext::mop_msv_stone_guard_separate;
         creators["mop msv focus target"] = &MopMsvActionContext::mop_msv_focus_target;
+        creators["mop msv feng tank swap"] = &MopMsvActionContext::mop_msv_feng_tank_swap;
     }
 
 private:
@@ -30,6 +31,7 @@ private:
     static Action* mop_msv_stone_guard_pick_up(PlayerbotAI* botAI) { return new MopMsvStoneGuardPickUpAction(botAI); }
     static Action* mop_msv_stone_guard_separate(PlayerbotAI* botAI) { return new MopMsvStoneGuardSeparateAction(botAI); }
     static Action* mop_msv_focus_target(PlayerbotAI* botAI) { return new MopMsvFocusAction(botAI); }
+    static Action* mop_msv_feng_tank_swap(PlayerbotAI* botAI) { return new MopMsvFengTankSwapAction(botAI); }
 };
 
 #endif

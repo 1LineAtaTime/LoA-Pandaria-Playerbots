@@ -47,3 +47,12 @@ bool MopMsvFocusTrigger::IsActive()
     Unit* current = AI_VALUE(Unit*, "current target");
     return !current || current->GetGUID() != focus;
 }
+
+bool MopMsvFengTankSwapTrigger::IsActive()
+{
+    if (!MopMsv::FengShouldTaunt(bot))
+        return false;
+
+    Unit* current = AI_VALUE(Unit*, "current target");
+    return !current || current->GetEntry() != MopMsv::MSV_NPC_FENG;
+}

@@ -21,7 +21,18 @@
 //     while standing in it. Jasper Chains (130395): two linked players take damage while they are farther apart than
 //     the spell's effect 0 base points.
 //
-// Not covered yet: the Living Crystals / energized tiles (clicking crystals to lower the petrification bar),
+// Feng the Accursed (60009), boss_feng.cpp. Normal mode: Fist (100-66%), Spear (66-33%), Staff (33-0%).
+//   - Lightning Fists (116157): a Lightning Charge (npc 60241) charges 100 yd along Feng's facing and hits players
+//     within 5 yd of it. Epicenter (116018): damage falls with distance from Feng (0 at 60 yd).
+//   - Wildfire Spark (116784) on a random non-tank: fire sparks (npc 60438, aura 116717) land at that player's spot.
+//   - Arcane Velocity (116364): damage GROWS with distance from Feng. Arcane Resonance (116417): a marked player
+//     hurts every player near it, more per player.
+//   - The phase debuff on the tank (Lightning Lash 131788, Flaming Spear 116942, Arcane Shock 131790, heroic
+//     Shadowburn 131792) stacks every 12.5 s: the tanks swap at SWAP_STACKS.
+//   Not covered: the heroic Shield phase (Siphoning Shield, Soul Fragments, Chains of Shadow) and the extra-action
+//   buttons (Nullification Barrier, Shroud of Reversal).
+//
+// The Stone Guard, not covered yet: the Living Crystals / energized tiles (clicking crystals to lower the petrification bar),
 // heroic tile power-downs, and Rend Flesh (tank bleed, no swap needed in this script).
 
 #ifndef PLAYERBOTS_MOPMSVSHARED_H
@@ -57,6 +68,32 @@ constexpr uint32 MSV_SPELL_JASPER_CHAINS = 130395;
 constexpr uint32 MSV_SPELL_AMETHYST_POOL = 116235;      // area trigger owned by the Amethyst guardian
 constexpr uint32 MSV_SPELL_COBALT_MINE_EXPLOSION = 116281;
 
+// --- Feng the Accursed ---
+constexpr uint32 MSV_NPC_FENG = 60009;
+constexpr uint32 MSV_NPC_LIGHTNING_CHARGE = 60241;
+constexpr uint32 MSV_NPC_WILDFIRE_SPARK = 60438;
+
+constexpr uint32 MSV_SPELL_LIGHTNING_FISTS = 116157;
+constexpr uint32 MSV_SPELL_EPICENTER = 116018;
+constexpr uint32 MSV_SPELL_WILDFIRE_SPARK = 116784;
+constexpr uint32 MSV_SPELL_WILDFIRE_FIRE_AURA = 116717;
+constexpr uint32 MSV_SPELL_ARCANE_VELOCITY = 116364;
+constexpr uint32 MSV_SPELL_ARCANE_RESONANCE = 116417;
+constexpr uint32 MSV_SPELL_ARCANE_RESONANCE_DAMAGE = 116434;
+constexpr uint32 MSV_SPELL_LIGHTNING_LASH = 131788;
+constexpr uint32 MSV_SPELL_FLAMING_SPEAR = 116942;
+constexpr uint32 MSV_SPELL_ARCANE_SHOCK = 131790;
+constexpr uint32 MSV_SPELL_SHADOWBURN = 131792;
+
+constexpr float FENG_EPICENTER_SAFE = 32.0f;     // damage x (1 - d/60): about half at 30 yd
+constexpr float FENG_VELOCITY_STACK = 5.0f;      // damage = base + per-yard * d: stand on Feng
+constexpr float FENG_FIST_HALF_WIDTH = 5.0f;     // the charge hits players within 5 yd of it
+constexpr float FENG_FIST_LENGTH = 100.0f;
+constexpr float FENG_SPARK_SPREAD = 10.0f;       // the spark target walks this far from the others
+constexpr float FENG_WILDFIRE_FALLBACK = 4.0f;
+constexpr float FENG_RESONANCE_FALLBACK = 6.0f;
+constexpr uint8 FENG_SWAP_STACKS = 2;
+
 // tuning
 constexpr float SG_TRUE_FORM_RANGE = 12.0f;     // script: CheckNearGuardians() radius
 constexpr float SG_SEPARATE_DIST = 20.0f;       // an off-tank drags its guardians this far from the others
@@ -71,7 +108,13 @@ enum class HazardKind : uint8
     None = 0,
     CobaltMine,
     AmethystPool,
-    JasperChains
+    JasperChains,
+    FengVelocity,
+    FengEpicenter,
+    FengFist,
+    FengSparkTarget,
+    FengWildfire,
+    FengResonance
 };
 
 // Where the bot must go right now, 2D; z is validated by the action.
@@ -103,6 +146,15 @@ bool ComputeHazard(Player* bot, Hazard& out);
 // Tank assignment: the main tank holds the petrifying guardian plus the lowest-energy other one (so both are in True
 // Form and the petrifying one overloads first); the assist tanks hold the rest, apart from the main tank's pair.
 TankPlan ComputeTankPlan(Player* bot);
+
+// Feng: the stacks of the current phase debuff on `unit` (0 when none).
+uint8 FengDebuffStacks(Unit* unit);
+
+// Feng tank swap: this tank should taunt Feng now (the tank holding Feng has FENG_SWAP_STACKS, this one has none).
+bool FengShouldTaunt(Player* bot);
+
+// Feng: true while Feng is on another tank and this tank must not taunt (no swap due).
+bool FengBlockTaunt(Player* bot);
 
 // DPS target: a guardian in True Form (Solid Stone takes almost no damage). Health is shared, so any will do.
 ObjectGuid ComputeFocusTarget(Player* bot);

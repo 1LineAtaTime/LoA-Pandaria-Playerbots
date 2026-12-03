@@ -29,4 +29,12 @@ public:
     float GetValue(Action* action) override;
 };
 
+// Feng: a tank may taunt him only when a swap is due, so the two tanks do not fight over him.
+class MopMsvFengTauntMultiplier : public Multiplier
+{
+public:
+    MopMsvFengTauntMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "mop msv feng taunt") {}
+    float GetValue(Action* action) override;
+};
+
 #endif

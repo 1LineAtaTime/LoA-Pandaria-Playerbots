@@ -83,3 +83,12 @@ bool MopMsvFocusAction::Execute(Event /*event*/)
 
     return Attack(target);
 }
+
+bool MopMsvFengTankSwapAction::Execute(Event /*event*/)
+{
+    Creature* feng = bot->FindNearestCreature(MopMsv::MSV_NPC_FENG, 100.0f);
+    if (!feng || !feng->IsAlive() || AI_VALUE(Unit*, "current target") == feng)
+        return false;
+
+    return Attack(feng);
+}

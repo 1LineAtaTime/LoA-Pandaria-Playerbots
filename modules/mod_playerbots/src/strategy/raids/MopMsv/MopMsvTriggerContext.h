@@ -24,6 +24,13 @@ public:
         creators["mop msv stone guard pick up"] = &MopMsvTriggerContext::mop_msv_stone_guard_pick_up;
         creators["mop msv stone guard separate"] = &MopMsvTriggerContext::mop_msv_stone_guard_separate;
         creators["mop msv focus target"] = &MopMsvTriggerContext::mop_msv_focus_target;
+        creators["mop msv feng velocity"] = &MopMsvTriggerContext::mop_msv_feng_velocity;
+        creators["mop msv feng epicenter"] = &MopMsvTriggerContext::mop_msv_feng_epicenter;
+        creators["mop msv feng fist"] = &MopMsvTriggerContext::mop_msv_feng_fist;
+        creators["mop msv feng spark target"] = &MopMsvTriggerContext::mop_msv_feng_spark_target;
+        creators["mop msv feng wildfire"] = &MopMsvTriggerContext::mop_msv_feng_wildfire;
+        creators["mop msv feng resonance"] = &MopMsvTriggerContext::mop_msv_feng_resonance;
+        creators["mop msv feng tank swap"] = &MopMsvTriggerContext::mop_msv_feng_tank_swap;
     }
 
 private:
@@ -45,6 +52,38 @@ private:
     static Trigger* mop_msv_stone_guard_pick_up(PlayerbotAI* botAI) { return new MopMsvStoneGuardPickUpTrigger(botAI); }
     static Trigger* mop_msv_stone_guard_separate(PlayerbotAI* botAI) { return new MopMsvStoneGuardSeparateTrigger(botAI); }
     static Trigger* mop_msv_focus_target(PlayerbotAI* botAI) { return new MopMsvFocusTrigger(botAI); }
+
+    static Trigger* mop_msv_feng_velocity(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv feng velocity", MopMsv::HazardKind::FengVelocity);
+    }
+
+    static Trigger* mop_msv_feng_epicenter(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv feng epicenter", MopMsv::HazardKind::FengEpicenter);
+    }
+
+    static Trigger* mop_msv_feng_fist(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv feng fist", MopMsv::HazardKind::FengFist);
+    }
+
+    static Trigger* mop_msv_feng_spark_target(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv feng spark target", MopMsv::HazardKind::FengSparkTarget);
+    }
+
+    static Trigger* mop_msv_feng_wildfire(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv feng wildfire", MopMsv::HazardKind::FengWildfire);
+    }
+
+    static Trigger* mop_msv_feng_resonance(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv feng resonance", MopMsv::HazardKind::FengResonance);
+    }
+
+    static Trigger* mop_msv_feng_tank_swap(PlayerbotAI* botAI) { return new MopMsvFengTankSwapTrigger(botAI); }
 };
 
 #endif
