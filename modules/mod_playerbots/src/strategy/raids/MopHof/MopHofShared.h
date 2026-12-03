@@ -39,6 +39,12 @@
 //     heal) first, then the Sra'thik Amber-Trappers (65499), then the Kor'thik Elite Blademasters (65500); adds held
 //     by an Impaling Spear (122224) are left alone.
 //   Not covered: Impaling Spear racks, freeing Amber Prisons, Rain of Blades, Korthik Strike.
+//
+// Amber-Shaper Un'sok (npc 62511), boss_unsok.cpp:
+//   - Amber Scalpel (npc 62510) chases a player for a while; everybody keeps away from it (the chased player runs).
+//   - A Living Amber leaves a Burning Amber pool (npc 62512, 122503) where it dies; keep out of the pools.
+//   Not covered: playing a Mutated Construct after Reshape Life (bots cannot drive it), Parasitic Growth, and the
+//   Amber Monstrosity's Fling / Massive Stomp / Amber Explosion.
 
 #ifndef PLAYERBOTS_MOPHOFSHARED_H
 #define PLAYERBOTS_MOPHOFSHARED_H
@@ -107,6 +113,16 @@ constexpr float MJ_BLADE_FALLBACK_HALF_WIDTH = 3.0f;
 constexpr float MJ_WIND_BOMB_RADIUS = 6.0f;
 constexpr float MJ_RESIN_FALLBACK_RADIUS = 4.0f;
 
+// --- Amber-Shaper Un'sok ---
+constexpr uint32 HOF_NPC_UNSOK = 62511;
+constexpr uint32 HOF_NPC_AMBER_SCALPEL = 62510;
+constexpr uint32 HOF_NPC_BURNING_AMBER = 62512;
+constexpr uint32 HOF_SPELL_AMBER_SCALPEL_DMG = 121995;
+constexpr uint32 HOF_SPELL_BURNING_AMBER = 122503;
+
+constexpr float US_SCALPEL_FALLBACK_RADIUS = 3.0f;
+constexpr float US_POOL_FALLBACK_RADIUS = 4.0f;
+
 constexpr float GL_LEG_REACH = 4.0f;  // a leg this far inside the Crush circle is still in melee reach
 
 enum class HazardKind
@@ -121,7 +137,9 @@ enum class HazardKind
     GlTrail,
     MjBlade,
     MjWindBomb,
-    MjResin
+    MjResin,
+    UsScalpel,
+    UsBurningAmber
 };
 
 struct Hazard

@@ -341,6 +341,20 @@ ObjectGuid MeljarakFocusTarget(Player* bot)
 
     return ObjectGuid::Empty;
 }
+Creature* FindUnsok(Player* bot)
+{
+    Creature* unsok = bot->FindNearestCreature(HOF_NPC_UNSOK, 150.0f);
+    return unsok && unsok->IsAlive() && unsok->IsInCombat() ? unsok : nullptr;
+}
+
+bool UnsokHazard(Player* bot, Hazard& out)
+{
+    return AwayFromAny(bot, HOF_NPC_AMBER_SCALPEL,
+                       SpellRadius(HOF_SPELL_AMBER_SCALPEL_DMG, US_SCALPEL_FALLBACK_RADIUS) + 3.0f, 25.0f,
+                       HazardKind::UsScalpel, out) ||
+           AwayFromAny(bot, HOF_NPC_BURNING_AMBER, SpellRadius(HOF_SPELL_BURNING_AMBER, US_POOL_FALLBACK_RADIUS) + 1.5f,
+                       25.0f, HazardKind::UsBurningAmber, out);
+}
 }  // namespace
 
 bool ComputeHazard(Player* bot, Hazard& out)
@@ -361,6 +375,9 @@ bool ComputeHazard(Player* bot, Hazard& out)
 
     if (Creature* meljarak = FindMeljarak(bot))
         return MeljarakHazard(bot, meljarak, out);
+
+    if (FindUnsok(bot))
+        return UnsokHazard(bot, out);
 
     return false;
 }
