@@ -64,7 +64,7 @@ float DistanceValue::Calculate()
         WorldPosition target = AI_VALUE(WorldPosition, qualifier);
         return target.distance(botAI->GetBot());
     }
-    else if (qualifier == "current target" || qualifier == "line target")
+    else if (qualifier == "current target")
     {
         Unit* target = AI_VALUE(Unit*, qualifier);
         if (!target || !target->IsInWorld())
