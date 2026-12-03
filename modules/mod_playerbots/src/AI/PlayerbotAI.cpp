@@ -2898,23 +2898,8 @@ void PlayerbotAI::HandleBotOutgoingPacket(WorldPacket const& packet)
         return;
     }
     case SMSG_TIME_SYNC_REQ:
-    {
-        // #503: a selfbot has a real client that answers this itself (same rule as HandleTeleportAck, AC
-        // PlayerbotAI.cpp:931 "Skip acknowledgment for selfbots. The player's client handles that.").
-        if (IsRealPlayer())
-            break;
-
-        WorldPacket p = packet;
-        uint32 counter;
-        p >> counter;
-        uint32 clientTicks = time(NULL);
-        WorldPacket packet(CMSG_TIME_SYNC_RESP);
-        packet.rpos(0);
-        packet << counter << clientTicks;
-
-        bot->GetSession()->HandleTimeSyncResp(packet);
+        // A selfbot has a real client which answers the clock probe.
         break;
-    }
     default:
         botOutgoingPacketHandlers.AddPacket(packet);
         return;

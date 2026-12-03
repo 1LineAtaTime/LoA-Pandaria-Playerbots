@@ -35,6 +35,7 @@
 #include "SceneMgr.h"
 #include "VignetteMgr.h"
 
+#include <deque>
 #include <memory>
 #include <string>
 #include <vector>
@@ -3689,11 +3690,11 @@ protected:
     uint32 m_championingFaction = 0;
     Expansions m_championingExpansion = EXPANSION_CLASSIC;
 
-    std::queue<uint32> m_timeSyncQueue;
+    struct TimeSyncRequest { uint32 counter; uint32 sentAt; };
+    std::deque<TimeSyncRequest> m_timeSyncQueue;
 
     uint32 m_timeSyncTimer;
     uint32 m_timeSyncClient;
-    uint32 m_timeSyncServer;
 
 
     InstanceTimeMap _instanceResetTimes;
