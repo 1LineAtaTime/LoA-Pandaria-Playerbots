@@ -37,6 +37,16 @@ void MopHofStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 4), nullptr)));
     triggers.push_back(new TriggerNode("mop hof focus target",
         NextAction::array(0, new NextAction("mop hof focus target", ACTION_RAID + 2), nullptr)));
+
+    // --- Wind Lord Mel'jarak ---
+    // Everybody off the Whirling Blade line, away from Wind Bombs and Corrosive Resin pools; the DPS clear the adds in
+    // order (the "mop hof focus target" trigger above).
+    triggers.push_back(new TriggerNode("mop hof mj blade",
+        NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 6), nullptr)));
+    triggers.push_back(new TriggerNode("mop hof mj wind bomb",
+        NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 5), nullptr)));
+    triggers.push_back(new TriggerNode("mop hof mj resin",
+        NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 4), nullptr)));
 }
 
 void MopHofStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
