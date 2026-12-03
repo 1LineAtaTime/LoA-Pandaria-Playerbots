@@ -64,6 +64,21 @@ void MopMsvStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     // Tanks: the free tank takes Gara'jal while the other one is banished (no taunting otherwise).
     triggers.push_back(new TriggerNode("mop msv garajal tank swap",
         NextAction::array(0, new NextAction("mop msv garajal tank swap", ACTION_RAID + 4), nullptr)));
+
+    // --- The Spirit Kings ---
+    // Everybody: out of Annihilate and Volley cones and the Flanking Mogu lanes; the fixated player kites its
+    // Undying Shadow and the others keep out of shadows and their pools. DPS free pinned players (focus value) and
+    // stop hitting Meng during a strong Cowardice (exclusions value).
+    triggers.push_back(new TriggerNode("mop msv sk annihilate",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 6), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv sk volley",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 6), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv sk flanking",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 5), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv sk shadow kite",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 3), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv sk shadow",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 2), nullptr)));
 }
 
 void MopMsvStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)

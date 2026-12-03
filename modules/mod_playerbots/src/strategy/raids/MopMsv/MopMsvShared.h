@@ -43,6 +43,17 @@
 //   - Below 20% Gara'jal is frenzied and the totem no longer sends anyone over: everybody burns him.
 //   Not covered: the heroic Frail Soul / Soul Explosion.
 //
+// The Spirit Kings (Qiang 60709, Subetai 60710, Zian 60701, Meng 60708), boss_spirit_kings.cpp; one king at a time,
+// defeated kings keep casting their "vanquished" ability:
+//   - Qiang: Annihilate (117948) channels a frontal cone toward his victim; Flanking Orders sends a row of Flanking
+//     Mogu (npc 60847) charging 80 yd across the room.
+//   - Subetai: Volley (118094 / 118105 / 118106) three cones in a row toward a caster; Pinning Arrow (npc 60958) pins
+//     a player until the arrow is killed.
+//   - Zian: Undying Shadows (npc 60731) chase a fixated player (Fixate 118303), then turn into a pool for a while
+//     (Coalescing Shadow 117539).
+//   - Meng: during Cowardice (117756) damage done to him is reflected back on the attacker, more the more rage he has.
+//   Not covered: Rain of Arrows, Charged Shadows, Pillage, Maddening Shout, and the heroic shields.
+//
 // The Stone Guard, not covered yet: the Living Crystals / energized tiles (clicking crystals to lower the petrification bar),
 // heroic tile power-downs, and Rend Flesh (tank bleed, no swap needed in this script).
 
@@ -124,6 +135,34 @@ constexpr float GJ_TOTEM_KEEP_OUT = 9.0f;    // everybody else stays this far fr
 constexpr uint8 GJ_TEAM_SIZE_10 = 3;
 constexpr uint8 GJ_TEAM_SIZE_25 = 5;
 
+// --- The Spirit Kings ---
+constexpr uint32 MSV_NPC_ZIAN = 60701;
+constexpr uint32 MSV_NPC_MENG = 60708;
+constexpr uint32 MSV_NPC_QIANG = 60709;
+constexpr uint32 MSV_NPC_SUBETAI = 60710;
+constexpr uint32 MSV_NPC_FLANKING_MOGU = 60847;
+constexpr uint32 MSV_NPC_PINNING_ARROW = 60958;
+constexpr uint32 MSV_NPC_UNDYING_SHADOW = 60731;
+
+constexpr uint32 MSV_SPELL_ANNIHILATE = 117948;
+constexpr uint32 MSV_SPELL_VOLLEY_1 = 118094;  // 120 degree cone
+constexpr uint32 MSV_SPELL_VOLLEY_2 = 118105;  // 45 degree cone
+constexpr uint32 MSV_SPELL_VOLLEY_3 = 118106;  // 30 degree cone
+constexpr uint32 MSV_SPELL_GHOST_VISUAL = 117904;  // an idle Flanking Mogu
+constexpr uint32 MSV_SPELL_SK_FIXATE = 118303;
+constexpr uint32 MSV_SPELL_UNDYING_SHADOW_DOT = 117514;
+constexpr uint32 MSV_SPELL_COALESCING_SHADOW_DOT = 117539;
+constexpr uint32 MSV_SPELL_COWARDICE = 117756;
+
+constexpr float SK_ANNIHILATE_HALF_ANGLE = 0.7854f;  // the cone width is not in the script: 45 degrees each side
+constexpr float SK_ANNIHILATE_LENGTH = 60.0f;
+constexpr float SK_VOLLEY_LENGTH = 100.0f;
+constexpr float SK_FLANKING_HALF_WIDTH = 4.0f;
+constexpr float SK_FLANKING_LENGTH = 85.0f;
+constexpr float SK_SHADOW_KITE = 12.0f;              // the fixated player keeps this far from its shadow
+constexpr float SK_SHADOW_FALLBACK_RADIUS = 5.0f;
+constexpr uint32 SK_COWARDICE_RAGE_STOP = 500;       // rage is 0..1000: stop hitting Meng from half
+
 // tuning
 constexpr float SG_TRUE_FORM_RANGE = 12.0f;     // script: CheckNearGuardians() radius
 constexpr float SG_SEPARATE_DIST = 20.0f;       // an off-tank drags its guardians this far from the others
@@ -146,7 +185,12 @@ enum class HazardKind : uint8
     FengWildfire,
     FengResonance,
     GarajalTotemGather,
-    GarajalTotemKeepOut
+    GarajalTotemKeepOut,
+    SkAnnihilate,
+    SkVolley,
+    SkFlanking,
+    SkShadowKite,
+    SkShadow
 };
 
 // Where the bot must go right now, 2D; z is validated by the action.

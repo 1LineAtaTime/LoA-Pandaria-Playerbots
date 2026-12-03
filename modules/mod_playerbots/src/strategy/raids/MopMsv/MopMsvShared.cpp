@@ -465,6 +465,152 @@ bool GarajalTotemHazard(Player* bot, Hazard& out)
     return true;
 }
 
+// --- The Spirit Kings ---
+
+// Sideways step out of a cone of half angle `halfAngle` that starts at (ox, oy) along `facing`
+// (MopMspShared.cpp EscapeFromArea). False when the bot is outside it.
+bool EscapeFromCone(float ox, float oy, float facing, float halfAngle, float length, float margin, float bx, float by,
+                    float& outX, float& outY)
+{
+    float const dx = bx - ox;
+    float const dy = by - oy;
+    float const fx = std::cos(facing);
+    float const fy = std::sin(facing);
+    float const forward = dx * fx + dy * fy;
+    float const lateral = -dx * fy + dy * fx;
+
+    if (forward < -2.0f || forward > length + margin)
+        return false;
+
+    float const width = 2.0f + std::max(forward, 0.0f) * std::tan(halfAngle) + margin;
+    float const absLateral = std::fabs(lateral);
+    if (absLateral >= width)
+        return false;
+
+    // a wide cone: stepping behind the caster is shorter than walking out sideways
+    if (forward < width - absLateral)
+    {
+        outX = bx - fx * (forward + 3.0f);
+        outY = by - fy * (forward + 3.0f);
+        return true;
+    }
+
+    float const side = lateral >= 0.0f ? 1.0f : -1.0f;
+    float const step = width - absLateral + 1.0f;
+    outX = bx - fy * side * step;
+    outY = by + fx * side * step;
+    return true;
+}
+
+bool SkAnnihilateHazard(Player* bot, Hazard& out)
+{
+    Creature* qiang = bot->FindNearestCreature(MSV_NPC_QIANG, 100.0f);
+    if (!qiang || !CurrentCast(qiang, MSV_SPELL_ANNIHILATE))
+        return false;
+
+    if (!EscapeFromCone(qiang->GetPositionX(), qiang->GetPositionY(), qiang->GetOrientation(), SK_ANNIHILATE_HALF_ANGLE,
+                        SK_ANNIHILATE_LENGTH, 2.0f, bot->GetPositionX(), bot->GetPositionY(), out.x, out.y))
+        return false;
+
+    out.kind = HazardKind::SkAnnihilate;
+    return true;
+}
+
+bool SkVolleyHazard(Player* bot, Hazard& out)
+{
+    Creature* subetai = bot->FindNearestCreature(MSV_NPC_SUBETAI, 120.0f);
+    if (!subetai)
+        return false;
+
+    // the three volleys follow each other within 50 ms, so the widest cone of the run is the one to leave
+    float halfAngle = 0.0f;
+    if (CurrentCast(subetai, MSV_SPELL_VOLLEY_1))
+        halfAngle = float(M_PI) / 3.0f;
+    else if (CurrentCast(subetai, MSV_SPELL_VOLLEY_2))
+        halfAngle = float(M_PI) / 8.0f;
+    else if (CurrentCast(subetai, MSV_SPELL_VOLLEY_3))
+        halfAngle = float(M_PI) / 12.0f;
+
+    if (halfAngle <= 0.0f)
+        return false;
+
+    if (!EscapeFromCone(subetai->GetPositionX(), subetai->GetPositionY(), subetai->GetOrientation(), halfAngle,
+                        SK_VOLLEY_LENGTH, 2.0f, bot->GetPositionX(), bot->GetPositionY(), out.x, out.y))
+        return false;
+
+    out.kind = HazardKind::SkVolley;
+    return true;
+}
+
+bool SkFlankingHazard(Player* bot, Hazard& out)
+{
+    std::list<Creature*> mogus;
+    bot->GetCreatureListWithEntryInGrid(mogus, MSV_NPC_FLANKING_MOGU, 90.0f);
+    for (Creature* mogu : mogus)
+    {
+        // idle ones stand around the room as ghosts; the charging ones lose the ghost visual and run straight
+        if (!mogu || !mogu->IsAlive() || mogu->HasAura(MSV_SPELL_GHOST_VISUAL) || !mogu->isMoving())
+            continue;
+
+        if (EscapeFromLane(mogu->GetPositionX(), mogu->GetPositionY(), mogu->GetOrientation(), SK_FLANKING_HALF_WIDTH,
+                           SK_FLANKING_LENGTH, 2.0f, bot->GetPositionX(), bot->GetPositionY(), out.x, out.y))
+        {
+            out.kind = HazardKind::SkFlanking;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool SkShadowHazard(Player* bot, Hazard& out)
+{
+    std::list<Creature*> shadows;
+    bot->GetCreatureListWithEntryInGrid(shadows, MSV_NPC_UNDYING_SHADOW, 40.0f);
+    if (shadows.empty())
+        return false;
+
+    // fixated: kite the shadow that chases this bot
+    if (Aura* fixate = bot->GetAura(MSV_SPELL_SK_FIXATE))
+    {
+        for (Creature* shadow : shadows)
+        {
+            if (!shadow || !shadow->IsAlive() || shadow->GetGUID() != fixate->GetCasterGUID())
+                continue;
+
+            if (SetAway(bot, shadow->GetPositionX(), shadow->GetPositionY(), SK_SHADOW_KITE, out.x, out.y))
+            {
+                out.kind = HazardKind::SkShadowKite;
+                return true;
+            }
+        }
+    }
+
+    // everybody: out of the shadow's damage aura and out of its pool
+    for (Creature* shadow : shadows)
+    {
+        if (!shadow || !shadow->IsAlive())
+            continue;
+
+        uint32 const aura = shadow->HasAura(MSV_SPELL_COALESCING_SHADOW_DOT) ? MSV_SPELL_COALESCING_SHADOW_DOT
+                                                                             : MSV_SPELL_UNDYING_SHADOW_DOT;
+        float const safe = SpellRadius(aura, SK_SHADOW_FALLBACK_RADIUS) + 2.0f;
+        if (SetAway(bot, shadow->GetPositionX(), shadow->GetPositionY(), safe, out.x, out.y))
+        {
+            out.kind = HazardKind::SkShadow;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool SpiritKingsHazard(Player* bot, Hazard& out)
+{
+    return SkAnnihilateHazard(bot, out) || SkVolleyHazard(bot, out) || SkFlankingHazard(bot, out) ||
+           SkShadowHazard(bot, out);
+}
+
 std::vector<Player*> AssistTanks(Player* bot)
 {
     std::vector<Player*> tanks;
@@ -512,7 +658,7 @@ bool ComputeHazard(Player* bot, Hazard& out)
 
     // most urgent first: a mine explodes, a pool ticks, chains ramp up
     return CobaltMineHazard(bot, out) || AmethystPoolHazard(bot, out) || JasperChainsHazard(bot, out) ||
-           FengHazard(bot, out) || GarajalTotemHazard(bot, out);
+           FengHazard(bot, out) || GarajalTotemHazard(bot, out) || SpiritKingsHazard(bot, out);
 }
 
 TankPlan ComputeTankPlan(Player* bot)
@@ -642,6 +788,10 @@ ObjectGuid ComputeFocusTarget(Player* bot)
     TotemPlan const totemPlan = ComputeTotemPlan(bot);
     if (totemPlan.onTeam && totemPlan.ready)
         return totemPlan.totem;
+
+    // Spirit Kings: free a pinned player first
+    if (Creature* arrow = bot->FindNearestCreature(MSV_NPC_PINNING_ARROW, 60.0f))
+        return arrow->GetGUID();
 
     std::vector<Creature*> guardians = FindGuardians(bot);
     if (guardians.empty())
@@ -803,6 +953,12 @@ GuidVector ComputeExclusions(Player* bot)
     TotemPlan const plan = ComputeTotemPlan(bot);
     if (!plan.totem.IsEmpty() && !(plan.onTeam && plan.ready))
         exclusions.push_back(plan.totem);
+
+    // Meng under Cowardice with a lot of rage reflects the damage: the damage dealers stop hitting him
+    if (!PlayerBotSpec::IsTank(bot))
+        if (Creature* meng = bot->FindNearestCreature(MSV_NPC_MENG, 100.0f))
+            if (meng->HasAura(MSV_SPELL_COWARDICE) && meng->GetPower(POWER_RAGE) >= int32(SK_COWARDICE_RAGE_STOP))
+                exclusions.push_back(meng->GetGUID());
 
     return exclusions;
 }
