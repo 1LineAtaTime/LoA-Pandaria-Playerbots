@@ -65,6 +65,15 @@
 //     only switched off when both die close together (132257 on both).
 //   Not covered: Arcing Energy, Overcharged stacks, Radiating Energies (soft enrage) and heroic Destabilizing Energies.
 //
+// Will of the Emperor (Qin-Xi 60399, Jan-Xi 60400), boss_will_of_emperor.cpp:
+//   - Devastating Combo: each boss turns left, right or straight ahead and winds up (116968 / 116971 / 116972), then
+//     sweeps a Devastating Arc in front of it; it ignores taunts meanwhile.
+//   - Emperor's Rage (npc 60396) fixates a random player (Focused Assault) and has no armour: the DPS kill it first.
+//   - Emperor's Strength (npc 60397) Energizing Smash hits around a point 10 yd in front of it, the radius growing by
+//     1 yd per Energized (116605) stack.
+//   - Emperor's Courage (npc 60398) fixates the farthest tank by itself.
+//   Not covered: Stomp, Magnetic Armor pulls, Titan Gas, Opportunistic Strike, and the heroic Titan Sparks.
+//
 // The Stone Guard, not covered yet: the Living Crystals / energized tiles (clicking crystals to lower the petrification bar),
 // heroic tile power-downs, and Rend Flesh (tank bleed, no swap needed in this script).
 
@@ -197,6 +206,22 @@ constexpr float EL_BREATH_LENGTH = 40.0f;
 constexpr float EL_ANNIHILATION_FALLBACK_RADIUS = 8.0f;
 constexpr float EL_WALL_HALF_WIDTH = 3.0f;
 
+// --- Will of the Emperor ---
+constexpr uint32 MSV_NPC_QIN_XI = 60399;
+constexpr uint32 MSV_NPC_JAN_XI = 60400;
+constexpr uint32 MSV_NPC_EMPEROR_RAGE = 60396;
+constexpr uint32 MSV_NPC_EMPEROR_STRENGTH = 60397;
+
+constexpr uint32 MSV_SPELL_ARC_WINDUP_LEFT = 116968;
+constexpr uint32 MSV_SPELL_ARC_WINDUP_RIGHT = 116971;
+constexpr uint32 MSV_SPELL_ARC_WINDUP_CENTER = 116972;
+constexpr uint32 MSV_SPELL_ENERGIZED = 116605;
+
+constexpr float WE_ARC_HALF_ANGLE = 1.0472f;  // not in the script: 60 degrees each side
+constexpr float WE_ARC_LENGTH = 25.0f;
+constexpr float WE_SMASH_OFFSET = 10.0f;
+constexpr float WE_SMASH_RADIUS = 10.0f;
+
 // tuning
 constexpr float SG_TRUE_FORM_RANGE = 12.0f;     // script: CheckNearGuardians() radius
 constexpr float SG_SEPARATE_DIST = 20.0f;       // an off-tank drags its guardians this far from the others
@@ -228,7 +253,9 @@ enum class HazardKind : uint8
     ElFloorless,
     ElAnnihilation,
     ElBreath,
-    ElWall
+    ElWall,
+    WeArc,
+    WeSmash
 };
 
 // Where the bot must go right now, 2D; z is validated by the action.

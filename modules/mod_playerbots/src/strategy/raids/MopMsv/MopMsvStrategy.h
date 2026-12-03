@@ -5,7 +5,7 @@
  */
 
 // Mogu'shan Vaults (map 1008) raid strategy "mop-msv". Bosses covered: The Stone Guard, Feng the Accursed, Gara'jal the Spiritbinder,
-// The Spirit Kings, Elegon.
+// The Spirit Kings, Elegon, Will of the Emperor.
 
 #ifndef PLAYERBOTS_MOPMSVSTRATEGY_H
 #define PLAYERBOTS_MOPMSVSTRATEGY_H

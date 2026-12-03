@@ -93,6 +93,14 @@ void MopMsvStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 5), nullptr)));
     triggers.push_back(new TriggerNode("mop msv el wall",
         NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 4), nullptr)));
+
+    // --- Will of the Emperor ---
+    // Everybody out of a winding-up Devastating Arc; everybody but its target out of Energizing Smash. The main tank
+    // holds Qin-Xi and the first off-tank Jan-Xi ("mop msv tank plan"); the DPS kill Emperor's Rage first.
+    triggers.push_back(new TriggerNode("mop msv we arc",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 6), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv we smash",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 5), nullptr)));
 }
 
 void MopMsvStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
