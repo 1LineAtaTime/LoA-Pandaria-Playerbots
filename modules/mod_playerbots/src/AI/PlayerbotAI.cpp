@@ -647,7 +647,7 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         case 961: strategyName = "mop-ssb"; break;       // Stormstout Brewery
         case 962: strategyName = "mop-gss"; break;       // Gate of the Setting Sun
         case 994: strategyName = "mop-msp"; break;       // Mogu'shan Palace
-        case 996: strategyName = "mop-toes"; break;      // Terrace of Endless Spring (raid, not registered yet)
+        case 996: strategyName = "mop-toes"; break;      // Terrace of Endless Spring (raid)
         case 1001: strategyName = "mop-sh"; break;       // Scarlet Halls
         case 1004: strategyName = "mop-sm"; break;       // Scarlet Monastery
         case 1007: strategyName = "mop-scholo"; break;   // Scholomance
