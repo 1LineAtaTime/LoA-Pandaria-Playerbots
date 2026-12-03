@@ -18,6 +18,7 @@
 #include "PlayerbotMgr.h"
 #include "RBAC.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -832,7 +833,12 @@ std::string const PlayerbotHolder::ProcessBotCommand(std::string const cmd, Obje
 
             if (cmd == "init=auto")
             {
-                BotFactory::ForAutoInit(bot, master, !admin).Randomize(false);
+                double const score = PlayerbotAI::GetMixedGearScore(master, true, false, 12) *
+                    static_cast<double>(sPlayerbotAIConfig->autoInitEquipLevelLimitRatio);
+                // BotFactory treats a zero score as unlimited, including for a master with no gear.
+                uint32 const gearScore = static_cast<uint32>(std::min(std::max(1.0, score),
+                    static_cast<double>(std::numeric_limits<uint32>::max())));
+                BotFactory(bot, master->GetLevel(), ITEM_QUALITY_LEGENDARY, gearScore).Randomize(false);
                 return "ok";
             }
 
@@ -855,7 +861,6 @@ std::string const PlayerbotHolder::ProcessBotCommand(std::string const cmd, Obje
             }
 
             ItemQualities maxQuality = ITEM_QUALITY_LEGENDARY;
-            bool limitQuality = false;
             if (!admin)
             {
                 std::string const setting = sConfigMgr->GetStringDefault("AiPlayerbot.ManualInitMaxQuality", "unlimited", true);
@@ -867,11 +872,10 @@ std::string const PlayerbotHolder::ProcessBotCommand(std::string const cmd, Obje
                     maxQuality = *configured;
                     if (requested && *requested > maxQuality)
                         return "requested quality exceeds the server limit: " + setting;
-                    limitQuality = true;
                 }
             }
 
-            BotFactory(bot, master->GetLevel(), requested.value_or(maxQuality), gearScore).Randomize(false, limitQuality);
+            BotFactory(bot, master->GetLevel(), requested.value_or(maxQuality), gearScore).Randomize(false);
             if (!requested)
                 return "ok, gear score limit: " + std::to_string(gearScore / PlayerbotAI::GetItemScoreMultiplier(ITEM_QUALITY_EPIC)) + "(for epic)";
             return "ok";

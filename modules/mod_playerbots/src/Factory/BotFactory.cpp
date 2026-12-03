@@ -1,9 +1,7 @@
 #include "BotFactory.h"
 
 #include <algorithm>
-#include <boost/scope_exit.hpp>
 #include <cstring>
-#include <limits>
 #include <map>
 #include <mutex>
 #include <random>
@@ -67,23 +65,6 @@ BotFactory::BotFactory(Player* bot, uint32 level, uint32 itemQuality, uint32 gea
         this->itemQuality = qualityLimit;
         this->gearScoreLimit = scoreLimit == 0 ? 0 : CalcMixedGearScore(scoreLimit, qualityLimit);
     }
-}
-
-BotFactory BotFactory::ForAutoInit(Player* bot, Player* master, bool applyServerLimits)
-{
-    double const ratio = applyServerLimits ? sPlayerbotAIConfig->autoInitEquipLevelLimitRatio : 1.0;
-    double const score = PlayerbotAI::GetMixedGearScore(master, true, false, 12) * ratio;
-    // Zero means unlimited to InitEquipment, including when the master has no gear.
-    uint32 const masterLimit = static_cast<uint32>(std::min(std::max(1.0, score), double(std::numeric_limits<uint32>::max())));
-    BotFactory factory(bot, master->GetLevel(), ITEM_QUALITY_LEGENDARY, masterLimit);
-    if (!applyServerLimits)
-        return factory;
-
-    int32 const quality = sConfigMgr->GetIntDefault("AiPlayerbot.RandomGearQualityLimit", ITEM_QUALITY_RARE);
-    factory.itemQuality = std::clamp<int32>(quality, ITEM_QUALITY_POOR, ITEM_QUALITY_EPIC);
-    int32 const maxItemLevel = sConfigMgr->GetIntDefault("AiPlayerbot.RandomGearScoreLimit", 0);
-    factory.autoInitItemLevelLimit = maxItemLevel > 0 ? uint32(maxItemLevel) : std::numeric_limits<uint32>::max();
-    return factory;
 }
 
 void BotFactory::CancelAuras() { bot->RemoveAllAuras(); }
@@ -794,15 +775,7 @@ void BotFactory::CleanupConsumables()
         bot->DestroyItem(item->GetBagSlot(), item->GetSlot(), true);
 }
 
-// GiveLevel synchronously sends the level-up packet on this thread.
-static thread_local Player const* limitedInitLevelBot = nullptr;
-
-bool BotFactory::IsSettingLimitedInitLevel(Player const* player)
-{
-    return limitedInitLevelBot == player;
-}
-
-void BotFactory::Prepare(bool preserveInitGear)
+void BotFactory::Prepare()
 {
     if (bot->isDead())
         bot->ResurrectPlayer(1.0f, false);
@@ -815,14 +788,7 @@ void BotFactory::Prepare(bool preserveInitGear)
     if (newlevel > 90)
         newlevel = 90;
 
-    if (preserveInitGear && newlevel != bot->GetLevel())
-    {
-        Player const* previous = std::exchange(limitedInitLevelBot, bot);
-        BOOST_SCOPE_EXIT_ALL(=) { limitedInitLevelBot = previous; };
-        bot->GiveLevel(newlevel);
-    }
-    else
-        bot->GiveLevel(newlevel);
+    bot->GiveLevel(newlevel);
     bot->InitTalentForLevel();
     bot->SetUInt32Value(PLAYER_FIELD_XP, 0);
     bot->RemoveAllSpellCooldown();
@@ -831,14 +797,14 @@ void BotFactory::Prepare(bool preserveInitGear)
     // after the talent/spell/item reset (AC :823-824).
 }
  
-void BotFactory::Randomize(bool incremental, bool limitManualInitQuality)
+void BotFactory::Randomize(bool incremental)
 {
     TC_LOG_DEBUG("playerbots", "%s randomizing %s (level %u class = %s)...", (incremental ? "Incremental" : "Full"),
             bot->GetName().c_str(), level, ClassToString((Classes)bot->GetClass()).c_str());
 
     uint32 const oldLevel = bot->GetLevel();
 
-    Prepare(autoInitItemLevelLimit.has_value() || limitManualInitQuality);
+    Prepare();
     if (!incremental)
     {
         // #745: AC ClearSkills (PlayerbotFactory.cpp:808) - the trade skills, so InitSkills below re-rolls the profession
@@ -3042,9 +3008,7 @@ void BotFactory::InitEquipment(bool incremental, bool second_chance)
                                 continue;
                         }
 
-                        if (autoInitItemLevelLimit && proto->ItemLevel > *autoInitItemLevelLimit)
-                            continue;
-                        bool shouldCheckGS = autoInitItemLevelLimit.has_value() || desiredQuality > ITEM_QUALITY_NORMAL;
+                        bool shouldCheckGS = desiredQuality > ITEM_QUALITY_NORMAL;
 
                         if (shouldCheckGS && gearScoreLimit != 0 &&
                             CalcMixedGearScore(proto->ItemLevel, proto->Quality) > gearScoreLimit)

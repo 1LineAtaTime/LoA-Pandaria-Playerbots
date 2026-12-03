@@ -114,7 +114,7 @@ bool AutoLearnQuestSpells()
 }  // namespace
 
 // #533 (AC AutoMaintenanceOnLevelupAction.cpp:15-23): AC's order - talents, spells, teleport, gear.
-bool AutoMaintenanceOnLevelupAction::Execute(Event event)
+bool AutoMaintenanceOnLevelupAction::Execute(Event /*event*/)
 {
     AutoPickTalents();
 
@@ -142,7 +142,7 @@ bool AutoMaintenanceOnLevelupAction::Execute(Event event)
     }
 
     AutoTeleportForLevel();
-    AutoUpgradeEquip(event.getPacket().GetOpcode() != InitLevelupEvent);
+    AutoUpgradeEquip();
     return true;
 }
 
@@ -184,7 +184,7 @@ void AutoMaintenanceOnLevelupAction::AutoPickTalents()
     factory.InitTalentsTree(false);
 }
 
-void AutoMaintenanceOnLevelupAction::AutoUpgradeEquip(bool upgradeEquipment)
+void AutoMaintenanceOnLevelupAction::AutoUpgradeEquip()
 {
     // #533/#534 (AC AutoMaintenanceOnLevelupAction.cpp:161-178): same order as AC. No InitAmmo - ammo does not
     // exist on 5.4.8. The pet is initialised in LearnTrainerSpells, as on AC.
@@ -200,6 +200,6 @@ void AutoMaintenanceOnLevelupAction::AutoUpgradeEquip(bool upgradeEquipment)
     factory.InitConsumables();
     factory.InitPotions();
 
-    if (upgradeEquipment && sPlayerbotAIConfig->autoUpgradeEquip)
+    if (sPlayerbotAIConfig->autoUpgradeEquip)
         factory.InitEquipment(true);
 }

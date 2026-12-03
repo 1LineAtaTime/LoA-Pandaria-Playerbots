@@ -219,11 +219,11 @@ AiPlayerbot.AutoInitOnly = 0
 # Maximum equipment quality for non-GM manual init when AutoInitOnly = 0.
 # unlimited (default) or white/common, green/uncommon, blue/rare, epic/purple, legendary/yellow.
 # Higher quality requests are rejected. Numeric commands such as init=350 still use gear score,
-# and every equipment item they generate is capped at this quality.
+# and the factory uses this maximum quality when selecting equipment.
 AiPlayerbot.ManualInitMaxQuality = "unlimited"
 
-# The upper limit ratio of bot equipment level for init=auto
-# default: 1.0 (same with the player)
+# init=auto permits up to legendary quality and uses the master's gear score times this ratio.
+# Default: 1.0 (the master's gear score).
 AiPlayerbot.AutoInitEquipLevelLimitRatio = 1.0
 
 # AllowLearnTrainerSpells
