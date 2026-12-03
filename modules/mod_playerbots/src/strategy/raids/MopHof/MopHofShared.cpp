@@ -355,6 +355,105 @@ bool UnsokHazard(Player* bot, Hazard& out)
            AwayFromAny(bot, HOF_NPC_BURNING_AMBER, SpellRadius(HOF_SPELL_BURNING_AMBER, US_POOL_FALLBACK_RADIUS) + 1.5f,
                        25.0f, HazardKind::UsBurningAmber, out);
 }
+Creature* FindShekzeer(Player* bot)
+{
+    Creature* shekzeer = bot->FindNearestCreature(HOF_NPC_SHEKZEER, 150.0f);
+    return shekzeer && shekzeer->IsAlive() && shekzeer->IsInCombat() ? shekzeer : nullptr;
+}
+
+bool CurrentCast(Unit* unit, uint32 spellId)
+{
+    for (uint32 type = CURRENT_GENERIC_SPELL; type <= CURRENT_CHANNELED_SPELL; ++type)
+        if (Spell* spell = unit->GetCurrentSpell(CurrentSpellTypes(type)))
+            if (spell->GetSpellInfo() && spell->GetSpellInfo()->Id == spellId)
+                return true;
+
+    return false;
+}
+
+// Sideways step out of a cone of half angle `halfAngle` from (ox, oy) along `facing` (raids/MopMsv EscapeFromCone).
+bool EscapeFromCone(float ox, float oy, float facing, float halfAngle, float length, float margin, float bx, float by,
+                    float& outX, float& outY)
+{
+    float const dx = bx - ox;
+    float const dy = by - oy;
+    float const fx = std::cos(facing);
+    float const fy = std::sin(facing);
+    float const forward = dx * fx + dy * fy;
+    float const lateral = -dx * fy + dy * fx;
+    if (forward < -2.0f || forward > length + margin)
+        return false;
+
+    float const width = 2.0f + std::max(forward, 0.0f) * std::tan(halfAngle) + margin;
+    float const absLateral = std::fabs(lateral);
+    if (absLateral >= width)
+        return false;
+
+    if (forward < width - absLateral)
+    {
+        outX = bx - fx * (forward + 3.0f);
+        outY = by - fy * (forward + 3.0f);
+        return true;
+    }
+
+    float const side = lateral >= 0.0f ? 1.0f : -1.0f;
+    float const step = width - absLateral + 1.0f;
+    outX = bx - fy * side * step;
+    outY = by + fx * side * step;
+    return true;
+}
+
+bool ShekzeerHazard(Player* bot, Creature* shekzeer, Hazard& out)
+{
+    // Cry of Terror: into the nearest Dissonance Field
+    if (bot->HasAura(HOF_SPELL_CRY_OF_TERROR))
+    {
+        if (Creature* field = bot->FindNearestCreature(HOF_NPC_DISSONANCE_FIELD, 80.0f))
+        {
+            if (bot->GetExactDist2d(field) > SZ_FIELD_REACHED)
+            {
+                out.kind = HazardKind::SzCryOfTerror;
+                out.x = field->GetPositionX();
+                out.y = field->GetPositionY();
+                return true;
+            }
+
+            return false;
+        }
+    }
+
+    // Consuming Terror: non-tanks out of the cone she turned toward
+    if (!PlayerBotSpec::IsTank(bot) && CurrentCast(shekzeer, HOF_SPELL_CONSUMING_TERROR) &&
+        EscapeFromCone(shekzeer->GetPositionX(), shekzeer->GetPositionY(), shekzeer->GetOrientation(),
+                       SZ_TERROR_HALF_ANGLE, SZ_TERROR_LENGTH, 2.0f, bot->GetPositionX(), bot->GetPositionY(), out.x,
+                       out.y))
+    {
+        out.kind = HazardKind::SzConsumingTerror;
+        return true;
+    }
+
+    // Visions of Demise: the marked player keeps away from everybody else
+    if (bot->HasAura(HOF_SPELL_VISION_OF_DEMISE_MARK))
+    {
+        if (Group* group = bot->GetGroup())
+        {
+            for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+            {
+                Player* member = ref->GetSource();
+                if (!member || member == bot || !member->IsAlive() || member->GetMapId() != bot->GetMapId())
+                    continue;
+
+                if (SetAway(bot, member->GetPositionX(), member->GetPositionY(), SZ_VISION_SPREAD, out.x, out.y))
+                {
+                    out.kind = HazardKind::SzVision;
+                    return true;
+                }
+            }
+        }
+    }
+
+    return false;
+}
 }  // namespace
 
 bool ComputeHazard(Player* bot, Hazard& out)
@@ -378,6 +477,9 @@ bool ComputeHazard(Player* bot, Hazard& out)
 
     if (FindUnsok(bot))
         return UnsokHazard(bot, out);
+
+    if (Creature* shekzeer = FindShekzeer(bot))
+        return ShekzeerHazard(bot, shekzeer, out);
 
     return false;
 }

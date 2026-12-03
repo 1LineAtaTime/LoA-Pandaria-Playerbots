@@ -30,6 +30,9 @@ public:
         creators["mop hof mj resin"] = &MopHofTriggerContext::mop_hof_mj_resin;
         creators["mop hof us scalpel"] = &MopHofTriggerContext::mop_hof_us_scalpel;
         creators["mop hof us burning amber"] = &MopHofTriggerContext::mop_hof_us_burning_amber;
+        creators["mop hof sz cry of terror"] = &MopHofTriggerContext::mop_hof_sz_cry_of_terror;
+        creators["mop hof sz consuming terror"] = &MopHofTriggerContext::mop_hof_sz_consuming_terror;
+        creators["mop hof sz vision"] = &MopHofTriggerContext::mop_hof_sz_vision;
         creators["mop hof focus target"] = &MopHofTriggerContext::mop_hof_focus_target;
     }
 
@@ -92,6 +95,21 @@ private:
     static Trigger* mop_hof_us_burning_amber(PlayerbotAI* botAI)
     {
         return new MopHofHazardTrigger(botAI, "mop hof us burning amber", MopHof::HazardKind::UsBurningAmber);
+    }
+
+    static Trigger* mop_hof_sz_cry_of_terror(PlayerbotAI* botAI)
+    {
+        return new MopHofHazardTrigger(botAI, "mop hof sz cry of terror", MopHof::HazardKind::SzCryOfTerror);
+    }
+
+    static Trigger* mop_hof_sz_consuming_terror(PlayerbotAI* botAI)
+    {
+        return new MopHofHazardTrigger(botAI, "mop hof sz consuming terror", MopHof::HazardKind::SzConsumingTerror);
+    }
+
+    static Trigger* mop_hof_sz_vision(PlayerbotAI* botAI)
+    {
+        return new MopHofHazardTrigger(botAI, "mop hof sz vision", MopHof::HazardKind::SzVision);
     }
 
     static Trigger* mop_hof_focus_target(PlayerbotAI* botAI) { return new MopHofFocusTrigger(botAI); }
