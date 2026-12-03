@@ -550,12 +550,16 @@ bool Condition::Meets(ConditionSourceInfo& sourceInfo) const
         }
         case CONDITION_SAI_PHASE:
         {
-            if (Creature* creature = object->ToCreature())
-                if (creature->GetAIName() == "SmartAI" && !creature->IsPet())
-                    condMeets = CAST_AI(SmartAI, creature->AI())->GetPhase() == ConditionValue1;
-            if (GameObject* go = object->ToGameObject())
-                if (go->GetAIName() == "SmartAI")
-                    condMeets = CAST_AI(SmartAI, go->AI())->GetPhase() == ConditionValue1;
+            if (Creature* creature = object->ToCreature(); creature && !creature->IsPet() && creature->GetAIName() == "SmartAI")
+            {
+                if (SmartAI* ai = CAST_AI(SmartAI, creature->AI()))
+                    condMeets = ai->GetPhase() == ConditionValue1;
+            }
+            else if (GameObject* go = object->ToGameObject())
+            {
+                if (SmartGameObjectAI* ai = CAST_AI(SmartGameObjectAI, go->AI()))
+                    condMeets = ai->GetScript()->GetPhase() == ConditionValue1;
+            }
             break;
         }
         case CONDITION_PLAYER_SPEC:
