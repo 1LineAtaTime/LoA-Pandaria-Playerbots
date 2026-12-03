@@ -17,10 +17,15 @@
 class MopHofActionContext : public NamedObjectContext<Action>
 {
 public:
-    MopHofActionContext() { creators["mop hof escape"] = &MopHofActionContext::mop_hof_escape; }
+    MopHofActionContext()
+    {
+        creators["mop hof escape"] = &MopHofActionContext::mop_hof_escape;
+        creators["mop hof focus target"] = &MopHofActionContext::mop_hof_focus_target;
+    }
 
 private:
     static Action* mop_hof_escape(PlayerbotAI* botAI) { return new MopHofEscapeAction(botAI); }
+    static Action* mop_hof_focus_target(PlayerbotAI* botAI) { return new MopHofFocusAction(botAI); }
 };
 
 #endif

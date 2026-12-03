@@ -28,6 +28,15 @@ void MopHofStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 5), nullptr)));
     triggers.push_back(new TriggerNode("mop hof ty unseen stack",
         NextAction::array(0, new NextAction("mop hof escape", ACTION_RAID + 5), nullptr)));
+
+    // --- Garalon ---
+    // Everybody keeps out from under him and off the Pheromone Trail; melee DPS hit his legs ("mop hof focus target").
+    triggers.push_back(new TriggerNode("mop hof gl underneath",
+        NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 5), nullptr)));
+    triggers.push_back(new TriggerNode("mop hof gl trail",
+        NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 4), nullptr)));
+    triggers.push_back(new TriggerNode("mop hof focus target",
+        NextAction::array(0, new NextAction("mop hof focus target", ACTION_RAID + 2), nullptr)));
 }
 
 void MopHofStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)

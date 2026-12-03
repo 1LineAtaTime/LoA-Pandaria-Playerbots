@@ -23,11 +23,19 @@
 //     is split between everybody hit, so the other non-tanks stack on the marked player.
 //   Not covered: Wind Step, Overwhelming Assault (tank swap), Intensify, the Storm Unleashed phase from 20% and the
 //   heroic Blade Tempest.
+//
+// Garalon (npc 62164), boss_garalon.cpp:
+//   - Crush: players within 14 yd of his centre are "underneath" (124068) and make him Crush the raid; keep out.
+//   - Pheromones (122835) leave a Pheromone Trail behind the carrier (npc 63021, 4 yd damage); keep off it.
+//   - His four legs (npc 63053) take double damage from players near them (Weak Points); melee DPS hit the legs,
+//     ranged stay on the body.
+//   Not covered: passing Pheromones between tanks, Furious Swipe positioning, Mend Leg and the heroic Damaged phase.
 
 #ifndef PLAYERBOTS_MOPHOFSHARED_H
 #define PLAYERBOTS_MOPHOFSHARED_H
 
 #include "Define.h"
+#include "ObjectGuid.h"
 
 class Player;
 
@@ -65,6 +73,16 @@ constexpr uint32 HOF_SPELL_UNSEEN_STRIKE_MARK = 123017;
 constexpr float TY_TORNADO_FALLBACK_RADIUS = 4.0f;
 constexpr float TY_STACK_DIST = 3.0f;
 
+// --- Garalon ---
+constexpr uint32 HOF_NPC_GARALON = 62164;
+constexpr uint32 HOF_NPC_GARALON_LEG = 63053;
+constexpr uint32 HOF_NPC_PHEROMONE_TRAIL = 63021;
+constexpr uint32 HOF_SPELL_PHEROMONE_TRAIL_DMG = 123120;
+
+constexpr float GL_CRUSH_RADIUS = 14.0f;  // SPELL_CRUSH_TRIGGER, "players in 14 yards"
+constexpr float GL_TRAIL_FALLBACK_RADIUS = 4.0f;
+constexpr float GL_LEG_REACH = 4.0f;  // a leg this far inside the Crush circle is still in melee reach
+
 enum class HazardKind
 {
     None,
@@ -72,7 +90,9 @@ enum class HazardKind
     ZlNoiseZone,
     ZlSonicRing,
     TyTornado,
-    TyUnseenStack
+    TyUnseenStack,
+    GlUnderneath,
+    GlTrail
 };
 
 struct Hazard
@@ -84,6 +104,9 @@ struct Hazard
 
 // Fills `out` with where the bot has to go right now; false when nothing threatens it.
 bool ComputeHazard(Player* bot, Hazard& out);
+
+// The unit the bot's damage should go to (Garalon: a leg for melee DPS); empty for "whatever the bot picks".
+ObjectGuid ComputeFocusTarget(Player* bot);
 }  // namespace MopHof
 
 #endif

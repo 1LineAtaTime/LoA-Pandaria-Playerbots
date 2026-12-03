@@ -13,3 +13,16 @@ bool MopHofHazardTrigger::IsActive()
     auto const& hazard = AI_VALUE_REF(MopHof::Hazard, "mop hof hazard");
     return hazard.kind == _kind;
 }
+
+bool MopHofFocusTrigger::IsActive()
+{
+    if (!bot->IsInCombat())
+        return false;
+
+    ObjectGuid const focus = AI_VALUE(ObjectGuid, "mop hof focus target");
+    if (focus.IsEmpty())
+        return false;
+
+    Unit* current = AI_VALUE(Unit*, "current target");
+    return !current || current->GetGUID() != focus;
+}

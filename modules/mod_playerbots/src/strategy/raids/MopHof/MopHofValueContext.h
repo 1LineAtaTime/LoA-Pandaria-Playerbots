@@ -28,13 +28,28 @@ protected:
     }
 };
 
+// "mop hof focus target": the unit this bot's damage should go to, empty for the normal target choice.
+class MopHofFocusTargetValue : public CalculatedValue<ObjectGuid>
+{
+public:
+    MopHofFocusTargetValue(PlayerbotAI* botAI) : CalculatedValue<ObjectGuid>(botAI, "mop hof focus target", 500) {}
+
+protected:
+    ObjectGuid Calculate() override { return MopHof::ComputeFocusTarget(bot); }
+};
+
 class MopHofValueContext : public NamedObjectContext<UntypedValue>
 {
 public:
-    MopHofValueContext() { creators["mop hof hazard"] = &MopHofValueContext::mop_hof_hazard; }
+    MopHofValueContext()
+    {
+        creators["mop hof hazard"] = &MopHofValueContext::mop_hof_hazard;
+        creators["mop hof focus target"] = &MopHofValueContext::mop_hof_focus_target;
+    }
 
 private:
     static UntypedValue* mop_hof_hazard(PlayerbotAI* botAI) { return new MopHofHazardValue(botAI); }
+    static UntypedValue* mop_hof_focus_target(PlayerbotAI* botAI) { return new MopHofFocusTargetValue(botAI); }
 };
 
 #endif
