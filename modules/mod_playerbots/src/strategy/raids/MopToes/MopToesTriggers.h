@@ -35,4 +35,12 @@ public:
     bool IsActive() override;
 };
 
+// Healers: Tsulong is friendly, hurt, and nobody in the group is low.
+class MopToesHealTsulongTrigger : public Trigger
+{
+public:
+    MopToesHealTsulongTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mop toes ts heal tsulong") {}
+    bool IsActive() override { return MopToes::TsulongToHeal(bot) != nullptr; }
+};
+
 #endif

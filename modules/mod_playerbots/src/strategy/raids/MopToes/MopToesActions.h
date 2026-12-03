@@ -29,4 +29,12 @@ public:
     bool Execute(Event event) override;
 };
 
+// Healers: a direct heal on Tsulong while he is friendly (day phase); the first single-target heal the bot can cast.
+class MopToesHealTsulongAction : public Action
+{
+public:
+    MopToesHealTsulongAction(PlayerbotAI* botAI) : Action(botAI, "mop toes heal tsulong") {}
+    bool Execute(Event event) override;
+};
+
 #endif

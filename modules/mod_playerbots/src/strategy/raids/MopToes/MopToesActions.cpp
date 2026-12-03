@@ -45,6 +45,24 @@ bool MopToesEscapeAction::Execute(Event /*event*/)
     return false;
 }
 
+bool MopToesHealTsulongAction::Execute(Event /*event*/)
+{
+    Creature* tsulong = MopToes::TsulongToHeal(bot);
+    if (!tsulong)
+        return false;
+
+    static char const* const heals[] = {"greater heal", "heal", "flash heal",                // priest
+                                        "divine light", "holy light", "flash of light",      // paladin
+                                        "healing touch", "nourish", "regrowth",              // druid
+                                        "greater healing wave", "healing wave", "healing surge",  // shaman
+                                        "surging mist", "enveloping mist"};                  // monk
+    for (char const* heal : heals)
+        if (botAI->CanCastSpell(heal, tsulong) && botAI->CastSpell(heal, tsulong))
+            return true;
+
+    return false;
+}
+
 bool MopToesFocusAction::Execute(Event /*event*/)
 {
     Unit* target = botAI->GetUnit(AI_VALUE(ObjectGuid, "mop toes focus target"));
