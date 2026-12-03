@@ -25,6 +25,16 @@ void MopToesStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         NextAction::array(0, new NextAction("mop toes escape", ACTION_EMERGENCY + 4), nullptr)));
     triggers.push_back(new TriggerNode("mop toes pr water drag",
         NextAction::array(0, new NextAction("mop toes escape", ACTION_RAID + 4), nullptr)));
+
+    // --- Tsulong ---
+    // Night: non-tanks out of Shadow Breath; ranged and healers stand in the Sunbeam, melee and tanks step in at
+    // 8 Dread Shadows stacks. Day: healers heal Tsulong, the DPS kill the adds (see MopToesShared.h).
+    triggers.push_back(new TriggerNode("mop toes ts shadow breath",
+        NextAction::array(0, new NextAction("mop toes escape", ACTION_EMERGENCY + 5), nullptr)));
+    triggers.push_back(new TriggerNode("mop toes ts sunbeam",
+        NextAction::array(0, new NextAction("mop toes escape", ACTION_RAID + 4), nullptr)));
+    triggers.push_back(new TriggerNode("mop toes ts heal tsulong",
+        NextAction::array(0, new NextAction("mop toes heal tsulong", ACTION_MEDIUM_HEAL + 2), nullptr)));
 }
 
 void MopToesStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
