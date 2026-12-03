@@ -32,8 +32,8 @@ protected:
     }
 };
 
-// "mop msv tank plan": the Stone Guard guardian (or Elegon Celestial Protector) this tank must hold, and where to
-// drag it.
+// "mop msv tank plan": the Stone Guard guardian (Elegon Celestial Protector, Qin-Xi / Jan-Xi) this tank must hold,
+// and where to drag it.
 class MopMsvTankPlanValue : public CalculatedValue<MopMsv::TankPlan>
 {
 public:
@@ -45,7 +45,7 @@ protected:
 
 // "mop msv focus target": the unit the DPS should hit (Stone Guard: a guardian in True Form; Gara'jal: a spirit
 // world minion or the totem; Spirit Kings: a Pinning Arrow; Elegon: a protector off the platform, an Energy Charge,
-// an Empyreal Focus).
+// an Empyreal Focus; Will of the Emperor: Emperor's Rage).
 class MopMsvFocusTargetValue : public CalculatedValue<ObjectGuid>
 {
 public:

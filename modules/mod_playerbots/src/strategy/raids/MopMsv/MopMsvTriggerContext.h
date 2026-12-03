@@ -44,6 +44,8 @@ public:
         creators["mop msv el annihilation"] = &MopMsvTriggerContext::mop_msv_el_annihilation;
         creators["mop msv el breath"] = &MopMsvTriggerContext::mop_msv_el_breath;
         creators["mop msv el wall"] = &MopMsvTriggerContext::mop_msv_el_wall;
+        creators["mop msv we arc"] = &MopMsvTriggerContext::mop_msv_we_arc;
+        creators["mop msv we smash"] = &MopMsvTriggerContext::mop_msv_we_smash;
     }
 
 private:
@@ -154,6 +156,16 @@ private:
     static Trigger* mop_msv_el_wall(PlayerbotAI* botAI)
     {
         return new MopMsvHazardTrigger(botAI, "mop msv el wall", MopMsv::HazardKind::ElWall);
+    }
+
+    static Trigger* mop_msv_we_arc(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv we arc", MopMsv::HazardKind::WeArc);
+    }
+
+    static Trigger* mop_msv_we_smash(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv we smash", MopMsv::HazardKind::WeSmash);
     }
 };
 

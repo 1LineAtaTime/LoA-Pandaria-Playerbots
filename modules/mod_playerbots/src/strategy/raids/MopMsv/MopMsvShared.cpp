@@ -784,6 +784,71 @@ ObjectGuid ElegonFocusTarget(Player* bot)
     return ObjectGuid::Empty;
 }
 
+// --- Will of the Emperor ---
+
+bool ArcWindingUp(Creature* boss)
+{
+    for (uint32 spell : {MSV_SPELL_ARC_WINDUP_LEFT, MSV_SPELL_ARC_WINDUP_RIGHT, MSV_SPELL_ARC_WINDUP_CENTER})
+        if (CurrentCast(boss, spell) || boss->HasAura(spell))
+            return true;
+
+    return false;
+}
+
+std::vector<Creature*> FindEmperorBosses(Player* bot)
+{
+    std::vector<Creature*> bosses;
+    for (uint32 entry : {MSV_NPC_QIN_XI, MSV_NPC_JAN_XI})
+        if (Creature* boss = bot->FindNearestCreature(entry, 120.0f))
+            if (boss->IsAlive() && boss->IsInCombat())
+                bosses.push_back(boss);
+
+    return bosses;
+}
+
+bool WillOfTheEmperorHazard(Player* bot, Hazard& out)
+{
+    float const bx = bot->GetPositionX();
+    float const by = bot->GetPositionY();
+
+    // Devastating Arc: the boss already faces where it will sweep (tank included, it is not aimed at the tank)
+    for (Creature* boss : FindEmperorBosses(bot))
+    {
+        if (!ArcWindingUp(boss))
+            continue;
+
+        if (EscapeFromCone(boss->GetPositionX(), boss->GetPositionY(), boss->GetOrientation(), WE_ARC_HALF_ANGLE,
+                           WE_ARC_LENGTH, 2.0f, bx, by, out.x, out.y))
+        {
+            out.kind = HazardKind::WeArc;
+            return true;
+        }
+    }
+
+    // Energizing Smash: everybody but Strength's own target keeps out of the circle in front of it
+    std::list<Creature*> strengths;
+    bot->GetCreatureListWithEntryInGrid(strengths, MSV_NPC_EMPEROR_STRENGTH, 60.0f);
+    for (Creature* strength : strengths)
+    {
+        if (!strength || !strength->IsAlive() || !strength->IsInCombat() || strength->GetVictim() == bot)
+            continue;
+
+        float radius = WE_SMASH_RADIUS;
+        if (Aura* energized = strength->GetAura(MSV_SPELL_ENERGIZED))
+            radius += float(energized->GetStackAmount());
+
+        float const cx = strength->GetPositionX() + WE_SMASH_OFFSET * std::cos(strength->GetOrientation());
+        float const cy = strength->GetPositionY() + WE_SMASH_OFFSET * std::sin(strength->GetOrientation());
+        if (SetAway(bot, cx, cy, radius + 2.0f, out.x, out.y))
+        {
+            out.kind = HazardKind::WeSmash;
+            return true;
+        }
+    }
+
+    return false;
+}
+
 std::vector<Player*> AssistTanks(Player* bot)
 {
     std::vector<Player*> tanks;
@@ -832,7 +897,7 @@ bool ComputeHazard(Player* bot, Hazard& out)
     // most urgent first: a mine explodes, a pool ticks, chains ramp up
     return CobaltMineHazard(bot, out) || AmethystPoolHazard(bot, out) || JasperChainsHazard(bot, out) ||
            FengHazard(bot, out) || GarajalTotemHazard(bot, out) || SpiritKingsHazard(bot, out) ||
-           ElegonHazard(bot, out);
+           ElegonHazard(bot, out) || WillOfTheEmperorHazard(bot, out);
 }
 
 TankPlan ComputeTankPlan(Player* bot)
@@ -840,6 +905,29 @@ TankPlan ComputeTankPlan(Player* bot)
     TankPlan plan;
     if (!bot || !bot->IsAlive() || bot->GetMapId() != MSV_MAP_ID || !PlayerBotSpec::IsTank(bot))
         return plan;
+
+    // Will of the Emperor: the main tank holds Qin-Xi and the first off-tank Jan-Xi (not during a Devastating Combo,
+    // which ignores taunts)
+    std::vector<Creature*> const emperorBosses = FindEmperorBosses(bot);
+    if (!emperorBosses.empty())
+    {
+        Player* mainTank = EncounterHelpers::GetGroupMainTank(bot);
+        std::vector<Player*> const assistTanks = AssistTanks(bot);
+        if (!mainTank || assistTanks.empty())
+            return plan;
+
+        uint32 entry = 0;
+        if (bot == mainTank)
+            entry = MSV_NPC_QIN_XI;
+        else if (bot == assistTanks.front())
+            entry = MSV_NPC_JAN_XI;
+
+        for (Creature* boss : emperorBosses)
+            if (boss->GetEntry() == entry && boss->GetVictim() != bot && !ArcWindingUp(boss))
+                plan.target = boss->GetGUID();
+
+        return plan;
+    }
 
     // Elegon: the first off-tank takes each Celestial Protector and holds it off the platform
     if (FindElegon(bot))
@@ -1000,6 +1088,11 @@ ObjectGuid ComputeFocusTarget(Player* bot)
     TotemPlan const totemPlan = ComputeTotemPlan(bot);
     if (totemPlan.onTeam && totemPlan.ready)
         return totemPlan.totem;
+
+    // Will of the Emperor: Emperor's Rage has no armour and hunts a random player
+    if (Creature* rage = bot->FindNearestCreature(MSV_NPC_EMPEROR_RAGE, 60.0f))
+        if (rage->IsInCombat() && bot->IsValidAttackTarget(rage))
+            return rage->GetGUID();
 
     // Elegon: Energy Charges, Empyreal Foci, or a protector off the platform
     ObjectGuid const elegonTarget = ElegonFocusTarget(bot);
