@@ -54,6 +54,15 @@ void MopHofStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 5), nullptr)));
     triggers.push_back(new TriggerNode("mop hof us burning amber",
         NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 4), nullptr)));
+
+    // --- Grand Empress Shek'zeer ---
+    // Cry of Terror: into a Dissonance Field; non-tanks out of Consuming Terror; a Visions of Demise target spreads.
+    triggers.push_back(new TriggerNode("mop hof sz cry of terror",
+        NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 3), nullptr)));
+    triggers.push_back(new TriggerNode("mop hof sz consuming terror",
+        NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 6), nullptr)));
+    triggers.push_back(new TriggerNode("mop hof sz vision",
+        NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 4), nullptr)));
 }
 
 void MopHofStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)

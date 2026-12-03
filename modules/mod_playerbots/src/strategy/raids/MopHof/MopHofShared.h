@@ -45,6 +45,14 @@
 //   - A Living Amber leaves a Burning Amber pool (npc 62512, 122503) where it dies; keep out of the pools.
 //   Not covered: playing a Mutated Construct after Reshape Life (bots cannot drive it), Parasitic Growth, and the
 //   Amber Monstrosity's Fling / Massive Stomp / Amber Explosion.
+//
+// Grand Empress Shek'zeer (npc 62837), boss_shekzeer.cpp:
+//   - Cry of Terror (123788) on a player hurts the whole raid unless that player stands in a Dissonance Field
+//     (npc 62847): the afflicted player walks into the nearest field.
+//   - Consuming Terror (124849): she turns toward a player and fears everybody in a cone; non-tanks step out.
+//   - Visions of Demise (mark 124862) fears the players around the marked one; the marked player moves away.
+//   Not covered: the Eyes of the Empress tank swap, the phase 2 adds' Toxic Slime / Sticky Resin / Poison Bomb, and
+//   Calamity / Amassing Darkness.
 
 #ifndef PLAYERBOTS_MOPHOFSHARED_H
 #define PLAYERBOTS_MOPHOFSHARED_H
@@ -123,6 +131,18 @@ constexpr uint32 HOF_SPELL_BURNING_AMBER = 122503;
 constexpr float US_SCALPEL_FALLBACK_RADIUS = 3.0f;
 constexpr float US_POOL_FALLBACK_RADIUS = 4.0f;
 
+// --- Grand Empress Shek'zeer ---
+constexpr uint32 HOF_NPC_SHEKZEER = 62837;
+constexpr uint32 HOF_NPC_DISSONANCE_FIELD = 62847;
+constexpr uint32 HOF_SPELL_CRY_OF_TERROR = 123788;
+constexpr uint32 HOF_SPELL_CONSUMING_TERROR = 124849;
+constexpr uint32 HOF_SPELL_VISION_OF_DEMISE_MARK = 124862;
+
+constexpr float SZ_FIELD_REACHED = 3.0f;
+constexpr float SZ_TERROR_HALF_ANGLE = 0.7854f;  // not in the script: 45 degrees each side
+constexpr float SZ_TERROR_LENGTH = 40.0f;
+constexpr float SZ_VISION_SPREAD = 10.0f;
+
 constexpr float GL_LEG_REACH = 4.0f;  // a leg this far inside the Crush circle is still in melee reach
 
 enum class HazardKind
@@ -139,7 +159,10 @@ enum class HazardKind
     MjWindBomb,
     MjResin,
     UsScalpel,
-    UsBurningAmber
+    UsBurningAmber,
+    SzCryOfTerror,
+    SzConsumingTerror,
+    SzVision
 };
 
 struct Hazard
