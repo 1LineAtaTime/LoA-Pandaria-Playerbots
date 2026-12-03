@@ -35,6 +35,11 @@ public:
         creators["mop msv garajal totem keep out"] = &MopMsvTriggerContext::mop_msv_garajal_totem_keep_out;
         creators["mop msv garajal return soul"] = &MopMsvTriggerContext::mop_msv_garajal_return_soul;
         creators["mop msv garajal tank swap"] = &MopMsvTriggerContext::mop_msv_garajal_tank_swap;
+        creators["mop msv sk annihilate"] = &MopMsvTriggerContext::mop_msv_sk_annihilate;
+        creators["mop msv sk volley"] = &MopMsvTriggerContext::mop_msv_sk_volley;
+        creators["mop msv sk flanking"] = &MopMsvTriggerContext::mop_msv_sk_flanking;
+        creators["mop msv sk shadow kite"] = &MopMsvTriggerContext::mop_msv_sk_shadow_kite;
+        creators["mop msv sk shadow"] = &MopMsvTriggerContext::mop_msv_sk_shadow;
     }
 
 private:
@@ -101,6 +106,31 @@ private:
 
     static Trigger* mop_msv_garajal_return_soul(PlayerbotAI* botAI) { return new MopMsvGarajalReturnSoulTrigger(botAI); }
     static Trigger* mop_msv_garajal_tank_swap(PlayerbotAI* botAI) { return new MopMsvGarajalTankSwapTrigger(botAI); }
+
+    static Trigger* mop_msv_sk_annihilate(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv sk annihilate", MopMsv::HazardKind::SkAnnihilate);
+    }
+
+    static Trigger* mop_msv_sk_volley(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv sk volley", MopMsv::HazardKind::SkVolley);
+    }
+
+    static Trigger* mop_msv_sk_flanking(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv sk flanking", MopMsv::HazardKind::SkFlanking);
+    }
+
+    static Trigger* mop_msv_sk_shadow_kite(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv sk shadow kite", MopMsv::HazardKind::SkShadowKite);
+    }
+
+    static Trigger* mop_msv_sk_shadow(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv sk shadow", MopMsv::HazardKind::SkShadow);
+    }
 };
 
 #endif

@@ -42,7 +42,8 @@ protected:
     MopMsv::TankPlan Calculate() override { return MopMsv::ComputeTankPlan(bot); }
 };
 
-// "mop msv focus target": the Stone Guard guardian the DPS should hit (one in True Form).
+// "mop msv focus target": the unit the DPS should hit (Stone Guard: a guardian in True Form; Gara'jal: a spirit
+// world minion or the totem; Spirit Kings: a Pinning Arrow).
 class MopMsvFocusTargetValue : public CalculatedValue<ObjectGuid>
 {
 public:
@@ -52,7 +53,8 @@ protected:
     ObjectGuid Calculate() override { return MopMsv::ComputeFocusTarget(bot); }
 };
 
-// "mop msv exclusions": units no target picker may choose (Gara'jal's Spirit Totem, unless this bot's team is ready).
+// "mop msv exclusions": units no target picker may choose (Gara'jal's Spirit Totem unless this bot's team is ready,
+// Meng during a strong Cowardice).
 class MopMsvExclusionsValue : public CalculatedValue<GuidVector>
 {
 public:
