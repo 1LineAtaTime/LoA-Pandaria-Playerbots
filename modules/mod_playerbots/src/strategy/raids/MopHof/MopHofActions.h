@@ -9,6 +9,7 @@
 #ifndef PLAYERBOTS_MOPHOFACTIONS_H
 #define PLAYERBOTS_MOPHOFACTIONS_H
 
+#include "AttackActions.h"
 #include "MovementActions.h"
 
 // Walks to the point the "mop hof hazard" value computed: the point first, then shorter and slightly turned steps so
@@ -17,6 +18,14 @@ class MopHofEscapeAction : public MovementAction
 {
 public:
     MopHofEscapeAction(PlayerbotAI* botAI) : MovementAction(botAI, "mop hof escape") {}
+    bool Execute(Event event) override;
+};
+
+// Attacks the unit named by "mop hof focus target".
+class MopHofFocusAction : public AttackAction
+{
+public:
+    MopHofFocusAction(PlayerbotAI* botAI) : AttackAction(botAI, "mop hof focus target") {}
     bool Execute(Event event) override;
 };
 

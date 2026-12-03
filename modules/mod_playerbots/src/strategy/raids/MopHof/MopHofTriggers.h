@@ -27,4 +27,12 @@ private:
     MopHof::HazardKind const _kind;
 };
 
+// DPS: "mop hof focus target" names a unit the bot is not attacking yet.
+class MopHofFocusTrigger : public Trigger
+{
+public:
+    MopHofFocusTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mop hof focus target") {}
+    bool IsActive() override;
+};
+
 #endif

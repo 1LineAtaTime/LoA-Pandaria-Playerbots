@@ -49,3 +49,12 @@ bool MopHofEscapeAction::Execute(Event /*event*/)
 
     return false;
 }
+
+bool MopHofFocusAction::Execute(Event /*event*/)
+{
+    Unit* target = botAI->GetUnit(AI_VALUE(ObjectGuid, "mop hof focus target"));
+    if (!target || AI_VALUE(Unit*, "current target") == target)
+        return false;
+
+    return Attack(target);
+}

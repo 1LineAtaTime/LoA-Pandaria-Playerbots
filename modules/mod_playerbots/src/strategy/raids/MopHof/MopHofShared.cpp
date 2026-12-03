@@ -235,6 +235,38 @@ bool TayakUnseenStackHazard(Player* bot, Hazard& out)
 
     return false;
 }
+Creature* FindGaralon(Player* bot)
+{
+    Creature* garalon = bot->FindNearestCreature(HOF_NPC_GARALON, 150.0f);
+    return garalon && garalon->IsAlive() && garalon->IsInCombat() ? garalon : nullptr;
+}
+
+// Out from under Garalon, then off the Pheromone Trail.
+bool GaralonHazard(Player* bot, Creature* garalon, Hazard& out)
+{
+    if (SetAway(bot, garalon->GetPositionX(), garalon->GetPositionY(), GL_CRUSH_RADIUS + 1.5f, out.x, out.y))
+    {
+        out.kind = HazardKind::GlUnderneath;
+        return true;
+    }
+
+    std::list<Creature*> trail;
+    bot->GetCreatureListWithEntryInGrid(trail, HOF_NPC_PHEROMONE_TRAIL, 15.0f);
+    float const safe = SpellRadius(HOF_SPELL_PHEROMONE_TRAIL_DMG, GL_TRAIL_FALLBACK_RADIUS) + 1.5f;
+    for (Creature* spot : trail)
+    {
+        if (!spot || !spot->IsAlive())
+            continue;
+
+        if (SetAway(bot, spot->GetPositionX(), spot->GetPositionY(), safe, out.x, out.y))
+        {
+            out.kind = HazardKind::GlTrail;
+            return true;
+        }
+    }
+
+    return false;
+}
 }  // namespace
 
 bool ComputeHazard(Player* bot, Hazard& out)
@@ -250,6 +282,35 @@ bool ComputeHazard(Player* bot, Hazard& out)
     if (FindTayak(bot))
         return TayakTornadoHazard(bot, out) || TayakUnseenStackHazard(bot, out);
 
+    if (Creature* garalon = FindGaralon(bot))
+        return GaralonHazard(bot, garalon, out);
+
     return false;
+}
+
+ObjectGuid ComputeFocusTarget(Player* bot)
+{
+    if (!bot || !bot->IsAlive() || bot->GetMapId() != HOF_MAP_ID)
+        return ObjectGuid::Empty;
+
+    // Garalon: melee DPS on the nearest living leg (Weak Points doubles their damage there)
+    Creature* garalon = FindGaralon(bot);
+    if (garalon && PlayerBotSpec::IsDps(bot) && !PlayerBotSpec::IsRangedDps(bot))
+    {
+        std::list<Creature*> legs;
+        bot->GetCreatureListWithEntryInGrid(legs, HOF_NPC_GARALON_LEG, 60.0f);
+        Creature* best = nullptr;
+        for (Creature* leg : legs)
+            // only a leg a melee bot can reach from outside the Crush circle
+            if (leg && leg->IsAlive() && bot->IsValidAttackTarget(leg) &&
+                leg->GetExactDist2d(garalon) >= GL_CRUSH_RADIUS + 1.5f - GL_LEG_REACH &&
+                (!best || bot->GetExactDist2d(leg) < bot->GetExactDist2d(best)))
+                best = leg;
+
+        if (best)
+            return best->GetGUID();
+    }
+
+    return ObjectGuid::Empty;
 }
 }  // namespace MopHof

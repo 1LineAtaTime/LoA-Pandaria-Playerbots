@@ -23,6 +23,9 @@ public:
         creators["mop hof zl sonic ring"] = &MopHofTriggerContext::mop_hof_zl_sonic_ring;
         creators["mop hof ty tornado"] = &MopHofTriggerContext::mop_hof_ty_tornado;
         creators["mop hof ty unseen stack"] = &MopHofTriggerContext::mop_hof_ty_unseen_stack;
+        creators["mop hof gl underneath"] = &MopHofTriggerContext::mop_hof_gl_underneath;
+        creators["mop hof gl trail"] = &MopHofTriggerContext::mop_hof_gl_trail;
+        creators["mop hof focus target"] = &MopHofTriggerContext::mop_hof_focus_target;
     }
 
 private:
@@ -50,6 +53,18 @@ private:
     {
         return new MopHofHazardTrigger(botAI, "mop hof ty unseen stack", MopHof::HazardKind::TyUnseenStack);
     }
+
+    static Trigger* mop_hof_gl_underneath(PlayerbotAI* botAI)
+    {
+        return new MopHofHazardTrigger(botAI, "mop hof gl underneath", MopHof::HazardKind::GlUnderneath);
+    }
+
+    static Trigger* mop_hof_gl_trail(PlayerbotAI* botAI)
+    {
+        return new MopHofHazardTrigger(botAI, "mop hof gl trail", MopHof::HazardKind::GlTrail);
+    }
+
+    static Trigger* mop_hof_focus_target(PlayerbotAI* botAI) { return new MopHofFocusTrigger(botAI); }
 };
 
 #endif
