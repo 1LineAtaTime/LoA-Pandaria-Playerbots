@@ -54,6 +54,17 @@
 //   - Meng: during Cowardice (117756) damage done to him is reflected back on the attacker, more the more rage he has.
 //   Not covered: Rain of Arrows, Charged Shadows, Pillage, Maddening Shout, and the heroic shields.
 //
+// Elegon (npc 60410), boss_elegon.cpp. The energy platform is the circle of 42.7 yd around the room centre:
+//   - Phase 1: Celestial Breath (117960) is a frontal breath at the tank. Celestial Protectors (npc 60793) are shielded
+//     while on the platform (Eclipse), so an off-tank drags them out; at 2% one channels Total Annihilation (129711)
+//     around itself and dies.
+//   - Phase 2 (Draw Power): Energy Charges (npc 60913) walk from the centre to the Empyreal Foci; one arriving ends
+//     the phase with a bad hit, so the damage dealers kill them.
+//   - Phase 3: Elegon has Unstable Energy (116994), the platform floor is gone, and the six Empyreal Foci (npc 60776)
+//     around the edge are attackable, joined in opposite pairs by walls of lightning through the centre. A pair is
+//     only switched off when both die close together (132257 on both).
+//   Not covered: Arcing Energy, Overcharged stacks, Radiating Energies (soft enrage) and heroic Destabilizing Energies.
+//
 // The Stone Guard, not covered yet: the Living Crystals / energized tiles (clicking crystals to lower the petrification bar),
 // heroic tile power-downs, and Rend Flesh (tank bleed, no swap needed in this script).
 
@@ -163,6 +174,29 @@ constexpr float SK_SHADOW_KITE = 12.0f;              // the fixated player keeps
 constexpr float SK_SHADOW_FALLBACK_RADIUS = 5.0f;
 constexpr uint32 SK_COWARDICE_RAGE_STOP = 500;       // rage is 0..1000: stop hitting Meng from half
 
+// --- Elegon ---
+constexpr uint32 MSV_NPC_ELEGON = 60410;
+constexpr uint32 MSV_NPC_CELESTIAL_PROTECTOR = 60793;
+constexpr uint32 MSV_NPC_ENERGY_CHARGE = 60913;
+constexpr uint32 MSV_NPC_EMPYREAL_FOCUS = 60776;
+
+constexpr uint32 MSV_SPELL_CELESTIAL_BREATH = 117960;
+constexpr uint32 MSV_SPELL_TOTAL_ANNIHILATION = 129711;
+constexpr uint32 MSV_SPELL_TOTAL_ANNIHILATION_EFF = 117914;
+constexpr uint32 MSV_SPELL_UNSTABLE_ENERGY = 116994;  // on Elegon during phase 3
+constexpr uint32 MSV_SPELL_FOCUS_DISABLED = 132257;   // a "killed" Empyreal Focus waiting for its partner
+
+constexpr float EL_CENTER_X = 4023.15f;
+constexpr float EL_CENTER_Y = 1907.60f;
+constexpr float EL_PLATFORM_RADIUS = 42.7f;
+constexpr float EL_PROTECTOR_SPOT = 48.0f;      // the off-tank holds a protector this far from the centre
+constexpr float EL_FLOORLESS_SAFE = 45.0f;      // phase 3: stay on the outer ring
+constexpr float EL_FLOORLESS_TRIGGER = 40.0f;
+constexpr float EL_BREATH_HALF_ANGLE = 0.7854f; // not in the script: 45 degrees each side
+constexpr float EL_BREATH_LENGTH = 40.0f;
+constexpr float EL_ANNIHILATION_FALLBACK_RADIUS = 8.0f;
+constexpr float EL_WALL_HALF_WIDTH = 3.0f;
+
 // tuning
 constexpr float SG_TRUE_FORM_RANGE = 12.0f;     // script: CheckNearGuardians() radius
 constexpr float SG_SEPARATE_DIST = 20.0f;       // an off-tank drags its guardians this far from the others
@@ -190,7 +224,11 @@ enum class HazardKind : uint8
     SkVolley,
     SkFlanking,
     SkShadowKite,
-    SkShadow
+    SkShadow,
+    ElFloorless,
+    ElAnnihilation,
+    ElBreath,
+    ElWall
 };
 
 // Where the bot must go right now, 2D; z is validated by the action.
