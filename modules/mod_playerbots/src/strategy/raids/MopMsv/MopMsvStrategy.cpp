@@ -79,6 +79,20 @@ void MopMsvStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 3), nullptr)));
     triggers.push_back(new TriggerNode("mop msv sk shadow",
         NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 2), nullptr)));
+
+    // --- Elegon ---
+    // Everybody: off the centre once the floor is gone, out of a dying protector's Total Annihilation, out of the
+    // walls of lightning; non-tanks out of Celestial Breath. The first off-tank drags each Celestial Protector off the
+    // platform ("mop msv tank plan"), the DPS kill it there, then Energy Charges and the Empyreal Foci in pairs
+    // ("mop msv focus target"); the protector is excluded while shielded on the platform.
+    triggers.push_back(new TriggerNode("mop msv el floorless",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 8), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv el annihilation",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 6), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv el breath",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 5), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv el wall",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 4), nullptr)));
 }
 
 void MopMsvStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)

@@ -32,7 +32,8 @@ protected:
     }
 };
 
-// "mop msv tank plan": the Stone Guard guardian this tank must hold, and where to drag it.
+// "mop msv tank plan": the Stone Guard guardian (or Elegon Celestial Protector) this tank must hold, and where to
+// drag it.
 class MopMsvTankPlanValue : public CalculatedValue<MopMsv::TankPlan>
 {
 public:
@@ -43,7 +44,8 @@ protected:
 };
 
 // "mop msv focus target": the unit the DPS should hit (Stone Guard: a guardian in True Form; Gara'jal: a spirit
-// world minion or the totem; Spirit Kings: a Pinning Arrow).
+// world minion or the totem; Spirit Kings: a Pinning Arrow; Elegon: a protector off the platform, an Energy Charge,
+// an Empyreal Focus).
 class MopMsvFocusTargetValue : public CalculatedValue<ObjectGuid>
 {
 public:
@@ -54,7 +56,7 @@ protected:
 };
 
 // "mop msv exclusions": units no target picker may choose (Gara'jal's Spirit Totem unless this bot's team is ready,
-// Meng during a strong Cowardice).
+// Meng during a strong Cowardice, an Elegon Celestial Protector on the platform or dying).
 class MopMsvExclusionsValue : public CalculatedValue<GuidVector>
 {
 public:

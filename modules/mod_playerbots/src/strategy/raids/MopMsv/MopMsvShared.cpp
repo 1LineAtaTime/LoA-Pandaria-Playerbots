@@ -611,6 +611,179 @@ bool SpiritKingsHazard(Player* bot, Hazard& out)
            SkShadowHazard(bot, out);
 }
 
+// --- Elegon ---
+
+float DistToCenter(WorldObject const* obj)
+{
+    return std::hypot(obj->GetPositionX() - EL_CENTER_X, obj->GetPositionY() - EL_CENTER_Y);
+}
+
+Creature* FindElegon(Player* bot)
+{
+    Creature* elegon = bot->FindNearestCreature(MSV_NPC_ELEGON, 150.0f);
+    return elegon && elegon->IsAlive() && elegon->IsInCombat() ? elegon : nullptr;
+}
+
+bool ElegonPhase3(Creature* elegon) { return elegon && elegon->HasAura(MSV_SPELL_UNSTABLE_ENERGY); }
+
+bool ProtectorDying(Creature* protector)
+{
+    return CurrentCast(protector, MSV_SPELL_TOTAL_ANNIHILATION) || protector->GetHealthPct() <= 3.0f;
+}
+
+// An Empyreal Focus with its wall up: attackable and not waiting for its partner.
+bool FocusActive(Creature* focus)
+{
+    return focus && focus->IsAlive() && !focus->HasAura(MSV_SPELL_FOCUS_DISABLED) &&
+           !focus->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
+}
+
+std::vector<Creature*> FindFoci(Player* bot)
+{
+    std::list<Creature*> found;
+    bot->GetCreatureListWithEntryInGrid(found, MSV_NPC_EMPYREAL_FOCUS, 150.0f);
+    std::vector<Creature*> foci(found.begin(), found.end());
+    std::sort(foci.begin(), foci.end(), [](Creature* a, Creature* b) { return a->GetGUID() < b->GetGUID(); });
+    return foci;
+}
+
+// The focus across the centre from `focus` (the one its wall joins).
+Creature* FocusPartner(std::vector<Creature*> const& foci, Creature* focus)
+{
+    float const mx = 2.0f * EL_CENTER_X - focus->GetPositionX();
+    float const my = 2.0f * EL_CENTER_Y - focus->GetPositionY();
+    Creature* best = nullptr;
+    float bestDist = 0.0f;
+    for (Creature* other : foci)
+    {
+        if (other == focus)
+            continue;
+
+        float const d = std::hypot(other->GetPositionX() - mx, other->GetPositionY() - my);
+        if (!best || d < bestDist)
+        {
+            best = other;
+            bestDist = d;
+        }
+    }
+
+    return best;
+}
+
+bool ElegonHazard(Player* bot, Hazard& out)
+{
+    Creature* elegon = FindElegon(bot);
+    if (!elegon)
+        return false;
+
+    float const bx = bot->GetPositionX();
+    float const by = bot->GetPositionY();
+
+    // phase 3: the floor is gone, keep to the outer ring
+    if (ElegonPhase3(elegon) && DistToCenter(bot) < EL_FLOORLESS_TRIGGER &&
+        SetAway(bot, EL_CENTER_X, EL_CENTER_Y, EL_FLOORLESS_SAFE, out.x, out.y))
+    {
+        out.kind = HazardKind::ElFloorless;
+        return true;
+    }
+
+    // a dying Celestial Protector: everybody out of Total Annihilation
+    std::list<Creature*> protectors;
+    bot->GetCreatureListWithEntryInGrid(protectors, MSV_NPC_CELESTIAL_PROTECTOR, 60.0f);
+    for (Creature* protector : protectors)
+    {
+        if (!protector || !protector->IsAlive() || !ProtectorDying(protector))
+            continue;
+
+        float const safe = SpellRadius(MSV_SPELL_TOTAL_ANNIHILATION_EFF, EL_ANNIHILATION_FALLBACK_RADIUS) + 3.0f;
+        if (SetAway(bot, protector->GetPositionX(), protector->GetPositionY(), safe, out.x, out.y))
+        {
+            out.kind = HazardKind::ElAnnihilation;
+            return true;
+        }
+    }
+
+    // Celestial Breath: only the tank stands in front
+    if (!PlayerBotSpec::IsTank(bot) && CurrentCast(elegon, MSV_SPELL_CELESTIAL_BREATH) &&
+        EscapeFromCone(elegon->GetPositionX(), elegon->GetPositionY(), elegon->GetOrientation(), EL_BREATH_HALF_ANGLE,
+                       EL_BREATH_LENGTH, 2.0f, bx, by, out.x, out.y))
+    {
+        out.kind = HazardKind::ElBreath;
+        return true;
+    }
+
+    // phase 3: the walls of lightning run from each live focus through the centre
+    if (ElegonPhase3(elegon))
+    {
+        for (Creature* focus : FindFoci(bot))
+        {
+            if (!FocusActive(focus))
+                continue;
+
+            float const facing =
+                std::atan2(EL_CENTER_Y - focus->GetPositionY(), EL_CENTER_X - focus->GetPositionX());
+            if (EscapeFromLane(focus->GetPositionX(), focus->GetPositionY(), facing, EL_WALL_HALF_WIDTH,
+                               2.0f * DistToCenter(focus), 1.5f, bx, by, out.x, out.y))
+            {
+                out.kind = HazardKind::ElWall;
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+// Phase 2 and 3 targets, and the protector once it is off the platform.
+ObjectGuid ElegonFocusTarget(Player* bot)
+{
+    Creature* elegon = FindElegon(bot);
+    if (!elegon)
+        return ObjectGuid::Empty;
+
+    // Draw Power: the Energy Charge closest to reaching its focus
+    std::list<Creature*> charges;
+    bot->GetCreatureListWithEntryInGrid(charges, MSV_NPC_ENERGY_CHARGE, 100.0f);
+    Creature* charge = nullptr;
+    for (Creature* c : charges)
+        if (c && c->IsAlive() && (!charge || DistToCenter(c) > DistToCenter(charge)))
+            charge = c;
+
+    if (charge)
+        return charge->GetGUID();
+
+    // phase 3: the pair with the weakest live focus, half of the damage dealers on each side
+    if (ElegonPhase3(elegon))
+    {
+        std::vector<Creature*> foci = FindFoci(bot);
+        Creature* weakest = nullptr;
+        for (Creature* focus : foci)
+            if (FocusActive(focus) && (!weakest || focus->GetHealthPct() < weakest->GetHealthPct()))
+                weakest = focus;
+
+        if (!weakest)
+            return ObjectGuid::Empty;
+
+        Creature* partner = FocusPartner(foci, weakest);
+        if (!FocusActive(partner))
+            return weakest->GetGUID();
+
+        Creature* first = weakest->GetGUID() < partner->GetGUID() ? weakest : partner;
+        Creature* second = first == weakest ? partner : weakest;
+        return (bot->GetGUID().GetCounter() % 2 == 0 ? first : second)->GetGUID();
+    }
+
+    // phase 1: a protector the off-tank has dragged off the platform
+    std::list<Creature*> protectors;
+    bot->GetCreatureListWithEntryInGrid(protectors, MSV_NPC_CELESTIAL_PROTECTOR, 100.0f);
+    for (Creature* protector : protectors)
+        if (protector && protector->IsAlive() && !ProtectorDying(protector) &&
+            DistToCenter(protector) > EL_PLATFORM_RADIUS)
+            return protector->GetGUID();
+
+    return ObjectGuid::Empty;
+}
+
 std::vector<Player*> AssistTanks(Player* bot)
 {
     std::vector<Player*> tanks;
@@ -658,7 +831,8 @@ bool ComputeHazard(Player* bot, Hazard& out)
 
     // most urgent first: a mine explodes, a pool ticks, chains ramp up
     return CobaltMineHazard(bot, out) || AmethystPoolHazard(bot, out) || JasperChainsHazard(bot, out) ||
-           FengHazard(bot, out) || GarajalTotemHazard(bot, out) || SpiritKingsHazard(bot, out);
+           FengHazard(bot, out) || GarajalTotemHazard(bot, out) || SpiritKingsHazard(bot, out) ||
+           ElegonHazard(bot, out);
 }
 
 TankPlan ComputeTankPlan(Player* bot)
@@ -666,6 +840,44 @@ TankPlan ComputeTankPlan(Player* bot)
     TankPlan plan;
     if (!bot || !bot->IsAlive() || bot->GetMapId() != MSV_MAP_ID || !PlayerBotSpec::IsTank(bot))
         return plan;
+
+    // Elegon: the first off-tank takes each Celestial Protector and holds it off the platform
+    if (FindElegon(bot))
+    {
+        std::vector<Player*> const assistTanks = AssistTanks(bot);
+        if (assistTanks.empty() || assistTanks.front() != bot)
+            return plan;
+
+        std::list<Creature*> protectors;
+        bot->GetCreatureListWithEntryInGrid(protectors, MSV_NPC_CELESTIAL_PROTECTOR, 100.0f);
+        Creature* mine = nullptr;
+        for (Creature* protector : protectors)
+        {
+            if (!protector || !protector->IsAlive() || ProtectorDying(protector) ||
+                protector->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE))
+                continue;
+
+            if (protector->GetVictim() != bot)
+            {
+                plan.target = protector->GetGUID();
+                return plan;
+            }
+
+            mine = protector;
+        }
+
+        if (mine && DistToCenter(mine) < EL_PLATFORM_RADIUS + 2.0f)
+        {
+            // straight out from the centre, through where the bot stands
+            float const d = std::max(DistToCenter(bot), 0.1f);
+            plan.target = mine->GetGUID();
+            plan.separate = true;
+            plan.x = EL_CENTER_X + (bot->GetPositionX() - EL_CENTER_X) / d * EL_PROTECTOR_SPOT;
+            plan.y = EL_CENTER_Y + (bot->GetPositionY() - EL_CENTER_Y) / d * EL_PROTECTOR_SPOT;
+        }
+
+        return plan;
+    }
 
     std::vector<Creature*> guardians = FindGuardians(bot);
     if (guardians.size() < 2)
@@ -788,6 +1000,11 @@ ObjectGuid ComputeFocusTarget(Player* bot)
     TotemPlan const totemPlan = ComputeTotemPlan(bot);
     if (totemPlan.onTeam && totemPlan.ready)
         return totemPlan.totem;
+
+    // Elegon: Energy Charges, Empyreal Foci, or a protector off the platform
+    ObjectGuid const elegonTarget = ElegonFocusTarget(bot);
+    if (!elegonTarget.IsEmpty())
+        return elegonTarget;
 
     // Spirit Kings: free a pinned player first
     if (Creature* arrow = bot->FindNearestCreature(MSV_NPC_PINNING_ARROW, 60.0f))
@@ -953,6 +1170,17 @@ GuidVector ComputeExclusions(Player* bot)
     TotemPlan const plan = ComputeTotemPlan(bot);
     if (!plan.totem.IsEmpty() && !(plan.onTeam && plan.ready))
         exclusions.push_back(plan.totem);
+
+    // Elegon: a Celestial Protector is shielded on the platform; a dying one cannot be hit
+    if (FindElegon(bot))
+    {
+        std::list<Creature*> protectors;
+        bot->GetCreatureListWithEntryInGrid(protectors, MSV_NPC_CELESTIAL_PROTECTOR, 100.0f);
+        for (Creature* protector : protectors)
+            if (protector && protector->IsAlive() && !PlayerBotSpec::IsTank(bot) &&
+                (ProtectorDying(protector) || DistToCenter(protector) <= EL_PLATFORM_RADIUS))
+                exclusions.push_back(protector->GetGUID());
+    }
 
     // Meng under Cowardice with a lot of rage reflects the damage: the damage dealers stop hitting him
     if (!PlayerBotSpec::IsTank(bot))

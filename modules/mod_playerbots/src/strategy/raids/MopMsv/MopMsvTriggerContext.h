@@ -40,6 +40,10 @@ public:
         creators["mop msv sk flanking"] = &MopMsvTriggerContext::mop_msv_sk_flanking;
         creators["mop msv sk shadow kite"] = &MopMsvTriggerContext::mop_msv_sk_shadow_kite;
         creators["mop msv sk shadow"] = &MopMsvTriggerContext::mop_msv_sk_shadow;
+        creators["mop msv el floorless"] = &MopMsvTriggerContext::mop_msv_el_floorless;
+        creators["mop msv el annihilation"] = &MopMsvTriggerContext::mop_msv_el_annihilation;
+        creators["mop msv el breath"] = &MopMsvTriggerContext::mop_msv_el_breath;
+        creators["mop msv el wall"] = &MopMsvTriggerContext::mop_msv_el_wall;
     }
 
 private:
@@ -130,6 +134,26 @@ private:
     static Trigger* mop_msv_sk_shadow(PlayerbotAI* botAI)
     {
         return new MopMsvHazardTrigger(botAI, "mop msv sk shadow", MopMsv::HazardKind::SkShadow);
+    }
+
+    static Trigger* mop_msv_el_floorless(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv el floorless", MopMsv::HazardKind::ElFloorless);
+    }
+
+    static Trigger* mop_msv_el_annihilation(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv el annihilation", MopMsv::HazardKind::ElAnnihilation);
+    }
+
+    static Trigger* mop_msv_el_breath(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv el breath", MopMsv::HazardKind::ElBreath);
+    }
+
+    static Trigger* mop_msv_el_wall(PlayerbotAI* botAI)
+    {
+        return new MopMsvHazardTrigger(botAI, "mop msv el wall", MopMsv::HazardKind::ElWall);
     }
 };
 
