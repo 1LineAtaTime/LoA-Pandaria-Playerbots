@@ -1,0 +1,180 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "MopHofShared.h"
+
+#include "Creature.h"
+#include "Group.h"
+#include "Playerbots.h"
+#include "Spell.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
+#include "AreaTrigger.h"  // after Playerbots.h: needs GridObject / MapObject declared
+
+#include <algorithm>
+#include <cmath>
+#include <list>
+#include <vector>
+
+namespace MopHof
+{
+namespace
+{
+float SpellRadius(uint32 spellId, float fallback)
+{
+    SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
+    if (!info)
+        return fallback;
+
+    for (SpellEffectInfo const& effect : info->GetEffects())
+    {
+        float const radius = effect.CalcRadius();
+        if (radius > 0.0f)
+            return radius;
+    }
+
+    return fallback;
+}
+
+// Sideways step out of a lane of half width `halfWidth` that starts at (ox, oy) and runs `length` along `facing`.
+bool EscapeFromLane(float ox, float oy, float facing, float halfWidth, float length, float margin, float bx, float by,
+                    float& outX, float& outY)
+{
+    float const dx = bx - ox;
+    float const dy = by - oy;
+    float const fx = std::cos(facing);
+    float const fy = std::sin(facing);
+    float const forward = dx * fx + dy * fy;
+    float const lateral = -dx * fy + dy * fx;
+    if (forward < -halfWidth || forward > length)
+        return false;
+
+    float const width = halfWidth + margin;
+    if (std::fabs(lateral) >= width)
+        return false;
+
+    float const side = lateral >= 0.0f ? 1.0f : -1.0f;
+    float const step = width - std::fabs(lateral) + 1.0f;
+    outX = bx - fy * side * step;
+    outY = by + fx * side * step;
+    return true;
+}
+
+Creature* FindZorlok(Player* bot)
+{
+    Creature* zorlok = bot->FindNearestCreature(HOF_NPC_ZORLOK, 150.0f);
+    return zorlok && zorlok->IsAlive() && zorlok->IsInCombat() ? zorlok : nullptr;
+}
+
+// On the gassed floor: climb back onto the platform Zor'lok is at.
+bool ZorlokPheromonesHazard(Player* bot, Creature* zorlok, Hazard& out)
+{
+    if (!bot->HasAura(HOF_SPELL_PHEROMONES_OF_ZEAL))
+        return false;
+
+    int best = 0;
+    float bestDist = 0.0f;
+    for (int i = 0; i < 3; ++i)
+    {
+        float const d = std::hypot(zorlok->GetPositionX() - ZL_PLATFORM_X[i], zorlok->GetPositionY() - ZL_PLATFORM_Y[i]);
+        if (i == 0 || d < bestDist)
+        {
+            best = i;
+            bestDist = d;
+        }
+    }
+
+    out.kind = HazardKind::ZlPheromones;
+    out.x = ZL_PLATFORM_X[best];
+    out.y = ZL_PLATFORM_Y[best];
+    return true;
+}
+
+// Force and Verve: every group member gets a Noise Cancelling zone, a zone's capacity at a time, in a fixed order so
+// every bot computes the same split.
+bool ZorlokNoiseZoneHazard(Player* bot, Creature* zorlok, Hazard& out)
+{
+    std::list<AreaTrigger*> found;
+    zorlok->GetAreaTriggerList(found, HOF_SPELL_NOISE_CANCELLING_ZONE);
+    std::vector<AreaTrigger*> zones(found.begin(), found.end());
+    if (zones.empty())
+        return false;
+
+    std::sort(zones.begin(), zones.end(), [](AreaTrigger* a, AreaTrigger* b) { return a->GetGUID() < b->GetGUID(); });
+
+    std::vector<Player*> members;
+    if (Group* group = bot->GetGroup())
+    {
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* member = ref->GetSource();
+            if (member && member->IsAlive() && member->GetMapId() == bot->GetMapId() && member->IsWithinDist(zorlok, 80.0f))
+                members.push_back(member);
+        }
+    }
+
+    if (members.empty())
+        members.push_back(bot);
+
+    std::sort(members.begin(), members.end(), [](Player* a, Player* b) { return a->GetGUID() < b->GetGUID(); });
+    auto const it = std::find(members.begin(), members.end(), bot);
+    if (it == members.end())
+        return false;
+
+    uint32 const capacity = bot->GetMap()->Is25ManRaid() ? ZL_ZONE_CAPACITY_25 : ZL_ZONE_CAPACITY_10;
+    size_t const zoneIndex = size_t(it - members.begin()) / capacity;
+    if (zoneIndex >= zones.size())
+        return false;  // more players than places: stay put and heal through it
+
+    AreaTrigger* zone = zones[zoneIndex];
+    if (std::hypot(bot->GetPositionX() - zone->GetPositionX(), bot->GetPositionY() - zone->GetPositionY()) <=
+        ZL_ZONE_REACHED)
+        return false;
+
+    out.kind = HazardKind::ZlNoiseZone;
+    out.x = zone->GetPositionX();
+    out.y = zone->GetPositionY();
+    return true;
+}
+
+// Attenuation: step sideways out of the path of a ring coming at the bot.
+bool ZorlokSonicRingHazard(Player* bot, Hazard& out)
+{
+    std::list<Creature*> nearby;
+    for (uint32 entry : HOF_NPC_SONIC_RINGS)
+        bot->GetCreatureListWithEntryInGridAppend(nearby, entry, ZL_RING_LOOKAHEAD + 5.0f);
+
+    float const halfWidth = SpellRadius(HOF_SPELL_SONIC_RING_AURA, ZL_RING_FALLBACK_RADIUS);
+    for (Creature* ring : nearby)
+    {
+        if (!ring || !ring->IsAlive())
+            continue;
+
+        if (EscapeFromLane(ring->GetPositionX(), ring->GetPositionY(), ring->GetOrientation(), halfWidth,
+                           ZL_RING_LOOKAHEAD, 1.5f, bot->GetPositionX(), bot->GetPositionY(), out.x, out.y))
+        {
+            out.kind = HazardKind::ZlSonicRing;
+            return true;
+        }
+    }
+
+    return false;
+}
+}  // namespace
+
+bool ComputeHazard(Player* bot, Hazard& out)
+{
+    out = Hazard();
+    if (!bot || !bot->IsAlive() || bot->GetMapId() != HOF_MAP_ID)
+        return false;
+
+    if (Creature* zorlok = FindZorlok(bot))
+        return ZorlokPheromonesHazard(bot, zorlok, out) || ZorlokNoiseZoneHazard(bot, zorlok, out) ||
+               ZorlokSonicRingHazard(bot, out);
+
+    return false;
+}
+}  // namespace MopHof

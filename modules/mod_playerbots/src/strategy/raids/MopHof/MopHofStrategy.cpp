@@ -1,0 +1,29 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+// Heart of Fear (map 1009) strategy "mop-hof". See MopHofShared.h for the mechanics and ids.
+
+#include "MopHofStrategy.h"
+#include "MopHofMultipliers.h"
+#include "Playerbots.h"
+
+void MopHofStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
+{
+    // --- Imperial Vizier Zor'lok ---
+    // Everybody: off the gassed floor onto Zor'lok's platform, into the assigned Noise Cancelling zone for Force and
+    // Verve, and out of the way of Attenuation's Sonic Rings.
+    triggers.push_back(new TriggerNode("mop hof zl pheromones",
+        NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 6), nullptr)));
+    triggers.push_back(new TriggerNode("mop hof zl noise zone",
+        NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 5), nullptr)));
+    triggers.push_back(new TriggerNode("mop hof zl sonic ring",
+        NextAction::array(0, new NextAction("mop hof escape", ACTION_EMERGENCY + 4), nullptr)));
+}
+
+void MopHofStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
+{
+    multipliers.push_back(new MopHofHazardMultiplier(botAI));
+}

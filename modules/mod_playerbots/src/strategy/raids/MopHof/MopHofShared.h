@@ -1,0 +1,70 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+// Heart of Fear (map 1009) raid strategy "mop-hof" - ids, tuning and the shared logic behind its values. Every
+// number below comes from src/server/scripts/Pandaria/HeartOfFear (boss_*.cpp, heart_of_fear.h).
+//
+// Imperial Vizier Zor'lok (npc 62980), boss_zorlok.cpp:
+//   - Pheromones of Zeal: the floor below the three platforms (z < 408.5) is covered in gas (debuff 123812) until the
+//     last phase; the raid stands on the platform Zor'lok is at.
+//   - Force and Verve (122713): a big raid hit, cut by 60% for players inside a Noise Cancelling zone (area trigger of
+//     122731). A zone only takes 3 players in 10-player, 9 in 25-player.
+//   - Attenuation: Sonic Rings (npcs listed below) walk outward
+//     from Zor'lok in every direction; step out of their way.
+//   Not covered: Exhale (the script only hits its target), Convert, and the Echo of Power in the last phase.
+
+#ifndef PLAYERBOTS_MOPHOFSHARED_H
+#define PLAYERBOTS_MOPHOFSHARED_H
+
+#include "Define.h"
+
+class Player;
+
+namespace MopHof
+{
+constexpr uint32 HOF_MAP_ID = 1009;
+
+// --- Imperial Vizier Zor'lok ---
+constexpr uint32 HOF_NPC_ZORLOK = 62980;
+// Sonic Rings (forward, 30/60/90/120/150 left and right, back) and the heroic Sonic Pulses (63835 .. 63837)
+constexpr uint32 HOF_NPC_SONIC_RINGS[] = {62689, 62694, 62696, 62716, 62717, 62718, 62719, 62726,
+                                          62727, 62743, 62744, 62746, 63835, 63836, 63837};
+
+constexpr uint32 HOF_SPELL_PHEROMONES_OF_ZEAL = 123812;
+constexpr uint32 HOF_SPELL_FORCE_AND_VERVE = 122713;
+constexpr uint32 HOF_SPELL_NOISE_CANCELLING_ZONE = 122731;  // area trigger
+constexpr uint32 HOF_SPELL_NOISE_CANCELLING_MISSILE = 122707;
+constexpr uint32 HOF_SPELL_SONIC_RING_AURA = 122336;
+
+constexpr float ZL_PLATFORM_X[3] = {-2317.21f, -2234.36f, -2315.77f};
+constexpr float ZL_PLATFORM_Y[3] = {300.67f, 216.88f, 218.20f};
+constexpr float ZL_PLATFORM_Z = 409.90f;
+constexpr uint32 ZL_ZONE_CAPACITY_10 = 3;
+constexpr uint32 ZL_ZONE_CAPACITY_25 = 9;
+constexpr float ZL_ZONE_REACHED = 1.5f;
+constexpr float ZL_RING_FALLBACK_RADIUS = 3.0f;
+constexpr float ZL_RING_LOOKAHEAD = 7.0f;
+
+enum class HazardKind
+{
+    None,
+    ZlPheromones,
+    ZlNoiseZone,
+    ZlSonicRing
+};
+
+struct Hazard
+{
+    HazardKind kind = HazardKind::None;
+    float x = 0.0f;
+    float y = 0.0f;
+};
+
+// Fills `out` with where the bot has to go right now; false when nothing threatens it.
+bool ComputeHazard(Player* bot, Hazard& out);
+}  // namespace MopHof
+
+#endif
