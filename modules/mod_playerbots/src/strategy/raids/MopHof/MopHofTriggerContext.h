@@ -21,6 +21,8 @@ public:
         creators["mop hof zl pheromones"] = &MopHofTriggerContext::mop_hof_zl_pheromones;
         creators["mop hof zl noise zone"] = &MopHofTriggerContext::mop_hof_zl_noise_zone;
         creators["mop hof zl sonic ring"] = &MopHofTriggerContext::mop_hof_zl_sonic_ring;
+        creators["mop hof ty tornado"] = &MopHofTriggerContext::mop_hof_ty_tornado;
+        creators["mop hof ty unseen stack"] = &MopHofTriggerContext::mop_hof_ty_unseen_stack;
     }
 
 private:
@@ -37,6 +39,16 @@ private:
     static Trigger* mop_hof_zl_sonic_ring(PlayerbotAI* botAI)
     {
         return new MopHofHazardTrigger(botAI, "mop hof zl sonic ring", MopHof::HazardKind::ZlSonicRing);
+    }
+
+    static Trigger* mop_hof_ty_tornado(PlayerbotAI* botAI)
+    {
+        return new MopHofHazardTrigger(botAI, "mop hof ty tornado", MopHof::HazardKind::TyTornado);
+    }
+
+    static Trigger* mop_hof_ty_unseen_stack(PlayerbotAI* botAI)
+    {
+        return new MopHofHazardTrigger(botAI, "mop hof ty unseen stack", MopHof::HazardKind::TyUnseenStack);
     }
 };
 

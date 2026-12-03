@@ -8,6 +8,7 @@
 
 #include "Creature.h"
 #include "Group.h"
+#include "PlayerbotSpec.h"
 #include "Playerbots.h"
 #include "Spell.h"
 #include "SpellInfo.h"
@@ -163,6 +164,77 @@ bool ZorlokSonicRingHazard(Player* bot, Hazard& out)
 
     return false;
 }
+Creature* FindTayak(Player* bot)
+{
+    Creature* tayak = bot->FindNearestCreature(HOF_NPC_TAYAK, 150.0f);
+    return tayak && tayak->IsAlive() && tayak->IsInCombat() ? tayak : nullptr;
+}
+
+bool SetAway(Player* bot, float ox, float oy, float safeDist, float& outX, float& outY)
+{
+    float const bx = bot->GetPositionX();
+    float const by = bot->GetPositionY();
+    float const dist = std::hypot(bx - ox, by - oy);
+    if (dist >= safeDist)
+        return false;
+
+    float const ux = dist < 0.1f ? std::cos(bot->GetOrientation()) : (bx - ox) / dist;
+    float const uy = dist < 0.1f ? std::sin(bot->GetOrientation()) : (by - oy) / dist;
+    float const step = safeDist - dist + 1.0f;
+    outX = bx + ux * step;
+    outY = by + uy * step;
+    return true;
+}
+
+// Tempest Slash: keep out of the spinning tornadoes.
+bool TayakTornadoHazard(Player* bot, Hazard& out)
+{
+    std::list<Creature*> tornadoes;
+    bot->GetCreatureListWithEntryInGrid(tornadoes, HOF_NPC_TEMPEST_STALKER, 30.0f);
+    float const safe = SpellRadius(HOF_SPELL_TEMPEST_SLASH_DAMAGE, TY_TORNADO_FALLBACK_RADIUS) + 3.0f;
+    for (Creature* tornado : tornadoes)
+    {
+        if (!tornado || !tornado->IsAlive())
+            continue;
+
+        if (SetAway(bot, tornado->GetPositionX(), tornado->GetPositionY(), safe, out.x, out.y))
+        {
+            out.kind = HazardKind::TyTornado;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Unseen Strike: the other non-tanks stack on the marked player to share the hit.
+bool TayakUnseenStackHazard(Player* bot, Hazard& out)
+{
+    if (PlayerBotSpec::IsTank(bot) || bot->HasAura(HOF_SPELL_UNSEEN_STRIKE_MARK))
+        return false;
+
+    Group* group = bot->GetGroup();
+    if (!group)
+        return false;
+
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || member == bot || !member->IsAlive() || !member->HasAura(HOF_SPELL_UNSEEN_STRIKE_MARK) ||
+            member->GetMapId() != bot->GetMapId() || !member->IsWithinDist(bot, 80.0f))
+            continue;
+
+        if (bot->GetExactDist2d(member) <= TY_STACK_DIST)
+            return false;
+
+        out.kind = HazardKind::TyUnseenStack;
+        out.x = member->GetPositionX();
+        out.y = member->GetPositionY();
+        return true;
+    }
+
+    return false;
+}
 }  // namespace
 
 bool ComputeHazard(Player* bot, Hazard& out)
@@ -174,6 +246,9 @@ bool ComputeHazard(Player* bot, Hazard& out)
     if (Creature* zorlok = FindZorlok(bot))
         return ZorlokPheromonesHazard(bot, zorlok, out) || ZorlokNoiseZoneHazard(bot, zorlok, out) ||
                ZorlokSonicRingHazard(bot, out);
+
+    if (FindTayak(bot))
+        return TayakTornadoHazard(bot, out) || TayakUnseenStackHazard(bot, out);
 
     return false;
 }
