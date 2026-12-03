@@ -30,6 +30,15 @@
 //   - His four legs (npc 63053) take double damage from players near them (Weak Points); melee DPS hit the legs,
 //     ranged stay on the body.
 //   Not covered: passing Pheromones between tanks, Furious Swipe positioning, Mend Leg and the heroic Damaged phase.
+//
+// Wind Lord Mel'jarak (npc 62397), boss_meljarak.cpp:
+//   - Whirling Blade: a blade (npc 63930) flies 35-42 yd out from Mel'jarak and back along the same line.
+//   - Wind Bomb (npc 67053) blows up when a player comes within 6 yd.
+//   - Corrosive Resin leaves pools (npc 67046, aura 129005).
+//   - Three groups of adds share damage within their group: the DPS kill the Zar'thik Battle-Menders (65498, they
+//     heal) first, then the Sra'thik Amber-Trappers (65499), then the Kor'thik Elite Blademasters (65500); adds held
+//     by an Impaling Spear (122224) are left alone.
+//   Not covered: Impaling Spear racks, freeing Amber Prisons, Rain of Blades, Korthik Strike.
 
 #ifndef PLAYERBOTS_MOPHOFSHARED_H
 #define PLAYERBOTS_MOPHOFSHARED_H
@@ -81,6 +90,23 @@ constexpr uint32 HOF_SPELL_PHEROMONE_TRAIL_DMG = 123120;
 
 constexpr float GL_CRUSH_RADIUS = 14.0f;  // SPELL_CRUSH_TRIGGER, "players in 14 yards"
 constexpr float GL_TRAIL_FALLBACK_RADIUS = 4.0f;
+// --- Wind Lord Mel'jarak ---
+constexpr uint32 HOF_NPC_MELJARAK = 62397;
+constexpr uint32 HOF_NPC_WHIRLING_BLADE = 63930;
+constexpr uint32 HOF_NPC_WIND_BOMB = 67053;
+constexpr uint32 HOF_NPC_CORROSIVE_RESIN_POOL = 67046;
+constexpr uint32 HOF_NPC_ZARTHIK_BATTLE_MENDER = 65498;
+constexpr uint32 HOF_NPC_SRATHIK_AMBER_TRAPPER = 65499;
+constexpr uint32 HOF_NPC_KORTHIK_ELITE_BLADEMASTER = 65500;
+constexpr uint32 HOF_SPELL_WHIRLING_BLADE_DMG = 121898;
+constexpr uint32 HOF_SPELL_RESIN_POOL_DMG = 122125;
+constexpr uint32 HOF_SPELL_IMPALING_SPEAR = 122224;
+
+constexpr float MJ_BLADE_LENGTH = 43.0f;
+constexpr float MJ_BLADE_FALLBACK_HALF_WIDTH = 3.0f;
+constexpr float MJ_WIND_BOMB_RADIUS = 6.0f;
+constexpr float MJ_RESIN_FALLBACK_RADIUS = 4.0f;
+
 constexpr float GL_LEG_REACH = 4.0f;  // a leg this far inside the Crush circle is still in melee reach
 
 enum class HazardKind
@@ -92,7 +118,10 @@ enum class HazardKind
     TyTornado,
     TyUnseenStack,
     GlUnderneath,
-    GlTrail
+    GlTrail,
+    MjBlade,
+    MjWindBomb,
+    MjResin
 };
 
 struct Hazard

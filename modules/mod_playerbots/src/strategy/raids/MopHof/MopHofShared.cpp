@@ -267,6 +267,80 @@ bool GaralonHazard(Player* bot, Creature* garalon, Hazard& out)
 
     return false;
 }
+Creature* FindMeljarak(Player* bot)
+{
+    Creature* meljarak = bot->FindNearestCreature(HOF_NPC_MELJARAK, 150.0f);
+    return meljarak && meljarak->IsAlive() && meljarak->IsInCombat() ? meljarak : nullptr;
+}
+
+bool AwayFromAny(Player* bot, uint32 entry, float safe, float search, HazardKind kind, Hazard& out)
+{
+    std::list<Creature*> found;
+    bot->GetCreatureListWithEntryInGrid(found, entry, search);
+    for (Creature* c : found)
+    {
+        if (!c || !c->IsAlive())
+            continue;
+
+        if (SetAway(bot, c->GetPositionX(), c->GetPositionY(), safe, out.x, out.y))
+        {
+            out.kind = kind;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool MeljarakHazard(Player* bot, Creature* meljarak, Hazard& out)
+{
+    // Whirling Blade: off the line from Mel'jarak through the blade (it comes back the same way)
+    std::list<Creature*> blades;
+    bot->GetCreatureListWithEntryInGrid(blades, HOF_NPC_WHIRLING_BLADE, 60.0f);
+    float const halfWidth = SpellRadius(HOF_SPELL_WHIRLING_BLADE_DMG, MJ_BLADE_FALLBACK_HALF_WIDTH);
+    for (Creature* blade : blades)
+    {
+        if (!blade || !blade->IsAlive())
+            continue;
+
+        float facing = blade->GetOrientation();
+        if (meljarak->GetExactDist2d(blade) > 1.0f)
+            facing = std::atan2(blade->GetPositionY() - meljarak->GetPositionY(),
+                                blade->GetPositionX() - meljarak->GetPositionX());
+
+        if (EscapeFromLane(meljarak->GetPositionX(), meljarak->GetPositionY(), facing, halfWidth, MJ_BLADE_LENGTH, 1.5f,
+                           bot->GetPositionX(), bot->GetPositionY(), out.x, out.y))
+        {
+            out.kind = HazardKind::MjBlade;
+            return true;
+        }
+    }
+
+    return AwayFromAny(bot, HOF_NPC_WIND_BOMB, MJ_WIND_BOMB_RADIUS + 2.0f, 20.0f, HazardKind::MjWindBomb, out) ||
+           AwayFromAny(bot, HOF_NPC_CORROSIVE_RESIN_POOL,
+                       SpellRadius(HOF_SPELL_RESIN_POOL_DMG, MJ_RESIN_FALLBACK_RADIUS) + 1.5f, 20.0f,
+                       HazardKind::MjResin, out);
+}
+
+// Kill order: Battle-Menders, Amber-Trappers, Blademasters; skip speared ones.
+ObjectGuid MeljarakFocusTarget(Player* bot)
+{
+    for (uint32 entry : {HOF_NPC_ZARTHIK_BATTLE_MENDER, HOF_NPC_SRATHIK_AMBER_TRAPPER, HOF_NPC_KORTHIK_ELITE_BLADEMASTER})
+    {
+        std::list<Creature*> adds;
+        bot->GetCreatureListWithEntryInGrid(adds, entry, 80.0f);
+        Creature* best = nullptr;
+        for (Creature* add : adds)
+            if (add && add->IsAlive() && add->IsInCombat() && !add->HasAura(HOF_SPELL_IMPALING_SPEAR) &&
+                bot->IsValidAttackTarget(add) && (!best || add->GetHealthPct() < best->GetHealthPct()))
+                best = add;
+
+        if (best)
+            return best->GetGUID();
+    }
+
+    return ObjectGuid::Empty;
+}
 }  // namespace
 
 bool ComputeHazard(Player* bot, Hazard& out)
@@ -284,6 +358,9 @@ bool ComputeHazard(Player* bot, Hazard& out)
 
     if (Creature* garalon = FindGaralon(bot))
         return GaralonHazard(bot, garalon, out);
+
+    if (Creature* meljarak = FindMeljarak(bot))
+        return MeljarakHazard(bot, meljarak, out);
 
     return false;
 }
@@ -310,6 +387,10 @@ ObjectGuid ComputeFocusTarget(Player* bot)
         if (best)
             return best->GetGUID();
     }
+
+    // Mel'jarak: the DPS clear his adds in order
+    if (FindMeljarak(bot) && PlayerBotSpec::IsDps(bot))
+        return MeljarakFocusTarget(bot);
 
     return ObjectGuid::Empty;
 }

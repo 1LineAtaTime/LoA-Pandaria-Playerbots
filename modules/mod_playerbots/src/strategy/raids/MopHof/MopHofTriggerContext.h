@@ -25,6 +25,9 @@ public:
         creators["mop hof ty unseen stack"] = &MopHofTriggerContext::mop_hof_ty_unseen_stack;
         creators["mop hof gl underneath"] = &MopHofTriggerContext::mop_hof_gl_underneath;
         creators["mop hof gl trail"] = &MopHofTriggerContext::mop_hof_gl_trail;
+        creators["mop hof mj blade"] = &MopHofTriggerContext::mop_hof_mj_blade;
+        creators["mop hof mj wind bomb"] = &MopHofTriggerContext::mop_hof_mj_wind_bomb;
+        creators["mop hof mj resin"] = &MopHofTriggerContext::mop_hof_mj_resin;
         creators["mop hof focus target"] = &MopHofTriggerContext::mop_hof_focus_target;
     }
 
@@ -62,6 +65,21 @@ private:
     static Trigger* mop_hof_gl_trail(PlayerbotAI* botAI)
     {
         return new MopHofHazardTrigger(botAI, "mop hof gl trail", MopHof::HazardKind::GlTrail);
+    }
+
+    static Trigger* mop_hof_mj_blade(PlayerbotAI* botAI)
+    {
+        return new MopHofHazardTrigger(botAI, "mop hof mj blade", MopHof::HazardKind::MjBlade);
+    }
+
+    static Trigger* mop_hof_mj_wind_bomb(PlayerbotAI* botAI)
+    {
+        return new MopHofHazardTrigger(botAI, "mop hof mj wind bomb", MopHof::HazardKind::MjWindBomb);
+    }
+
+    static Trigger* mop_hof_mj_resin(PlayerbotAI* botAI)
+    {
+        return new MopHofHazardTrigger(botAI, "mop hof mj resin", MopHof::HazardKind::MjResin);
     }
 
     static Trigger* mop_hof_focus_target(PlayerbotAI* botAI) { return new MopHofFocusTrigger(botAI); }
