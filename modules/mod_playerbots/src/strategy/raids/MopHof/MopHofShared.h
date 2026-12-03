@@ -15,6 +15,14 @@
 //   - Attenuation: Sonic Rings (npcs listed below) walk outward
 //     from Zor'lok in every direction; step out of their way.
 //   Not covered: Exhale (the script only hits its target), Convert, and the Echo of Power in the last phase.
+//
+// Blade Lord Ta'yak (npc 62543), boss_tayak.cpp:
+//   - Tempest Slash: a tornado (Tempest Stalker, npc 62908, damage + knockback aura 122853) runs to a player's spot
+//     and spins there; keep away from it.
+//   - Unseen Strike: Ta'yak marks a non-tank (123017), chases them for 5 s and strikes a cone toward them; the damage
+//     is split between everybody hit, so the other non-tanks stack on the marked player.
+//   Not covered: Wind Step, Overwhelming Assault (tank swap), Intensify, the Storm Unleashed phase from 20% and the
+//   heroic Blade Tempest.
 
 #ifndef PLAYERBOTS_MOPHOFSHARED_H
 #define PLAYERBOTS_MOPHOFSHARED_H
@@ -48,12 +56,23 @@ constexpr float ZL_ZONE_REACHED = 1.5f;
 constexpr float ZL_RING_FALLBACK_RADIUS = 3.0f;
 constexpr float ZL_RING_LOOKAHEAD = 7.0f;
 
+// --- Blade Lord Ta'yak ---
+constexpr uint32 HOF_NPC_TAYAK = 62543;
+constexpr uint32 HOF_NPC_TEMPEST_STALKER = 62908;
+constexpr uint32 HOF_SPELL_TEMPEST_SLASH_DAMAGE = 122853;
+constexpr uint32 HOF_SPELL_UNSEEN_STRIKE_MARK = 123017;
+
+constexpr float TY_TORNADO_FALLBACK_RADIUS = 4.0f;
+constexpr float TY_STACK_DIST = 3.0f;
+
 enum class HazardKind
 {
     None,
     ZlPheromones,
     ZlNoiseZone,
-    ZlSonicRing
+    ZlSonicRing,
+    TyTornado,
+    TyUnseenStack
 };
 
 struct Hazard
