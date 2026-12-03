@@ -67,3 +67,27 @@ float MopMsvStoneGuardTargetMultiplier::GetValue(Action* action)
 
     return 0.0f;
 }
+
+namespace
+{
+// The class taunts by action name: covers the Monk's Provoke, which EncounterHelpers::IsTauntAction lacks.
+bool IsTaunt(Action* action)
+{
+    static char const* const names[] = {"taunt", "growl", "dark command", "death grip", "hand of reckoning",
+                                        "provoke", "challenging roar", "righteous defense"};
+    std::string const name = action->getName();
+    for (char const* taunt : names)
+        if (name == taunt)
+            return true;
+
+    return false;
+}
+}
+
+float MopMsvFengTauntMultiplier::GetValue(Action* action)
+{
+    if (!PlayerBotSpec::IsTank(bot) || !IsTaunt(action))
+        return 1.0f;
+
+    return MopMsv::FengBlockTaunt(bot) ? 0.0f : 1.0f;
+}

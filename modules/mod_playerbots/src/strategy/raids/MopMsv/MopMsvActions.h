@@ -56,4 +56,12 @@ public:
     bool Execute(Event event) override;
 };
 
+// Feng tank swap: target Feng; the class "lose aggro" taunt then takes him (MopMsvFengTauntMultiplier lets it through).
+class MopMsvFengTankSwapAction : public AttackAction
+{
+public:
+    MopMsvFengTankSwapAction(PlayerbotAI* botAI) : AttackAction(botAI, "mop msv feng tank swap") {}
+    bool Execute(Event event) override;
+};
+
 #endif

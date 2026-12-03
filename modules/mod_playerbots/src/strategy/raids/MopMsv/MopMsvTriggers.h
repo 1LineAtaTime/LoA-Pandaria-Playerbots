@@ -51,4 +51,12 @@ public:
     bool IsActive() override;
 };
 
+// Feng: this tank should take Feng now (the other tank has FENG_SWAP_STACKS of the phase debuff) and is not on him.
+class MopMsvFengTankSwapTrigger : public Trigger
+{
+public:
+    MopMsvFengTankSwapTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mop msv feng tank swap") {}
+    bool IsActive() override;
+};
+
 #endif

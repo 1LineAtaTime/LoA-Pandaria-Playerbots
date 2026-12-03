@@ -30,10 +30,31 @@ void MopMsvStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     // DPS: hit a guardian in True Form (health is shared; Solid Stone takes almost no damage).
     triggers.push_back(new TriggerNode("mop msv focus target",
         NextAction::array(0, new NextAction("mop msv focus target", ACTION_RAID + 1), nullptr)));
+
+    // --- Feng the Accursed ---
+    // Everybody: on Feng during Arcane Velocity, far out during Epicenter, out of the Lightning Charge lanes, the
+    // Wildfire Spark target away from the group, out of the fire, apart from Arcane Resonance.
+    triggers.push_back(new TriggerNode("mop msv feng velocity",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 6), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv feng epicenter",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 6), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv feng fist",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 5), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv feng spark target",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 3), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv feng wildfire",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_EMERGENCY + 4), nullptr)));
+    triggers.push_back(new TriggerNode("mop msv feng resonance",
+        NextAction::array(0, new NextAction("mop msv escape", ACTION_RAID + 5), nullptr)));
+
+    // Tanks: swap at FENG_SWAP_STACKS of the phase debuff (no taunting otherwise, see MopMsvFengTauntMultiplier).
+    triggers.push_back(new TriggerNode("mop msv feng tank swap",
+        NextAction::array(0, new NextAction("mop msv feng tank swap", ACTION_RAID + 4), nullptr)));
 }
 
 void MopMsvStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
 {
     multipliers.push_back(new MopMsvHazardMultiplier(botAI));
     multipliers.push_back(new MopMsvStoneGuardTargetMultiplier(botAI));
+    multipliers.push_back(new MopMsvFengTauntMultiplier(botAI));
 }

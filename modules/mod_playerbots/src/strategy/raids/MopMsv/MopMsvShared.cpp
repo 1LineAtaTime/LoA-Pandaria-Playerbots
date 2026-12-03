@@ -13,6 +13,7 @@
 #include "Group.h"
 #include "PlayerbotSpec.h"
 #include "Playerbots.h"
+#include "Spell.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "AreaTrigger.h"  // after Playerbots.h: needs GridObject / MapObject declared
@@ -175,6 +176,221 @@ bool JasperChainsHazard(Player* bot, Hazard& out)
     return true;
 }
 
+// --- Feng the Accursed ---
+
+uint32 const FengDebuffs[] = {MSV_SPELL_LIGHTNING_LASH, MSV_SPELL_FLAMING_SPEAR, MSV_SPELL_ARCANE_SHOCK,
+                              MSV_SPELL_SHADOWBURN};
+
+// The Spell* of `spellId` while `unit` is casting or channeling it, else nullptr (MopMspShared.cpp CurrentCast).
+Spell* CurrentCast(Unit* unit, uint32 spellId)
+{
+    if (!unit)
+        return nullptr;
+
+    Spell* spell = unit->FindCurrentSpellBySpellId(spellId);
+    if (!spell)
+        return nullptr;
+
+    uint32 const state = spell->getState();
+    if (state != SPELL_STATE_PREPARING && state != SPELL_STATE_CASTING)
+        return nullptr;
+
+    return spell;
+}
+
+Creature* FindFeng(Player* bot)
+{
+    Creature* feng = bot->FindNearestCreature(MSV_NPC_FENG, 100.0f);
+    return feng && feng->IsInCombat() ? feng : nullptr;
+}
+
+// Sideways step out of a lane that starts at (ox, oy) and points along `facing` (MopMspShared.cpp EscapeFromArea
+// with halfAngle 0). False when the bot is outside the lane.
+bool EscapeFromLane(float ox, float oy, float facing, float halfWidth, float length, float margin, float bx,
+                    float by, float& outX, float& outY)
+{
+    float const dx = bx - ox;
+    float const dy = by - oy;
+    float const fx = std::cos(facing);
+    float const fy = std::sin(facing);
+    float const forward = dx * fx + dy * fy;
+    float const lateral = -dx * fy + dy * fx;
+
+    if (forward < -halfWidth || forward > length + margin)
+        return false;
+
+    float const width = halfWidth + margin;
+    float const absLateral = std::fabs(lateral);
+    if (absLateral >= width)
+        return false;
+
+    float const side = lateral >= 0.0f ? 1.0f : -1.0f;
+    float const step = width - absLateral + 1.0f;
+    outX = bx - fy * side * step;
+    outY = by + fx * side * step;
+    return true;
+}
+
+// Arcane Velocity: damage grows with distance from Feng, so everybody stands on him while he channels.
+bool FengVelocityHazard(Player* bot, Creature* feng, Hazard& out)
+{
+    if (!CurrentCast(feng, MSV_SPELL_ARCANE_VELOCITY))
+        return false;
+
+    float const dist = bot->GetExactDist2d(feng);
+    if (dist <= FENG_VELOCITY_STACK)
+        return false;
+
+    float const step = dist - FENG_VELOCITY_STACK + 1.0f;
+    out.kind = HazardKind::FengVelocity;
+    out.x = bot->GetPositionX() + (feng->GetPositionX() - bot->GetPositionX()) / dist * step;
+    out.y = bot->GetPositionY() + (feng->GetPositionY() - bot->GetPositionY()) / dist * step;
+    return true;
+}
+
+// Epicenter: damage falls with distance from Feng, so everybody runs out while he channels.
+bool FengEpicenterHazard(Player* bot, Creature* feng, Hazard& out)
+{
+    if (!CurrentCast(feng, MSV_SPELL_EPICENTER))
+        return false;
+
+    if (!SetAway(bot, feng->GetPositionX(), feng->GetPositionY(), FENG_EPICENTER_SAFE, out.x, out.y))
+        return false;
+
+    out.kind = HazardKind::FengEpicenter;
+    return true;
+}
+
+// Lightning Fists: leave the lane of every Lightning Charge, and of Feng's facing while he casts it.
+bool FengFistHazard(Player* bot, Creature* feng, Hazard& out)
+{
+    float const bx = bot->GetPositionX();
+    float const by = bot->GetPositionY();
+
+    std::list<Creature*> charges;
+    bot->GetCreatureListWithEntryInGrid(charges, MSV_NPC_LIGHTNING_CHARGE, 60.0f);
+    for (Creature* charge : charges)
+    {
+        if (!charge || !charge->IsAlive())
+            continue;
+
+        if (EscapeFromLane(charge->GetPositionX(), charge->GetPositionY(), charge->GetOrientation(),
+                           FENG_FIST_HALF_WIDTH, FENG_FIST_LENGTH, 2.0f, bx, by, out.x, out.y))
+        {
+            out.kind = HazardKind::FengFist;
+            return true;
+        }
+    }
+
+    // the cast: the charge leaves along Feng's facing (his victim stands in it and steps out once it spawns)
+    if (CurrentCast(feng, MSV_SPELL_LIGHTNING_FISTS) && feng->GetVictim() != bot &&
+        EscapeFromLane(feng->GetPositionX(), feng->GetPositionY(), feng->GetOrientation(), FENG_FIST_HALF_WIDTH,
+                       FENG_FIST_LENGTH, 2.0f, bx, by, out.x, out.y))
+    {
+        out.kind = HazardKind::FengFist;
+        return true;
+    }
+
+    return false;
+}
+
+// The nearest living group member other than the bot (optionally only those with / without `auraId`).
+Player* NearestMember(Player* bot, uint32 auraId, bool withAura, float range)
+{
+    Group* group = bot->GetGroup();
+    if (!group)
+        return nullptr;
+
+    Player* best = nullptr;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || member == bot || !member->IsAlive() || !member->IsInWorld() || member->GetMap() != bot->GetMap())
+            continue;
+
+        if (auraId && member->HasAura(auraId) != withAura)
+            continue;
+
+        float const dist = bot->GetExactDist2d(member);
+        if (dist > range)
+            continue;
+
+        if (!best || dist < bot->GetExactDist2d(best))
+            best = member;
+    }
+
+    return best;
+}
+
+// Wildfire Spark: the target leaves the group before the sparks land on its spot.
+bool FengSparkTargetHazard(Player* bot, Creature* feng, Hazard& out)
+{
+    bool targeted = bot->HasAura(MSV_SPELL_WILDFIRE_SPARK);
+    if (!targeted)
+        if (Spell* spell = CurrentCast(feng, MSV_SPELL_WILDFIRE_SPARK))
+            targeted = spell->m_targets.GetUnitTarget() == bot;
+
+    if (!targeted)
+        return false;
+
+    Player* nearest = NearestMember(bot, 0, false, FENG_SPARK_SPREAD);
+    if (!nearest || !SetAway(bot, nearest->GetPositionX(), nearest->GetPositionY(), FENG_SPARK_SPREAD, out.x, out.y))
+        return false;
+
+    out.kind = HazardKind::FengSparkTarget;
+    return true;
+}
+
+// Wildfire: stay out of the fire sparks on the ground.
+bool FengWildfireHazard(Player* bot, Hazard& out)
+{
+    std::list<Creature*> sparks;
+    bot->GetCreatureListWithEntryInGrid(sparks, MSV_NPC_WILDFIRE_SPARK, 25.0f);
+    if (sparks.empty())
+        return false;
+
+    float const safe = SpellRadius(MSV_SPELL_WILDFIRE_FIRE_AURA, FENG_WILDFIRE_FALLBACK) + 2.5f;  // + the 1.5 yd circle
+    for (Creature* spark : sparks)
+    {
+        if (!spark || !spark->IsAlive())
+            continue;
+
+        if (SetAway(bot, spark->GetPositionX(), spark->GetPositionY(), safe, out.x, out.y))
+        {
+            out.kind = HazardKind::FengWildfire;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Arcane Resonance: a marked player and everybody else keep apart (the damage grows per player hit).
+bool FengResonanceHazard(Player* bot, Hazard& out)
+{
+    float const safe = SpellRadius(MSV_SPELL_ARCANE_RESONANCE_DAMAGE, FENG_RESONANCE_FALLBACK) + 2.0f;
+    Player* nearest = bot->HasAura(MSV_SPELL_ARCANE_RESONANCE)
+                          ? NearestMember(bot, 0, false, safe)                            // marked: away from all
+                          : NearestMember(bot, MSV_SPELL_ARCANE_RESONANCE, true, safe);  // others: away from marked
+    if (!nearest || !SetAway(bot, nearest->GetPositionX(), nearest->GetPositionY(), safe, out.x, out.y))
+        return false;
+
+    out.kind = HazardKind::FengResonance;
+    return true;
+}
+
+bool FengHazard(Player* bot, Hazard& out)
+{
+    Creature* feng = FindFeng(bot);
+    if (!feng)
+        return false;
+
+    // Velocity / Epicenter first: they are raid-wide and the right spot is clear; then the lane, then spreading.
+    return FengVelocityHazard(bot, feng, out) || FengEpicenterHazard(bot, feng, out) ||
+           FengFistHazard(bot, feng, out) || FengSparkTargetHazard(bot, feng, out) || FengWildfireHazard(bot, out) ||
+           FengResonanceHazard(bot, out);
+}
+
 std::vector<Player*> AssistTanks(Player* bot)
 {
     std::vector<Player*> tanks;
@@ -221,7 +437,8 @@ bool ComputeHazard(Player* bot, Hazard& out)
         return false;
 
     // most urgent first: a mine explodes, a pool ticks, chains ramp up
-    return CobaltMineHazard(bot, out) || AmethystPoolHazard(bot, out) || JasperChainsHazard(bot, out);
+    return CobaltMineHazard(bot, out) || AmethystPoolHazard(bot, out) || JasperChainsHazard(bot, out) ||
+           FengHazard(bot, out);
 }
 
 TankPlan ComputeTankPlan(Player* bot)
@@ -357,5 +574,58 @@ ObjectGuid ComputeFocusTarget(Player* bot)
         best = PetrifyingGuardian(guardians);
 
     return best ? best->GetGUID() : ObjectGuid::Empty;
+}
+uint8 FengDebuffStacks(Unit* unit)
+{
+    if (!unit)
+        return 0;
+
+    uint8 stacks = 0;
+    for (uint32 const spellId : FengDebuffs)
+        if (Aura* aura = unit->GetAura(spellId))
+            stacks = std::max<uint8>(stacks, aura->GetStackAmount());
+
+    return stacks;
+}
+
+bool FengShouldTaunt(Player* bot)
+{
+    if (!bot || !bot->IsAlive() || bot->GetMapId() != MSV_MAP_ID || !PlayerBotSpec::IsTank(bot))
+        return false;
+
+    Creature* feng = FindFeng(bot);
+    if (!feng)
+        return false;
+
+    Unit* victim = feng->GetVictim();
+    if (!victim || victim == bot)
+        return false;
+
+    // Feng on a non-tank: whoever is a tank picks him up (the class "lose aggro" taunt handles it too)
+    Player* victimPlayer = victim->ToPlayer();
+    if (!victimPlayer || !PlayerBotSpec::IsTank(victimPlayer))
+        return true;
+
+    return FengDebuffStacks(victim) >= FENG_SWAP_STACKS && FengDebuffStacks(bot) == 0;
+}
+
+bool FengBlockTaunt(Player* bot)
+{
+    if (!bot || bot->GetMapId() != MSV_MAP_ID || !PlayerBotSpec::IsTank(bot))
+        return false;
+
+    Creature* feng = FindFeng(bot);
+    if (!feng)
+        return false;
+
+    Unit* victim = feng->GetVictim();
+    if (!victim || victim == bot)
+        return false;
+
+    Player* victimPlayer = victim->ToPlayer();
+    if (!victimPlayer || !PlayerBotSpec::IsTank(victimPlayer))
+        return false;
+
+    return !FengShouldTaunt(bot);
 }
 }  // namespace MopMsv
