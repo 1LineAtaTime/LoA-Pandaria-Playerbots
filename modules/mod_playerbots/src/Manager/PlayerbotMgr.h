@@ -68,6 +68,7 @@ public:
     uint32 GetPlayerbotsCountByClass(uint32 cls);
 
 protected:
+    std::vector<std::string> AddBotTargets(std::string const& command, std::string const& targets, Player* master);
     virtual void OnBotLoginInternal(Player* const bot) = 0;
 
     PlayerBotMap playerBots;
