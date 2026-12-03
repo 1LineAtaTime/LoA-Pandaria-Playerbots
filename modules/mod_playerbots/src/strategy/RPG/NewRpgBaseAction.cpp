@@ -37,6 +37,7 @@
 #include "PathGenerator.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
+#include "BotTrainer.h"
 #include "OutdoorPvPMgr.h"
 #include "Player.h"
 #include "PlayerbotAIConfig.h"
@@ -2305,7 +2306,7 @@ std::vector<uint32> KnownProfessions(Player* bot)
 bool ProfessionTrainerUseful(PlayerbotAI* botAI, Player* bot, uint32 entry, std::vector<uint32> const& skills)
 {
     TrainerSpellData const* trainer = sObjectMgr->GetNpcTrainerSpells(entry);
-    if (!trainer)
+    if (!trainer || !BotTrainer::CanTrainClass(*bot, sObjectMgr->GetCreatureTemplate(entry)))
         return false;
 
     uint32 const money = botAI->GetAiObjectContext()->GetValue<uint32>("free money for", std::to_string(uint32(NeedMoneyFor::spells)))->Get();
@@ -2314,7 +2315,7 @@ bool ProfessionTrainerUseful(PlayerbotAI* botAI, Player* bot, uint32 entry, std:
         TrainerSpell const& spell = itr.second;
         if (!spell.reqSkill || std::find(skills.begin(), skills.end(), spell.reqSkill) == skills.end())
             continue;
-        if (spell.spellCost <= money && bot->GetTrainerSpellState(&spell) == TRAINER_SPELL_GREEN)
+        if (spell.spellCost <= money && BotTrainer::CanLearnSpell(*bot, spell))
             return true;
     }
     return false;

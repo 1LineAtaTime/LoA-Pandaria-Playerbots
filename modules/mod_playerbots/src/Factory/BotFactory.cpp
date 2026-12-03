@@ -1,4 +1,5 @@
 #include "BotFactory.h"
+#include "BotTrainer.h"
 
 #include <algorithm>
 #include <cstring>
@@ -1569,10 +1570,8 @@ void BotFactory::InitGlyphs(bool increment)
 /// CanTeachSpell), none of which exists on this tree. This core keeps the world.npc_trainer rows in
 /// ObjectMgr's cache store (ObjectMgr.cpp:9093 LoadTrainerSpell / :9012 AddSpellToTrainer,
 /// ObjectMgr.h:1640 GetNpcTrainerSpells, Creature.h:204-233 TrainerSpellData/TrainerSpell) and gates
-/// every spell through Player::GetTrainerSpellState (Player.cpp:4557), which already enforces level,
-/// reqSkill, class, race, previous rank, required spells and the primary profession limit - the union
-/// of AC's CanTeachSpell plus IsTrainerSpellAllowedForBot. So: walk the creature templates flagged
-/// UNIT_NPC_FLAG_TRAINER, then learn every spell the bot sees as TRAINER_SPELL_GREEN, branching the
+/// every spell through the shared bot trainer checks (class trainer, core prerequisites and MoP
+/// specialization ownership). Learn eligible spells from UNIT_NPC_FLAG_TRAINER creatures, branching the
 /// same way WorldSession::HandleTrainerBuySpellOpcode does (Handlers/NPCHandler.cpp:413-417) - cast
 /// when TrainerSpell::IsCastable(), otherwise LearnSpell.
 ///
@@ -1643,31 +1642,22 @@ static void InitAvailableSpells(Player* bot)
     if (!sPlayerbotAIConfig->autoLearnTrainerSpells)
         return;
 
-    // One creature-template scan per thread, not per bot. AC keys this cache by class
-    // (PlayerbotFactory.cpp:3447) because it uses the trainer's own class mask; CreatureTemplate on
-    // this tree carries no trainer_type/trainer_spell fields, and GetTrainerSpellState already does
-    // the per-class filtering at learn time, so the trainer list is class independent and a single
-    // shared cache is strictly cheaper. thread_local because Refresh() is not only reached from the
-    // randomizer. TrainerSpellData instances live in ObjectMgr's cache store for the process
-    // lifetime, so the cached pointers stay valid.
-    static thread_local std::vector<TrainerSpellData const*> trainers;
-    static thread_local bool scanned = false;
-
-    if (!scanned)
+    // Cache trainer entries, then resolve current offers and trainer class once per sweep.
+    static std::vector<uint32> const trainerEntries = []
     {
-        scanned = true;
+        std::vector<uint32> entries;
+        for (auto const& [entry, creature] : *sObjectMgr->GetCreatureTemplates())
+            if (creature.npcflag & UNIT_NPC_FLAG_TRAINER)
+                entries.push_back(entry);
 
-        CreatureTemplateContainer const* creatures = sObjectMgr->GetCreatureTemplates();
-        for (CreatureTemplateContainer::const_iterator itr = creatures->begin(); itr != creatures->end(); ++itr)
-        {
-            CreatureTemplate const* ct = &itr->second;
-            if (!(ct->npcflag & UNIT_NPC_FLAG_TRAINER))
-                continue;
+        return entries;
+    }();
 
-            if (TrainerSpellData const* data = sObjectMgr->GetNpcTrainerSpells(ct->Entry))
-                trainers.push_back(data);
-        }
-    }
+    std::vector<TrainerSpellData const*> trainers;
+    for (uint32 entry : trainerEntries)
+        if (BotTrainer::CanTrainClass(*bot, sObjectMgr->GetCreatureTemplate(entry)))
+            if (TrainerSpellData const* offers = sObjectMgr->GetNpcTrainerSpells(entry))
+                trainers.push_back(offers);
 
     size_t const before = bot->GetSpellMap().size();
 
@@ -1686,7 +1676,7 @@ static void InitAvailableSpells(Player* bot)
             for (TrainerSpellMap::const_iterator ref = trainers[t]->spellList.begin(); ref != trainers[t]->spellList.end(); ++ref)
             {
                 TrainerSpell const* trainerSpell = &ref->second;
-                if (bot->GetTrainerSpellState(trainerSpell) != TRAINER_SPELL_GREEN)
+                if (!BotTrainer::CanLearnSpell(*bot, *trainerSpell))
                     continue;
                 if (!IsTrainerSpellAllowedForBot(bot, trainers[t], trainerSpell))   // #745, AC :3481
                     continue;
@@ -1726,7 +1716,7 @@ static void InitAvailableSpells(Player* bot)
 void BotFactory::InitClassSpells()
 {
     size_t const before = bot->GetSpellMap().size();
-    uint32 const classMask = 1 << (bot->GetClass() - 1);
+    uint32 const classMask = bot->GetClassMask();
 
     for (uint32 i = 0; i < sSkillRaceClassInfoStore.GetNumRows(); ++i)
     {
@@ -1734,7 +1724,9 @@ void BotFactory::InitClassSpells()
         if (!entry || entry->Availability != 1)
             continue;
 
-        if (!(entry->ClassMask & classMask))
+        // Racial spells such as Gemcutting can be restricted only on their skill line.
+        // A shared line such as Riding can have multiple race/class entries.
+        if (!(entry->ClassMask & classMask) || !sDBCManager.GetSkillRaceClassInfo(entry->SkillID, bot->GetRace(), bot->GetClass()))
             continue;
 
         bot->LearnSkillRewardedSpells(entry->SkillID, 1000);
