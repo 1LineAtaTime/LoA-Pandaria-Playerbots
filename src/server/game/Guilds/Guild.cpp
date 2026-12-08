@@ -3178,7 +3178,8 @@ void Guild::MassInviteToEvent(WorldSession* session, uint32 minLevel, uint32 max
         }
 
         Member* member = itr->second;
-        uint32 level = Player::GetLevelFromDB(member->GetGUID());
+        Player* player = member->FindPlayer();
+        uint8 level = player ? player->GetLevel() : member->GetLevel();
 
         if (member->GetGUID() != session->GetPlayer()->GetGUID() && level >= minLevel && level <= maxLevel && GetRankIndex(member->GetRankId()) <= GetRankIndex(minRank))
         {
