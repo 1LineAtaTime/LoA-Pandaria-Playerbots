@@ -302,6 +302,38 @@ CalendarEvent* CalendarMgr::GetEvent(uint64 eventId) const
     return NULL;
 }
 
+bool CalendarMgr::CanEditEvent(CalendarEvent const& calendarEvent, Player const* player) const
+{
+    if (!player)
+        return false;
+
+    ObjectGuid guid = player->GetGUID();
+    if (calendarEvent.IsGuildAnnouncement() || calendarEvent.IsGuildEvent())
+    {
+        uint32 guildId = calendarEvent.GetGuildId();
+        if (!guildId || player->GetGuildId() != guildId)
+            return false;
+
+        if (Guild* guild = sGuildMgr->GetGuildById(guildId))
+            if (guild->CanCreateGuildEvent(guid))
+                return true;
+
+        if (calendarEvent.IsGuildAnnouncement())
+            return false;
+    }
+
+    if (calendarEvent.GetCreatorGUID() == guid)
+        return true;
+
+    auto itr = _invites.find(calendarEvent.GetEventId());
+    if (itr != _invites.end())
+        for (CalendarInvite const* invite : itr->second)
+            if (invite->GetInviteeGUID() == guid && (invite->GetRank() == CALENDAR_RANK_MODERATOR || invite->GetRank() == CALENDAR_RANK_OWNER))
+                return true;
+
+    return false;
+}
+
 CalendarInvite* CalendarMgr::GetInvite(uint64 inviteId) const
 {
     for (CalendarEventInviteStore::const_iterator itr = _invites.begin(); itr != _invites.end(); ++itr)
@@ -311,6 +343,17 @@ CalendarInvite* CalendarMgr::GetInvite(uint64 inviteId) const
 
     TC_LOG_DEBUG("calendar", "CalendarMgr::GetInvite: [" UI64FMTD "] not found!", inviteId);
     return NULL;
+}
+
+CalendarInvite* CalendarMgr::GetEventInvite(uint64 eventId, uint64 inviteId) const
+{
+    auto itr = _invites.find(eventId);
+    if (itr != _invites.end())
+        for (CalendarInvite* invite : itr->second)
+            if (invite->GetInviteId() == inviteId)
+                return invite;
+
+    return nullptr;
 }
 
 void CalendarMgr::FreeEventId(uint64 id)

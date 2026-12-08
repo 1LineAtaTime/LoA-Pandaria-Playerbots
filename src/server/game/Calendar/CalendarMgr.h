@@ -21,6 +21,8 @@
 #include "Common.h"
 #include "WorldPacket.h"
 
+class Player;
+
 enum CalendarMailAnswers
 {
     // else
@@ -297,12 +299,14 @@ class CalendarMgr
         void LoadFromDB();
 
         CalendarEvent* GetEvent(uint64 eventId) const;
+        bool CanEditEvent(CalendarEvent const& calendarEvent, Player const* player) const;
         CalendarEventStore const& GetEvents() const { return _events; }
         CalendarEventStore GetEventsCreatedBy(ObjectGuid guid, bool includeGuildEvents = false) const;
         CalendarEventStore GetGuildEvents(uint32 guildId) const;
         CalendarEventStore GetPlayerEvents(ObjectGuid guid);
 
         CalendarInvite* GetInvite(uint64 inviteId) const;
+        CalendarInvite* GetEventInvite(uint64 eventId, uint64 inviteId) const;
         CalendarEventInviteStore const& GetInvites() const { return _invites; }
         CalendarInviteStore const& GetEventInvites(uint64 eventId);
         CalendarInviteStore GetPlayerInvites(ObjectGuid guid);
