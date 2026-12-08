@@ -17721,7 +17721,7 @@ uint16 Player::GetReqKillOrCastCurrentCount(uint32 quest_id, int32 entry)
     if (!qInfo)
         return 0;
 
-    if (qInfo->HasQuestObjectiveType(QUEST_OBJECTIVE_ITEM))
+    if (qInfo->HasQuestObjectiveType(QUEST_OBJECTIVE_MONSTER))
         for (auto const& questObjective : qInfo->Objectives)
             if (questObjective.Type == QUEST_OBJECTIVE_MONSTER && questObjective.ObjectID == entry)
                 return GetQuestObjectiveCounter(questObjective.ID);
