@@ -75,33 +75,33 @@ typedef std::unordered_map<uint32, EquipmentInfoContainerInternal> EquipmentInfo
 struct CreatureData
 {
     CreatureData() : dbData(true) { }
-    ObjectGuid::LowType spawnId;
-    uint32 id;                                              // entry in creature_template
-    uint16 mapId;
-    uint32 phaseMask;
-    uint32 phaseid;
-    uint32 phaseGroup;
-    uint32 displayid;
-    int8 equipmentId;
-    float posX;
-    float posY;
-    float posZ;
-    float orientation;
-    uint32 spawntimesecs;
-    uint32 spawntimesecs_max;
-    float wander_distance;
-    uint32 currentwaypoint;
-    uint32 curhealth;
-    uint32 curmana;
-    uint8 movementType;
-    uint16 spawnMask;
-    uint32 npcflag;
-    uint32 npcflag2;
-    uint32 unit_flags;                                      // enum UnitFlags mask values
-    uint32 unit_flags2;                                     // enum UnitFlags2 mask values
-    uint32 dynamicflags;
-    uint32 ScriptId;
-    float WalkMode;
+    ObjectGuid::LowType spawnId{};
+    uint32 id{};                                              // entry in creature_template
+    uint16 mapId{};
+    uint32 phaseMask{};
+    uint32 phaseid{};
+    uint32 phaseGroup{};
+    uint32 displayid{};
+    int8 equipmentId{};
+    float posX{};
+    float posY{};
+    float posZ{};
+    float orientation{};
+    uint32 spawntimesecs{};
+    uint32 spawntimesecs_max{};
+    float wander_distance{};
+    uint32 currentwaypoint{};
+    uint32 curhealth{};
+    uint32 curmana{};
+    uint8 movementType{};
+    uint16 spawnMask{};
+    uint32 npcflag{};
+    uint32 npcflag2{};
+    uint32 unit_flags{};                                      // enum UnitFlags mask values
+    uint32 unit_flags2{};                                     // enum UnitFlags2 mask values
+    uint32 dynamicflags{};
+    uint32 ScriptId{};
+    float WalkMode{};
     bool dbData;
     uint32 gameEventId = 0;
 };

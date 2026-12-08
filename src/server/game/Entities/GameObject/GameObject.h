@@ -94,22 +94,22 @@ enum GOState
 struct GameObjectData
 {
     explicit GameObjectData() : dbData(true) { }
-    uint32 id;                                              // entry in gamobject_template
-    uint16 mapid;
-    uint32 phaseMask;
-    uint32 phaseid;
-    uint32 phaseGroup;
-    float posX;
-    float posY;
-    float posZ;
-    float orientation;
+    uint32 id{};                                              // entry in gamobject_template
+    uint16 mapid{};
+    uint32 phaseMask{};
+    uint32 phaseid{};
+    uint32 phaseGroup{};
+    float posX{};
+    float posY{};
+    float posZ{};
+    float orientation{};
     G3D::Quat rotation;
-    int32  spawntimesecs;
-    uint32 animprogress;
-    GOState go_state;
-    uint16 spawnMask;
-    uint8 artKit;
-    uint32 ScriptId;
+    int32  spawntimesecs{};
+    uint32 animprogress{};
+    GOState go_state{};
+    uint16 spawnMask{};
+    uint8 artKit{};
+    uint32 ScriptId{};
     bool dbData;
     uint32 gameEventId = 0;
 };
