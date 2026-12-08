@@ -30,10 +30,6 @@ namespace DarkmoonFaire
         float Orientation;
     };
 
-    // LoA adaptation: Player::GetReqKillOrCastCurrentCount() in this fork only
-    // returns a counter when the quest ALSO has an item objective
-    // (Player.cpp:17570), so the Darkmoon game quests (monster-credit only)
-    // would always read 0. Read the objective counter directly instead.
     inline uint32 GetQuestCreditCount(Player* player, uint32 questId, uint32 creditEntry)
     {
         if (!player)
