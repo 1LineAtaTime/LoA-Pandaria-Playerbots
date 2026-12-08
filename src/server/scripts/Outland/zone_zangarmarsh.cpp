@@ -92,9 +92,9 @@ public:
             creature->SetMaxPower(POWER_MANA, 200);             //set a "fake" mana value, we can't depend on database doing it in this case
             creature->SetPower(POWER_MANA, 200);
 
+            uint32 spell = 0;
             if (creature->GetEntry() == NPC_ASHYEN)                //check which Creature we are dealing with
             {
-                uint32 spell = 0;
                 switch (player->GetReputationRank(942))
                 {                                               //mark of lore
                     case REP_FRIENDLY:
@@ -112,17 +112,9 @@ public:
                     default:
                         break;
                 }
-
-                if (spell)
-                {
-                    creature->CastSpell(player, spell, true);
-                    creature->AI()->Talk(GOSSIP_REWARD_BLESS);
-                }
             }
-
-            if (creature->GetEntry() == NPC_KELETH)
+            else if (creature->GetEntry() == NPC_KELETH)
             {
-                uint32 spell = 0;
                 switch (player->GetReputationRank(942))         //mark of war
                 {
                     case REP_FRIENDLY:
@@ -140,15 +132,15 @@ public:
                     default:
                         break;
                 }
+            }
 
-                if (spell)
-                {
-                    creature->CastSpell(player, spell, true);
-                    creature->AI()->Talk(GOSSIP_REWARD_BLESS);
-                }
+            if (spell)
+            {
+                creature->CastSpell(player, spell, true);
+                creature->AI()->Talk(GOSSIP_REWARD_BLESS);
+                player->QuestObjectiveSatisfy(creature->GetEntry(), 1, QUEST_OBJECTIVE_MONSTER, creature->GetGUID());
             }
             player->CLOSE_GOSSIP_MENU();
-            player->TalkedToCreature(creature->GetEntry(), creature->GetGUID());
         }
         return true;
     }
