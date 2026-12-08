@@ -63,7 +63,7 @@ public:
     {
         if (player->HasAura(SPELL_KODO_KOMBO_PLAYER_BUFF) && creature->HasAura(SPELL_KODO_KOMBO_DESPAWN_BUFF))
         {
-            player->TalkedToCreature(creature->GetEntry(), ObjectGuid::Empty);
+            player->QuestObjectiveSatisfy(creature->GetEntry(), 1, QUEST_OBJECTIVE_MONSTER, creature->GetGUID());
             player->RemoveAurasDueToSpell(SPELL_KODO_KOMBO_PLAYER_BUFF);
         }
 
