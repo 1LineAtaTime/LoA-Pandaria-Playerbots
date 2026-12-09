@@ -1583,17 +1583,16 @@ class spell_pri_spirit_of_redemption : public AuraScript
                     bg->HandleKillPlayer(priest, dmgInfo.GetAttacker()->ToPlayer());
             }
 
-            auto& auras = priest->GetAppliedAuras();
-            for (auto itr = auras.begin(); itr != auras.end();)
-            {
-                if (!itr->second->IsPositive() && itr->second->GetBase()->GetCasterGUID() != priest->GetGUID())
-                {
-                    priest->RemoveAura(itr);
-                    itr = auras.begin();
-                }
-                else
-                    ++itr;
-            }
+            // Collect first, then remove each aura once. Restarting from begin() after every removal never ends
+            // when a removal re-applies the aura: removing Guards' Mark updates visibility, and an Air Force
+            // alarm bot (npc_air_force_bots) marks the still-alive priest again at once.
+            std::vector<std::pair<uint32, ObjectGuid>> hostileAuras;
+            for (auto const& itr : priest->GetAppliedAuras())
+                if (!itr.second->IsPositive() && itr.second->GetBase()->GetCasterGUID() != priest->GetGUID())
+                    hostileAuras.emplace_back(itr.first, itr.second->GetBase()->GetCasterGUID());
+
+            for (auto const& aura : hostileAuras)
+                priest->RemoveAura(aura.first, aura.second);
             priest->CastSpell(priest, SPELL_PRIEST_SPIRIT_OF_REDEMPTION_ROOT, true);
             priest->CastSpell(priest, SPELL_PRIEST_SPIRIT_OF_REDEMPTION_FORM, true);
             priest->CastSpell(priest, SPELL_PRIEST_SPIRIT_OF_REDEMPTION_IMMUNITY, true);
