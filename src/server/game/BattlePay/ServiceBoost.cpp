@@ -193,7 +193,7 @@ void CharacterBooster::LearnNonExistedSpell(CharacterDatabaseTransaction trans, 
     }
 }
 
-void CharacterBooster::LearnNonExistedSkill(CharacterDatabaseTransaction trans, uint32 skill) const
+void CharacterBooster::LearnNonExistedSkill(CharacterDatabaseTransaction trans, uint32 skill, uint32 rank) const
 {
     CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_CHARACTER_SKILL_BOOST);
     stmt->setUInt32(0, m_charBoostInfo.charGuid.GetCounter());
@@ -204,8 +204,8 @@ void CharacterBooster::LearnNonExistedSkill(CharacterDatabaseTransaction trans, 
         stmt = CharacterDatabase.GetPreparedStatement(CHAR_INS_CHAR_SKILLS);
         stmt->setUInt32(0, m_charBoostInfo.charGuid.GetCounter());
         stmt->setUInt32(1, skill);
-        stmt->setUInt32(2, 600);
-        stmt->setUInt32(3, 600);
+        stmt->setUInt32(2, rank);
+        stmt->setUInt32(3, rank);
         trans->Append(stmt);
     }
 }
@@ -680,6 +680,9 @@ void CharacterBooster::_HandleCharacterBoost() const
     _PrepareInventory(trans);
     _SendMail(trans, itemsToMail);
     _LearnSpells(trans);
+    // Persist mail proficiency alongside the boost gear so it survives relogging.
+    if (classId == CLASS_HUNTER || classId == CLASS_SHAMAN)
+        LearnNonExistedSkill(trans, SKILL_MAIL, 1);
     _SaveBoostedChar(trans, _EquipItems(trans, itemsToEquip), raceId, classId);
     if (level >= 60)
         _LearnVeteranBonuses(trans, classId);
