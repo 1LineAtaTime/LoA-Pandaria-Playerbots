@@ -3748,7 +3748,7 @@ void SmartScript::OnUpdate(uint32 const diff)
         UpdateTimer(*i, diff);
 
     if (!mStoredEvents.empty())
-        for (SmartAIEventList::iterator i = mStoredEvents.begin(); i != mStoredEvents.end(); ++i)
+        for (auto i = mStoredEvents.begin(); i != mStoredEvents.end(); ++i)
              UpdateTimer(*i, diff);
 
     bool needCleanup = true;
