@@ -1128,8 +1128,14 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
             messages.push_back("Error: Invalid Class. Try again.");
             return messages;
         }
-        TeamId teamId = master->GetTeamId();
-        GuidVector guidCache = sRandomPlayerbotMgr->AddclassCache()[RandomPlayerbotMgr::GetTeamClassIdx(teamId == TEAM_ALLIANCE, claz)];
+        uint32 const team = master->GetTeam();
+        if (team != ALLIANCE && team != HORDE)
+        {
+            messages.emplace_back("Choose the Alliance or Horde before using addclass.");
+            return messages;
+        }
+
+        GuidVector guidCache = sRandomPlayerbotMgr->AddclassCache()[RandomPlayerbotMgr::GetTeamClassIdx(team == ALLIANCE, claz)];
         
         std::mt19937 gen(std::chrono::system_clock::now().time_since_epoch().count());
         std::shuffle(guidCache.begin(), guidCache.end(), gen);
