@@ -36,6 +36,7 @@ public:
     ~CinematicMgr();
 
     // Cinematic camera data and remote sight functions
+    bool HasActiveCinematic() const { return m_activeCinematic != nullptr; }
     bool IsOnCinematic() const { return (m_cinematicCamera != nullptr); }
     void BeginCinematic(CinematicSequencesEntry const* cinematic)
     {
