@@ -383,6 +383,19 @@ void TempSummon::RemoveFromWorld()
     //    TC_LOG_ERROR("entities.unit", "Unit %u has owner guid when removed from world", GetEntry());
 
     Creature::RemoveFromWorld();
+
+    // Scripted viewpoints can outlive their summons without a bind-sight aura.
+    // Resolve live viewers from the map instead of dereferencing stale list entries.
+    if (HasSharedVision())
+    {
+        for (auto&& ref : GetMap()->GetPlayers())
+            if (Player* viewer = ref.GetSource(); viewer && viewer->GetGuidValue(PLAYER_FIELD_FARSIGHT_OBJECT) == GetGUID())
+                viewer->SetViewpoint(this, false);
+
+        // Viewers that already left or switched targets have no viewpoint to reset.
+        while (HasSharedVision())
+            RemovePlayerFromVision(GetSharedVisionList().front());
+    }
 }
 
 uint32 TempSummon::GetBaseAttackTimer() const
