@@ -846,6 +846,9 @@ struct npc_start_stink_bombs_away : public ScriptedAI
 
         player->CastSpell(player, stinkBombsAwaySummonBroom[team]);
         Creature* broom = GetClosestCreatureWithEntry(me, stinkBombsAwayBroom[team], 50.0f, true);
+        if (!broom) // the summon can fail
+            return true;
+
         Creature* starter = broom->SummonCreature(me->GetEntry(), me->GetPosition(), TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 420000ms);
         ObjectGuid guid = player->GetGUID();
         if (broom && starter && guid)
