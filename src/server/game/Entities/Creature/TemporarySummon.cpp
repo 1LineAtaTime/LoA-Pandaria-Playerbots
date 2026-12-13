@@ -33,6 +33,17 @@ m_timer(0), m_lifetime(0), m_canFollowOwner(true)
     m_unitTypeMask |= UNIT_MASK_SUMMON;
 }
 
+TempSummon::~TempSummon()
+{
+    DetachFromSummonList();
+}
+
+void TempSummon::DetachFromSummonList()
+{
+    if (m_summonListOwner)
+        m_summonListOwner->RemoveSummon(this);
+}
+
 Unit* TempSummon::GetSummoner() const
 {
     return m_summonerGUID ? ObjectAccessor::GetUnit(*this, m_summonerGUID) : nullptr;
@@ -353,6 +364,8 @@ bool ForcedUnsummonDelayEvent::Execute(uint64 /*e_time*/, uint32 /*p_time*/)
 
 void TempSummon::RemoveFromWorld()
 {
+    DetachFromSummonList();
+
     if (!IsInWorld())
         return;
 
@@ -372,12 +385,9 @@ void TempSummon::RemoveFromWorld()
     }
 
     if (Unit* owner = GetSummoner())
-    {
-        owner->RemoveSummon(this);
         if (Player* player = owner->ToPlayer())
             if (player->GetBattlePetMgr().GetCurrentSummon() == this)
                 player->GetBattlePetMgr().SetCurrentSummon(ObjectGuid::Empty);
-    }
 
     //if (GetOwnerGUID())
     //    TC_LOG_ERROR("entities.unit", "Unit %u has owner guid when removed from world", GetEntry());

@@ -2216,8 +2216,8 @@ public:
         return m_transform;
     }
 
-    void AddSummon(TempSummon* summon) { m_summons.push_back(summon); }
-    void RemoveSummon(TempSummon* summon) { m_summons.remove(summon); }
+    void AddSummon(TempSummon* summon);
+    void RemoveSummon(TempSummon* summon);
     void GetSummons(std::list<TempSummon*>& list, uint32 entry);
     std::list<TempSummon*> const& GetSummons() const { return m_summons; }
 

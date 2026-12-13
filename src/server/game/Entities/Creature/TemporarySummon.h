@@ -40,7 +40,7 @@ class TC_GAME_API TempSummon : public Creature
 {
     public:
         explicit TempSummon(SummonPropertiesEntry const* properties, Unit* owner, bool isWorldObject);
-        virtual ~TempSummon() { }
+        ~TempSummon() override;
         void Update(uint32 time) override;
         bool Create(ObjectGuid::LowType guidlow, Map* map, uint32 phaseMask, uint32 entry, uint32 vehId, uint32 team, float x, float y, float z, float ang, CreatureData const* data = nullptr);
         virtual void InitStats(uint32 lifetime);
@@ -75,6 +75,13 @@ class TC_GAME_API TempSummon : public Creature
         int32  m_slot = -1;
         bool   m_hideSummonedBy = false;
     private:
+        friend class Unit;
+
+        // The registering unit may no longer be reachable through GetSummoner() on removal.
+        void DetachFromSummonList();
+        Unit* m_summonListOwner = nullptr;
+        std::list<TempSummon*>::iterator m_summonListEntry;
+
         TempSummonType m_type;
         uint32 m_timer;
         uint32 m_lifetime;
