@@ -3560,6 +3560,10 @@ bool AchievementMgr::RequirementsSatisfied(CriteriaEntry const* achievementCrite
             if (!miscValue1 || miscValue1 != achievementCriteria->Asset.DungeonMapID)
                 return false;
             break;
+        case ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_CHALLENGE_MODE_GUILD:
+            // The all-dungeons statistic also uses this type. Login checks have no map;
+            // a real completion can have no medal, so miscValue2 may legitimately be zero.
+            return miscValue1 != 0;
         case ACHIEVEMENT_CRITERIA_TYPE_COLLECT_BATTLE_PET:
             return miscValue1 == achievementCriteria->Asset.PetEntry;
         case ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_GUILD_CHALLENGE_TYPE:
