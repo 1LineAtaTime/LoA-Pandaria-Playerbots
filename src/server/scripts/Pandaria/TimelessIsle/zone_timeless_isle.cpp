@@ -114,6 +114,27 @@ class go_gleaming_crane_statue_ti : public GameObjectScript
         }
 };
 
+enum TimelessIsleQuests
+{
+    QUEST_TIME_IN_YOUR_HANDS = 33228,
+    QUEST_THE_LAST_EMPEROR   = 33335,
+};
+
+// Mistweaver Ai and Mistweaver Ku - 73305, 73306
+class npc_timeless_mistweaver : public CreatureScript
+{
+    public:
+        npc_timeless_mistweaver() : CreatureScript("npc_timeless_mistweaver") { }
+
+        bool OnGossipHello(Player* player, Creature* creature) override
+        {
+            if (player->GetQuestStatus(QUEST_TIME_IN_YOUR_HANDS) == QUEST_STATUS_INCOMPLETE)
+                player->TalkedToCreature(creature->GetEntry(), creature->GetGUID());
+
+            return false; // Let the core open the vendor menu.
+        }
+};
+
 enum EmperorMiscActions
 {
     ACTION_SELECT_CELESTIAL,
@@ -133,6 +154,14 @@ class npc_emperor_shaohao : public CreatureScript
 {
     public:
         npc_emperor_shaohao() : CreatureScript("npc_emperor_shaohao") { }
+
+        bool OnGossipHello(Player* player, Creature* creature) override
+        {
+            if (player->GetQuestStatus(QUEST_THE_LAST_EMPEROR) == QUEST_STATUS_INCOMPLETE)
+                player->TalkedToCreature(creature->GetEntry(), creature->GetGUID());
+
+            return false; // Build the quest menu after crediting the greeting.
+        }
 
         struct npc_emperor_shaohaoAI : public ScriptedAI
         {
@@ -5041,6 +5070,7 @@ void AddSC_timeless_isle()
     new npc_stinkbraid();
     new npc_spectral_pirate();
     new npc_hopswift();
+    new npc_timeless_mistweaver();
     new npc_emperor_shaohao();
     new npc_senior_historian_evelyna();
     new creature_script<npc_highwind_albatross>("npc_highwind_albatross");
