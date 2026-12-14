@@ -86,14 +86,12 @@ void CinematicMgr::EndCinematic()
     m_cinematicCamera = nullptr;
     m_activeCinematic = nullptr;
     m_activeCinematicCameraIndex = -1;
-    if (m_CinematicObject)
+    if (m_CinematicObject && player->GetViewpoint() == m_CinematicObject)
     {
-        if (WorldObject* vpObject = player->GetViewpoint())
-            if (vpObject == m_CinematicObject)
-                player->SetViewpoint(m_CinematicObject, false);
-
+        player->SetViewpoint(m_CinematicObject, false);
         m_CinematicObject->AddObjectToRemoveList();
     }
+    m_CinematicObject = nullptr;
 }
 
 void CinematicMgr::UpdateCinematicLocation(uint32 /*diff*/)
@@ -166,7 +164,7 @@ void CinematicMgr::UpdateCinematicLocation(uint32 /*diff*/)
 
     // Advance (at speed) to this position. The remote sight object is used
     // to send update information to player in cinematic
-    if (m_CinematicObject && interPosition.IsPositionValid())
+    if (m_CinematicObject && interPosition.IsPositionValid() && player->GetViewpoint() == m_CinematicObject)
         m_CinematicObject->MonsterMoveWithSpeed(interPosition.m_positionX, interPosition.m_positionY, interPosition.m_positionZ, 500.0f, false, true);
 
     // If we never received an end packet 10 seconds after the final timestamp then force an end
