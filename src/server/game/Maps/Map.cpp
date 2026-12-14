@@ -959,6 +959,17 @@ void Map::_RemoveObjectFromUpdateList(WorldObject* obj)
 // #850: AC Map.cpp:623-632
 void Map::RemoveObjectFromMapUpdateList(WorldObject* obj)
 {
+    // Grid cleanup can delete a creature before the next move pass. Invalidate
+    // its slot in place: the move loop may be active, and even inactive slots
+    // would otherwise dereference the creature to check its map.
+    if (Creature* creature = obj->ToCreature(); creature && creature->_moveState != MAP_OBJECT_CELL_MOVE_NONE)
+    {
+        for (Creature*& pending : _creaturesToMove)
+            if (pending == creature)
+                pending = nullptr;
+        creature->_moveState = MAP_OBJECT_CELL_MOVE_NONE;
+    }
+
     if (!obj->CanBeAddedToMapUpdateList())
         return;
 
@@ -1378,9 +1389,12 @@ void Map::AddCreatureToMoveList(Creature* c, float x, float y, float z, float an
     if (_creatureToMoveLock) //can this happen?
         return;
 
-    if (c->_moveState == MAP_OBJECT_CELL_MOVE_NONE)
-        _creaturesToMove.push_back(c);
-    c->SetNewCellPosition(x, y, z, ang);
+    if (c->IsInWorld())
+    {
+        if (c->_moveState == MAP_OBJECT_CELL_MOVE_NONE)
+            _creaturesToMove.push_back(c);
+        c->SetNewCellPosition(x, y, z, ang);
+    }
     // Screw it, let's see what happens!
     c->Relocate(x, y, z, ang);
 }
@@ -1463,7 +1477,7 @@ void Map::MoveAllCreaturesInMoveList()
     for (std::vector<Creature*>::iterator itr = _creaturesToMove.begin(); itr != _creaturesToMove.end(); ++itr)
     {
         Creature* c = *itr;
-        if (c->FindMap() != this) //pet is teleported to another map
+        if (!c || c->FindMap() != this) // removed creature or pet teleported to another map
             continue;
 
         if (c->_moveState != MAP_OBJECT_CELL_MOVE_ACTIVE)
