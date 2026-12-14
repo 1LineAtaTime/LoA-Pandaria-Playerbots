@@ -34,11 +34,13 @@ enum Spells
 
     // Misc
     SPELL_EMERALD_DREAM_EFF = 75243,
+    SPELL_TWILIGHT_SPEECH   = 74948,
 };
 
 enum eQuests
 {
     QUEST_THROUGH_THE_DREAM = 25325,
+    QUEST_GRADUATION_SPEECH = 25315,
 };
 
 enum Events
@@ -1053,6 +1055,90 @@ class spell_twilight_firelance_equipped : public AuraScript
     }
 };
 
+// 25315 - Graduation Speech. Each speaker has an independent audience prompt.
+class spell_hyjal_graduation_speech : public AuraScript
+{
+    PrepareAuraScript(spell_hyjal_graduation_speech);
+
+    enum
+    {
+        NPC_TWILIGHT_INITIATE = 40185,
+        NPC_SPEECH_CREDIT     = 40618,
+        SPELL_INSPIRE         = 74934,
+        SPELL_INCITE          = 74935,
+        SPELL_PANDER          = 74937,
+    };
+
+    uint32 _prompt = 0;
+    uint32 _timer = 1000;
+
+    void Update(uint32 diff, AuraEffect*)
+    {
+        if (_timer > diff)
+        {
+            _timer -= diff;
+            return;
+        }
+
+        _timer = 2000;
+        Player* player = GetUnitOwner()->ToPlayer();
+        if (!player || !player->IsInWorld() || player->GetQuestStatus(QUEST_GRADUATION_SPEECH) != QUEST_STATUS_INCOMPLETE)
+            return;
+
+        if (Creature* initiate = player->FindNearestCreature(NPC_TWILIGHT_INITIATE, 30.0f))
+        {
+            // Repeat an unanswered line without changing the expected response.
+            if (!_prompt)
+                _prompt = urand(40174, 40187);
+
+            initiate->Whisper(_prompt, player);
+            _timer = 20000;
+        }
+    }
+
+    void Register() override
+    {
+        OnEffectUpdate += AuraEffectUpdateFn(spell_hyjal_graduation_speech::Update, EFFECT_0, SPELL_AURA_OVERRIDE_SPELLS);
+    }
+
+public:
+    void Respond(Player* player, uint32 spellId)
+    {
+        if (!_prompt || player->GetQuestStatus(QUEST_GRADUATION_SPEECH) != QUEST_STATUS_INCOMPLETE)
+            return;
+
+        // Broadcast texts 40174-77 are bored, 40178-83 angry, and 40184-87 delirious.
+        uint32 expected = _prompt <= 40177 ? SPELL_INSPIRE : _prompt <= 40183 ? SPELL_INCITE : SPELL_PANDER;
+        _prompt = 0;
+        _timer = 9000; // The three responses share a nine-second cooldown.
+
+        if (Creature* initiate = player->FindNearestCreature(NPC_TWILIGHT_INITIATE, 30.0f))
+            initiate->Whisper(spellId == expected ? urand(40188, 40194) : urand(40195, 40199), player);
+
+        if (spellId == expected)
+            player->KilledMonsterCredit(NPC_SPEECH_CREDIT);
+    }
+};
+
+class spell_hyjal_graduation_response : public SpellScript
+{
+    PrepareSpellScript(spell_hyjal_graduation_response);
+
+    void HandleResponse()
+    {
+        // Each speech can hit many listeners. Score the cast once, not each target.
+        if (Player* player = GetCaster()->ToPlayer())
+            if (Aura* aura = player->GetAura(SPELL_TWILIGHT_SPEECH))
+                if (auto* speech = dynamic_cast<spell_hyjal_graduation_speech*>(aura->GetScriptByName("spell_hyjal_graduation_speech")))
+                    speech->Respond(player, GetSpellInfo()->Id);
+    }
+
+    void Register() override
+    {
+        AfterCast += SpellCastFn(spell_hyjal_graduation_response::HandleResponse);
+    }
+};
+
 // AreaTrigger 5876
 class AreaTrigger_at_hyjal_alysra : public AreaTriggerScript
 {
@@ -1090,5 +1176,7 @@ void AddSC_mount_hyjal()
     new spell_weakening();
     new spell_geddon_inferno();
     new aura_script<spell_twilight_firelance_equipped>("spell_twilight_firelance_equipped");
+    new aura_script<spell_hyjal_graduation_speech>("spell_hyjal_graduation_speech");
+    new spell_script<spell_hyjal_graduation_response>("spell_hyjal_graduation_response");
     new AreaTrigger_at_hyjal_alysra();
 }
