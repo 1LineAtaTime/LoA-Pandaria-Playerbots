@@ -329,6 +329,10 @@ void GlobalCooldownMgr::CancelGlobalCooldown(SpellInfo const* spellInfo)
 // Methods of class Unit
 Unit::~Unit()
 {
+    // A creature can be destroyed before its remaining summons during grid unload.
+    while (!m_summons.empty())
+        RemoveSummon(m_summons.front());
+
     // Null the targets of followers that point at this unit before its memory is
     // released: their destructors call SetTarget(nullptr), which would otherwise
     // dereference this already-freed unit during map unload (issue #3).
@@ -5840,6 +5844,25 @@ void Unit::ApplyStatPercentBuffMod(Stats stat, float val, bool apply)
 {
     ApplyPercentModFloatValue(UNIT_FIELD_STAT_POS_BUFF + stat, val, apply);
     ApplyPercentModFloatValue(UNIT_FIELD_STAT_NEG_BUFF + stat, val, apply);
+}
+
+void Unit::AddSummon(TempSummon* summon)
+{
+    if (summon->m_summonListOwner == this)
+        return;
+
+    summon->DetachFromSummonList();
+    summon->m_summonListEntry = m_summons.insert(m_summons.end(), summon);
+    summon->m_summonListOwner = this;
+}
+
+void Unit::RemoveSummon(TempSummon* summon)
+{
+    if (summon->m_summonListOwner != this)
+        return;
+
+    m_summons.erase(summon->m_summonListEntry);
+    summon->m_summonListOwner = nullptr;
 }
 
 void Unit::GetSummons(std::list<TempSummon*>& list, uint32 entry)
@@ -13969,7 +13992,7 @@ void Unit::RemoveFromWorld()
             while (!m_summons.empty())
             {
                 auto summon = m_summons.front();
-                m_summons.pop_front();
+                RemoveSummon(summon);
                 summon->UnSummon();
             }
         }
