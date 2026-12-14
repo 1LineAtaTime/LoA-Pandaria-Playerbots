@@ -14637,8 +14637,12 @@ void Player::UpdateEnchantTime(uint32 time)
         }
         else if (itr->leftduration <= time)
         {
-            ApplyEnchantment(itr->item, itr->slot, false, false);
-            itr->item->ClearEnchantment(itr->slot);
+            // Use the timer owner even if it cannot be found through ObjectAccessor.
+            if (itr->item->GetOwnerGUID() == GetGUID())
+            {
+                ApplyEnchantment(itr->item, itr->slot, false, false);
+                itr->item->ClearEnchantment(itr->slot, this);
+            }
             next = m_enchantDuration.erase(itr);
         }
         else if (itr->leftduration > time)

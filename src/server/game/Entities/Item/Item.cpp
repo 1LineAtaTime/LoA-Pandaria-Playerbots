@@ -1016,14 +1016,14 @@ void Item::SetEnchantmentCharges(EnchantmentSlot slot, uint32 charges)
     SetState(ITEM_CHANGED, GetOwner());
 }
 
-void Item::ClearEnchantment(EnchantmentSlot slot)
+void Item::ClearEnchantment(EnchantmentSlot slot, Player* owner)
 {
     if (!GetEnchantmentId(slot))
         return;
 
     for (uint8 x = 0; x < MAX_ITEM_ENCHANTMENT_EFFECTS; ++x)
         SetUInt32Value(ITEM_FIELD_ENCHANTMENT + slot*MAX_ENCHANTMENT_OFFSET + x, 0);
-    SetState(ITEM_CHANGED, GetOwner());
+    SetState(ITEM_CHANGED, owner ? owner : GetOwner());
 }
 
 bool Item::GemsFitSockets() const
