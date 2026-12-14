@@ -321,13 +321,14 @@ bool InstanceScript::SetBossState(uint32 id, EncounterState state)
                             SaveChallengeDatasIfNeeded();
 
                             DoUpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_WIN_CHALLENGE_DUNGEON, instance->GetId(), medalType);
+                            DoUpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_CHALLENGE_MODE_GUILD, instance->GetId(), medalType);
 
                             if (auto ref = instance->GetPlayers().getFirst())
                             {
                                 if (Group* group = instance->GetInstanceGroup())
                                 {
                                     group->UpdateGuildAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_WIN_CHALLENGE_DUNGEON, instance->GetId(), medalType, 0, nullptr, ref->GetSource());
-                                    group->UpdateGuildAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_CHALLENGE_MODE_GUILD, 0, medalType, 0, nullptr, ref->GetSource());
+                                    group->UpdateGuildAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_CHALLENGE_MODE_GUILD, instance->GetId(), medalType, 0, nullptr, ref->GetSource());
                                 }
                             }
                         }
