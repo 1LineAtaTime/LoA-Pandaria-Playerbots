@@ -456,15 +456,10 @@ ObjectGuid GuildAchievementMgr::GetGUID() const
     return GetOwner()->GetGUID();
 }
 
-// Btw, there is no one ACHIEVEMENT_CRITERIA_TYPE_EARN_ACHIEVEMENT_POINTS criteria that is not account wide
 uint32 PlayerAchievementMgr::GetAchievementPoints() const
 {
-    return m_achievementPoints + GetOwner()->GetSession()->GetAchievementMgr().m_achievementPoints;
-}
-
-uint32 AccountAchievementMgr::GetAchievementPoints() const
-{
-    return m_achievementPoints + GetOwner()->GetAchievementMgr().m_achievementPoints;
+    // The account already includes achievements earned by this character and its alts.
+    return GetOwner()->GetSession()->GetAchievementMgr().GetAchievementPoints();
 }
 
 void PlayerAchievementMgrBase::RemoveCriteriaProgress(CriteriaEntry const* entry)
@@ -767,7 +762,8 @@ void AccountAchievementMgr::SaveToDB(CharacterDatabaseTransaction trans)
 
 void PlayerAchievementMgr::LoadFromDB(PreparedQueryResult achievementResult, PreparedQueryResult criteriaResult)
 {
-    auto& achievements = GetOwner()->GetSession()->GetAchievementMgr().m_completedAchievements;
+    auto& accountMgr = GetOwner()->GetSession()->GetAchievementMgr();
+    auto& achievements = accountMgr.m_completedAchievements;
 
     auto rewardIfNeed = [&](AchievementEntry const* achievement, bool account)
     {
@@ -817,12 +813,13 @@ void PlayerAchievementMgr::LoadFromDB(PreparedQueryResult achievementResult, Pre
 
             rewardIfNeed(achievement, false);
 
-            if (achievements.find(achievementid) == achievements.end())
+            if (auto [itr, inserted] = achievements.try_emplace(achievementid); inserted)
             {
-                auto& data = achievements[achievementid];
+                auto& data = itr->second;
                 data.Date = ca.Date;
                 data.CompletedBy = GetOwner()->GetGUID().GetCounter();
                 data.Changed = true;
+                accountMgr.m_achievementPoints += achievement->Points;
             }
         }
         while (achievementResult->NextRow());
@@ -2494,20 +2491,18 @@ void AchievementMgr::CompletedAchievement(AchievementEntry const* achievement, P
 
     m_achievementPoints += achievement->Points;
 
+    // Point criteria must see the new account total on the same event.
+    if (m_type == AchievementType::Player)
+    {
+        auto& accountMgr = referencePlayer->GetSession()->GetAchievementMgr();
+        if (accountMgr.m_completedAchievements.try_emplace(achievement->ID, ca).second)
+            accountMgr.m_achievementPoints += achievement->Points;
+    }
+
     UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_ACHIEVEMENT, 0, 0, 0, NULL, referencePlayer);
     UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_EARN_ACHIEVEMENT_POINTS, 0, 0, 0, NULL, referencePlayer);
     if (achievement->CategoryId == 15118 || achievement->CategoryId == 15119 || achievement->CategoryId == 15120)
         UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_PET_BATTLE_ACHIEVEMENT_POINTS, 0, 0, 0, nullptr, referencePlayer);
-
-    if (m_type == AchievementType::Player)
-    {
-        auto& accMgr = referencePlayer->GetSession()->GetAchievementMgr();
-        if (accMgr.m_completedAchievements.find(achievement->ID) == accMgr.m_completedAchievements.end())
-        {
-            accMgr.m_completedAchievements.emplace(achievement->ID, ca);
-            accMgr.m_achievementPoints += achievement->Points;
-        }
-    }
 
     // FIXME: A Test of Valor and similar quest (32474, 32476)
     if (achievement->ID == 8030 || achievement->ID == 8031)

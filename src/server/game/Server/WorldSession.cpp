@@ -931,23 +931,6 @@ void WorldSession::SendAuthWaitQue(uint32 position)
     }
 }
 
-void WorldSession::LoadGlobalAccountData()
-{
-    CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_ACCOUNT_DATA);
-    stmt->setUInt32(0, GetAccountId());
-    LoadAccountData(CharacterDatabase.Query(stmt), GLOBAL_CACHE_MASK);
-
-    stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_ACCOUNT_ACHIEVEMENT);
-    stmt->setUInt32(0, GetAccountId());
-
-    PreparedQueryResult result = CharacterDatabase.Query(stmt);
-
-    stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_ACCOUNT_ACHIEVEMENT_PROGRESS);
-    stmt->setUInt32(0, GetAccountId());
-
-    GetAchievementMgr().LoadFromDB(result, CharacterDatabase.Query(stmt));
-}
-
 void WorldSession::LoadAccountData(PreparedQueryResult result, uint32 mask)
 {
     for (uint32 i = 0; i < NUM_ACCOUNT_DATA_TYPES; ++i)
@@ -1353,6 +1336,8 @@ public:
     {
         GLOBAL_ACCOUNT_DATA = 0,
         TUTORIALS,
+        ACCOUNT_ACHIEVEMENTS,
+        ACCOUNT_ACHIEVEMENT_PROGRESS,
 
         MAX_QUERIES
     };
@@ -1370,6 +1355,14 @@ public:
         stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_TUTORIALS);
         stmt->setUInt32(0, accountId);
         ok = SetPreparedQuery(TUTORIALS, stmt) && ok;
+
+        stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_ACCOUNT_ACHIEVEMENT);
+        stmt->setUInt32(0, accountId);
+        ok = SetPreparedQuery(ACCOUNT_ACHIEVEMENTS, stmt) && ok;
+
+        stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_ACCOUNT_ACHIEVEMENT_PROGRESS);
+        stmt->setUInt32(0, accountId);
+        ok = SetPreparedQuery(ACCOUNT_ACHIEVEMENT_PROGRESS, stmt) && ok;
 
         return ok;
     }
@@ -1394,6 +1387,8 @@ void WorldSession::InitializeSessionCallback(CharacterDatabaseQueryHolder const&
 {
     LoadAccountData(realmHolder.GetPreparedResult(AccountInfoQueryHolderPerRealm::GLOBAL_ACCOUNT_DATA), GLOBAL_CACHE_MASK);
     LoadTutorialsData(realmHolder.GetPreparedResult(AccountInfoQueryHolderPerRealm::TUTORIALS));
+    GetAchievementMgr().LoadFromDB(realmHolder.GetPreparedResult(AccountInfoQueryHolderPerRealm::ACCOUNT_ACHIEVEMENTS),
+                                   realmHolder.GetPreparedResult(AccountInfoQueryHolderPerRealm::ACCOUNT_ACHIEVEMENT_PROGRESS));
 
     if (!m_inQueue)
         SendAuthResponse(AUTH_OK, false);

@@ -412,7 +412,6 @@ class AccountAchievementMgr final : public PlayerAchievementMgrBase
             : PlayerAchievementMgrBase(AchievementType::Account) { }
 
         void SetCurrentPlayer(Player* player) { m_owner = player; }
-        uint32 GetAchievementPoints() const override;
         void LoadFromDB(PreparedQueryResult achievementResult, PreparedQueryResult criteriaResult);
         void SaveToDB(CharacterDatabaseTransaction trans);
         void SendCriteriaUpdate(CriteriaEntry const* entry, CriteriaProgress const* progress, uint32 timeElapsed, bool timedCompleted) const override;
