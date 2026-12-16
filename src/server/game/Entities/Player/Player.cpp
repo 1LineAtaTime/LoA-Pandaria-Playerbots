@@ -23671,8 +23671,15 @@ bool Player::ActivateTaxiPathTo(std::vector<uint32> const& nodes, Creature* npc 
         float dz = node->z - endNode->z;
         float dist = dx * dx + dy * dy + dz * dz;
 
-        if (node->map_id != GetMapId() || (dist > 1.5f &&  // don't check nodes with equal start and end points (like 433 and 434 or equal Ids, whats wrong with dbc?)
-            !IsInDist(node->x, node->y, node->z, 2 * INTERACTION_DISTANCE)))
+        // Vashj'ir seahorses board at the flight master, up to 63 yards from the first path node.
+        // Require the very same source that SendTaxiMenu offered for this NPC and faction.
+        constexpr uint32 SwiftSeahorse = 40848;
+        bool atStart = IsInDist(node->x, node->y, node->z, 2 * INTERACTION_DISTANCE);
+        if (npc && node->MountCreatureID[GetTeam() == ALLIANCE ? 1 : 0] == SwiftSeahorse)
+            atStart = npc->IsWithinDistInMap(this, INTERACTION_DISTANCE) &&
+                sourcenode == sObjectMgr->GetNearestTaxiNode(npc->GetPositionX(), npc->GetPositionY(), npc->GetPositionZ(), npc->GetMapId(), GetTeam());
+
+        if (node->map_id != GetMapId() || (dist > 1.5f && !atStart))
         {
             GetSession()->SendActivateTaxiReply(ERR_TAXI_TOO_FAR_AWAY);
             return false;
