@@ -156,11 +156,9 @@ public:
     virtual bool Check(Unit* unit)
     {
         Player* player = unit->ToPlayer();
-        if (!player)
-        {
-            return false;
-        }
-        return PlayerBotSpec::IsMainTank(player);
+        Player* bot = botAI->GetBot();
+        return player && player->IsInWorld() && player->IsInMap(bot) && player->GetGroup() == bot->GetGroup() &&
+            PlayerBotSpec::IsMainTank(player);
     }
 
 private:
@@ -169,6 +167,28 @@ private:
 
 Unit* PartyMemberMainTankValue::Calculate()
 {
+    Group* group = bot->GetGroup();
+    if (!group)
+    {
+        Reset();
+        return nullptr;
+    }
+
+    // Cache the search result, never a Player* across map updates.
+    uint32 now = getMSTime();
+    if (lastSearch && getMSTimeDiff(lastSearch, now) < 2 * IN_MILLISECONDS)
+    {
+        if (!tankGuid)
+            return nullptr;
+
+        if (Player* tank = botAI->GetPlayer(tankGuid))
+            if (tank->GetGroup() == group)
+                return tank;
+    }
+
     FindMainTankPlayer findMainTankPlayer(botAI);
-    return FindPartyMember(findMainTankPlayer);
+    Unit* tank = FindPartyMember(findMainTankPlayer);
+    tankGuid = tank ? tank->GetGUID() : ObjectGuid::Empty;
+    lastSearch = now;
+    return tank;
 }
