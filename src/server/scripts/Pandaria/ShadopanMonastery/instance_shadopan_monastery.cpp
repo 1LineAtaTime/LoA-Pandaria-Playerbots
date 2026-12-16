@@ -202,9 +202,11 @@ class instance_shadopan_monastery : public InstanceMapScript
                     break;
                 case GO_SNOWDRIFT_ENTRANCE:
                     shadowriftEntance = go->GetGUID();
+                    HandleGameObject(ObjectGuid::Empty, snowdriftState != IN_PROGRESS, go);
                     break;
                 case GO_SNOWDRIFT_FIRE_WALL:
                     shadowriftFireWall = go->GetGUID();
+                    HandleGameObject(ObjectGuid::Empty, snowdriftState == DONE, go);
                     break;
                 case GO_CLOUDSTRIKE_ENTRANCE:
                 case GO_CLOUDSTRIKE_EXIT:
@@ -567,7 +569,8 @@ class instance_shadopan_monastery : public InstanceMapScript
 
                 uint32 temp = 0;
                 loadStream >> temp;
-                snowdriftState = temp ? DONE : NOT_STARTED;
+                // Only a finished gauntlet or a defeated Snowdrift should open the firewall on reload.
+                snowdriftState = (temp == DONE || GetBossState(DATA_MASTER_SNOWDRIFT) == DONE) ? DONE : NOT_STARTED;
 
                 loadStream >> temp;
                 iceArchersState = temp ? DONE : NOT_STARTED;

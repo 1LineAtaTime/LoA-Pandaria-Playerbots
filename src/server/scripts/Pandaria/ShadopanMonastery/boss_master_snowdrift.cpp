@@ -131,7 +131,7 @@ class boss_master_snowdrift : public CreatureScript
 
             void InitializeAI() override
             {
-                isFightWon = false;
+                isFightWon = instance && instance->GetBossState(DATA_MASTER_SNOWDRIFT) == DONE;
                 me->setActive(true);
                 targetGUID = ObjectGuid::Empty;
                 me->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_QUESTGIVER);
@@ -215,7 +215,11 @@ class boss_master_snowdrift : public CreatureScript
 
             void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
             {
-                BossAI::EnterEvadeMode();
+                // Snowdrift surrenders alive. Dropping combat after the kill must not turn DONE into FAIL.
+                if (isFightWon)
+                    return;
+
+                BossAI::EnterEvadeMode(why);
                 if (instance)
                 {
                     instance->SendEncounterUnit(ENCOUNTER_FRAME_DISENGAGE, me);
@@ -321,7 +325,7 @@ class boss_master_snowdrift : public CreatureScript
                     if (!isFightWon)
                     {
                         isFightWon = true;
-
+                        EngagementOver();
                         _JustDied();
                         Talk(TALK_DEATH);
                         me->StopMoving();
@@ -452,7 +456,8 @@ class boss_master_snowdrift : public CreatureScript
                     }
                 }
 
-                if (!UpdateVictim())
+                // The clone intermission deliberately stops combat and has its own wipe check.
+                if (isFightWon || phase == PHASE_FIGHT_2 || !UpdateVictim())
                     return;
 
                 events.Update(diff);
@@ -515,11 +520,8 @@ class boss_master_snowdrift : public CreatureScript
                     }
                 }
 
-                if (phase != PHASE_FIGHT_2)
-                {
-                    DoMeleeAttackIfReady();
-                    EnterEvadeIfOutOfCombatArea(diff, 41.0f);
-                }
+                DoMeleeAttackIfReady();
+                EnterEvadeIfOutOfCombatArea(diff, 41.0f);
             }
         };
 
