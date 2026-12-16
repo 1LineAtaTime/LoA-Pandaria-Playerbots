@@ -17,15 +17,20 @@
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
-#include "ScriptedGossip.h"
+#include "ObjectAccessor.h"
+#include "Player.h"
+#include "SpellAuras.h"
 
 enum q24697
 {
     NPC_DIEMETRADON       = 9163,
     NPC_YOUNG_DIEMETRADON = 9162,
+    NPC_DINOSAUR_CREDIT   = 38355,
+    SPELL_THROW_MEAT      = 71775,
+    QUEST_FRESH_MEAT      = 24697,
 };
 
- // Un'Goro Pit Bunny - Instakill Dinosaur - 71771
+// Un'Goro Pit Bunny - Instakill Dinosaur - 71771
 class spell_instakill_dinosaur : public SpellScript
 {
     PrepareSpellScript(spell_instakill_dinosaur);
@@ -35,8 +40,33 @@ class spell_instakill_dinosaur : public SpellScript
         targets.remove_if([=](WorldObject* obj) { return obj->GetEntry() != NPC_DIEMETRADON && obj->GetEntry() != NPC_YOUNG_DIEMETRADON; });
     }
 
+    ObjectGuid baiter;
+
+    void RememberBaiter()
+    {
+        // The pit kills several targets per cast. Death removes the taunt aura.
+        baiter.Clear();
+        if (Creature* dinosaur = GetHitCreature())
+            if (dinosaur->IsAlive())
+                if (Aura* bait = dinosaur->GetAura(SPELL_THROW_MEAT))
+                    baiter = bait->GetCasterGUID();
+    }
+
+    void CreditBaiter()
+    {
+        Creature* dinosaur = GetHitCreature();
+        if (!baiter.IsPlayer() || !dinosaur || dinosaur->IsAlive())
+            return;
+
+        if (Player* player = ObjectAccessor::GetPlayer(*dinosaur, baiter))
+            if (player->GetQuestStatus(QUEST_FRESH_MEAT) == QUEST_STATUS_INCOMPLETE && player->IsAtGroupRewardDistance(dinosaur))
+                player->KilledMonsterCredit(NPC_DINOSAUR_CREDIT);
+    }
+
     void Register() override
     {
+        BeforeHit += SpellHitFn(spell_instakill_dinosaur::RememberBaiter);
+        AfterHit += SpellHitFn(spell_instakill_dinosaur::CreditBaiter);
         OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_instakill_dinosaur::FilterTargets, EFFECT_0, TARGET_UNIT_DEST_AREA_ENTRY);
     }
 };
