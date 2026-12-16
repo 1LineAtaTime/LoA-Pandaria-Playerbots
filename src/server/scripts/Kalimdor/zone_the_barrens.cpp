@@ -32,6 +32,8 @@ EndContentData */
 #include "ScriptedEscortAI.h"
 #include "Player.h"
 #include "SpellInfo.h"
+#include "PassiveAI.h"
+#include "Vehicle.h"
 
 /*######
 ## npc_beaten_corpse
@@ -905,8 +907,85 @@ class spell_barrens_bandage : public SpellScript
     }
 };
 
+// Raging River Ride (26769). Follow the Southfury from Ratchet to the west bank.
+static Position const RiverboatPath[] =
+{
+    { -700.569f, -3990.19f, 19.72f }, { -675.0f, -3979.0f, 19.72f },
+    { -650.0f, -3966.0f, 19.72f }, { -626.0f, -3967.0f, 19.72f },
+    { -600.0f, -3960.0f, 19.72f }, { -575.0f, -3950.0f, 19.72f },
+    { -550.0f, -3931.0f, 19.72f }, { -530.0f, -3929.0f, 19.72f },
+    { -505.0f, -3924.0f, 19.72f }, { -470.0f, -3917.0f, 19.72f },
+    { -411.0f, -3924.0f, 19.72f }, { -375.0f, -3916.0f, 19.72f },
+    { -348.0f, -3892.0f, 19.72f }, { -321.0f, -3871.0f, 19.72f },
+    { -271.0f, -3856.0f, 19.72f }, { -212.0f, -3830.0f, 19.72f },
+    { -124.0f, -3790.0f, 19.72f }, { -66.0f, -3774.0f, 19.72f },
+    { 20.0f, -3765.0f, 19.72f }, { 107.0f, -3752.0f, 19.72f },
+    { 166.0f, -3769.0f, 19.72f }, { 227.0f, -3754.0f, 19.72f },
+    { 277.0f, -3760.0f, 19.72f }, { 313.0f, -3772.0f, 19.72f },
+    { 330.0f, -3774.0f, 19.72f }, { 360.0f, -3787.0f, 19.72f },
+    { 420.0f, -3780.0f, 19.72f }, { 488.0f, -3787.0f, 19.72f },
+    { 566.0f, -3774.0f, 19.72f }, { 607.0f, -3776.0f, 19.72f },
+    { 645.0f, -3776.0f, 19.72f }, { 730.0f, -3782.0f, 19.72f },
+    { 827.0f, -3794.0f, 19.72f }, { 904.0f, -3799.0f, 19.72f },
+    { 955.0f, -3814.0f, 19.72f }, { 987.0f, -3820.0f, 19.72f },
+    { 1010.0f, -3816.0f, 19.72f }, { 1020.0f, -3804.0f, 19.72f }
+};
+
+struct npc_barrens_riverboat : public PassiveAI
+{
+    explicit npc_barrens_riverboat(Creature* creature) : PassiveAI(creature) { }
+
+    enum Events
+    {
+        Depart = 1,
+        FirstLine = 44386,
+        LastLine = 44390
+    };
+
+    EventMap events;
+
+    void IsSummonedBy(Unit* /*summoner*/) override
+    {
+        // Let Summon Riverboat finish seating the rider and the driver before departure.
+        events.ScheduleEvent(Depart, 1 * IN_MILLISECONDS);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        events.Update(diff);
+        while (uint32 eventId = events.ExecuteEvent())
+        {
+            Vehicle* boat = me->GetVehicleKit();
+            Unit* rider = boat ? boat->GetPassenger(0) : nullptr;
+            if (!rider || !rider->IsPlayer())
+            {
+                me->DespawnOrUnsummon();
+                return;
+            }
+
+            if (eventId == Depart)
+            {
+                me->GetMotionMaster()->MoveSmoothPath(Depart, RiverboatPath, std::size(RiverboatPath), false, true);
+                uint32 duration = me->GetSplineDuration();
+                for (uint32 line = FirstLine; line <= LastLine; ++line)
+                    events.ScheduleEvent(line, duration * (line - FirstLine + 1) / 6);
+            }
+            else if (Unit* horton = boat->GetPassenger(1))
+                horton->Say(eventId, rider);
+        }
+    }
+
+    void MovementInform(uint32 type, uint32 id) override
+    {
+        if (type == EFFECT_MOTION_TYPE && id == Depart)
+            if (Vehicle* boat = me->GetVehicleKit())
+                boat->RemoveAllPassengers();
+    }
+};
+
 void AddSC_the_barrens()
 {
+    new creature_script<npc_barrens_riverboat>("npc_barrens_riverboat");
     new npc_wizzlecrank_shredder();
     new npc_razormane_pillager();
     new spell_script<spell_groldom_net>("spell_groldom_net");
