@@ -82,6 +82,7 @@
 #include "SpellAuras.h"
 #include "SpellMgr.h"
 #include "SpellPackets.h"
+#include "StringConvert.h"
 #include "Transport.h"
 #include "TradeData.h"
 #include "UpdateData.h"
@@ -20076,8 +20077,16 @@ Item* Player::_LoadItem(CharacterDatabaseTransaction trans, uint32 zoneId, uint3
                     std::string strGUID = (*result)[0].GetString();
                     Tokenizer GUIDlist(strGUID, ' ');
                     AllowedLooterSet looters;
-                    for (Tokenizer::const_iterator itr = GUIDlist.begin(); itr != GUIDlist.end(); ++itr)
-                        looters.insert(ObjectGuid::Create<HighGuid::Player>(atol(*itr)));
+                    // StoreNewItem writes full GUIDs. Older rows may contain just the player counter.
+                    for (char const* token : GUIDlist)
+                    {
+                        if (auto raw = Trinity::StringTo<uint64>(token))
+                        {
+                            ObjectGuid guid(*raw);
+                            if (guid.GetCounter() && (guid.IsPlayer() || *raw == guid.GetCounter()))
+                                looters.insert(ObjectGuid::Create<HighGuid::Player>(guid.GetCounter()));
+                        }
+                    }
 
                     if (looters.size() > 1 && item->GetTemplate()->GetMaxStackSize() == 1 && item->IsSoulBound())
                     {
