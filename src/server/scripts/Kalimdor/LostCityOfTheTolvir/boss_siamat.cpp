@@ -488,15 +488,6 @@ class npc_siamat_minion : public CreatureScript
                 }
             }
 
-            void SpellHit(Unit* /*caster*/, const SpellInfo* spell) override
-            {
-                if (spell->Id == SPELL_TEMPEST_STORM_TRANSFORM)
-                {
-                    me->CastSpell(me, SPELL_TEMPEST_STORM_SUMMON, false);
-                    me->DespawnOrUnsummon(100);
-                }
-            }
-
             void DamageTaken(Unit* /*attacker*/, uint32& damage) override
             {
                 if (damage >= me->GetHealth())
@@ -506,14 +497,19 @@ class npc_siamat_minion : public CreatureScript
 
                     if (!TempestStorm)
                     {
-                        events.Reset();
-                        me->RemoveAllAuras();
                         TempestStorm = true;
+                        events.Reset();
+                        me->InterruptNonMeleeSpells(true);
+                        me->RemoveAllAuras();
                         me->SetReactState(REACT_PASSIVE);
                         me->AttackStop();
                         me->StopMoving();
                         me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_SELECTABLE);
-                        me->CastSpell(me, SPELL_TEMPEST_STORM_TRANSFORM, false);
+                        // The minion may already be casting Chain Lightning. Spawn the storm and
+                        // schedule cleanup independently of the transform's SpellHit callback.
+                        me->CastSpell(me, SPELL_TEMPEST_STORM_SUMMON, true);
+                        me->CastSpell(me, SPELL_TEMPEST_STORM_TRANSFORM, true);
+                        me->DespawnOrUnsummon(100);
                     }
                 }
             }
