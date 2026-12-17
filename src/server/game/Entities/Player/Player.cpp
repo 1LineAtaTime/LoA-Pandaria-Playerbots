@@ -16188,6 +16188,9 @@ bool Player::CanAddQuest(Quest const* quest, bool msg)
     return true;
 }
 
+// Optional objectives (e.g. 8488) do not block completion or reopen a completed quest.
+static constexpr uint32 QUEST_OBJECTIVE_FLAG_OPTIONAL_LOCAL = 0x4;
+
 bool Player::CanCompleteQuest(uint32 questId)
 {
     if (questId)
@@ -16216,9 +16219,6 @@ bool Player::CanCompleteQuest(uint32 questId)
             if (qInfo->HasSpecialFlag(QUEST_SPECIAL_FLAGS_EXPLORATION_OR_EVENT) && !questStatus.Explored)
                 return false;
 
-            // #1016: an objective flagged optional (QuestObjective.db2 flag 0x4, e.g. 8488 '[Optional] Speak with Apprentice
-            // Mirveda') never blocks completion - TrinityCore QUEST_OBJECTIVE_FLAG_OPTIONAL; kept local so QuestDef.h is untouched
-            constexpr uint32 QUEST_OBJECTIVE_FLAG_OPTIONAL_LOCAL = 0x4;
             for (const auto& questObjective : qInfo->Objectives)
             {
                 if (questObjective.Flags & QUEST_OBJECTIVE_FLAG_OPTIONAL_LOCAL)
@@ -18164,46 +18164,30 @@ void Player::ReputationChangedQuestCheck(FactionEntry const* factionEntry)
     for (uint8 i = 0; i < MAX_QUEST_LOG_SIZE; ++i)
     {
         uint32 questId = GetQuestSlotQuestId(i);
-        if (questId)
+        if (!questId)
             continue;
 
-        Quest const* qInfo = sObjectMgr->GetQuestTemplate(questId);
-        if (!qInfo)
+        Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+        if (!quest)
             continue;
 
-        QuestStatusData& questStatus = m_QuestStatus[questId];
-
-        for (auto const& questObjective : qInfo->Objectives)
+        for (QuestObjective const& objective : quest->Objectives)
         {
-            // I'm not sure what this is needed
-            if (questObjective.Type == QUEST_OBJECTIVE_MIN_REPUTATION)
-            {
-                if (questStatus.Status == QUEST_STATUS_INCOMPLETE)
-                {
-                    if (GetReputationMgr().GetReputation(factionEntry) >= questObjective.Amount)
-                        if (CanCompleteQuest(questId))
-                            CompleteQuest(questId);
-                }
-                else if (questStatus.Status == QUEST_STATUS_COMPLETE)
-                {
-                    if (GetReputationMgr().GetReputation(factionEntry) < questObjective.Amount)
-                        IncompleteQuest(questId);
-                }
-            }
-            else if (questObjective.Type == QUEST_OBJECTIVE_MAX_REPUTATION)
-            {
-                if (questStatus.Status == QUEST_STATUS_INCOMPLETE)
-                {
-                    if (GetReputationMgr().GetReputation(factionEntry) <= questObjective.Amount)
-                        if (CanCompleteQuest(questId))
-                            CompleteQuest(questId);
-                }
-                else if (questStatus.Status == QUEST_STATUS_COMPLETE)
-                {
-                    if (GetReputationMgr().GetReputation(factionEntry) > questObjective.Amount)
-                        IncompleteQuest(questId);
-                }
-            }
+            if (objective.Type != QUEST_OBJECTIVE_MIN_REPUTATION && objective.Type != QUEST_OBJECTIVE_MAX_REPUTATION)
+                continue;
+
+            if ((factionEntry && objective.ObjectID != factionEntry->ID) || (objective.Flags & QUEST_OBJECTIVE_FLAG_OPTIONAL_LOCAL))
+                continue;
+
+            QuestStatus status = GetQuestStatus(questId);
+            if (status == QUEST_STATUS_INCOMPLETE && CanCompleteQuest(questId))
+                CompleteQuest(questId);
+            else if (status == QUEST_STATUS_COMPLETE && !IsQuestObjectiveComplete(quest, objective))
+                IncompleteQuest(questId);
+            else
+                continue;
+
+            break;
         }
     }
 }
