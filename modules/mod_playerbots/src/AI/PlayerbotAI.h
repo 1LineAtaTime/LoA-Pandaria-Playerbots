@@ -267,7 +267,8 @@ public:
     Strategy* GetStrategy(std::string const name, BotState type);
     bool ContainsStrategy(StrategyType type);
 
-    void SetMaster(Player* newMaster) { master = newMaster; }
+    void SetMaster(Player* newMaster);
+    void DetachDisconnectedMaster();
 
     bool CanMove();
 
@@ -330,6 +331,7 @@ private:
 protected:
     Player* bot;
     Player* master;
+    ObjectGuid masterGuid;
     uint32 accountId;
     AiObjectContext* _aiObjectContext;
     Engine* _currentEngine;
