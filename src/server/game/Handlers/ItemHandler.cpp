@@ -393,15 +393,17 @@ void WorldSession::HandleReadItem(WorldPacket& recvData)
         if (msg == EQUIP_ERR_OK)
         {
             data.Initialize(SMSG_READ_ITEM_RESULT_OK, 8);
+            data << pItem->GetGUID();
             TC_LOG_INFO("network", "STORAGE: Item page sent");
         }
         else
         {
-            data.Initialize(SMSG_READ_ITEM_RESULT_FAILED, 8);
+            data.Initialize(SMSG_READ_ITEM_RESULT_FAILED, 9);
+            data << pItem->GetGUID();
+            data << uint8(2); // Close the matching item text window without a translation delay.
             TC_LOG_INFO("network", "STORAGE: Unable to read item");
             _player->SendEquipError(msg, pItem, NULL);
         }
-        data << pItem->GetGUID();
         SendPacket(&data);
     }
     else
