@@ -17,7 +17,7 @@
 
 #ifndef DEF_TEMPLE_OF_AHNQIRAJ_H
 #define DEF_TEMPLE_OF_AHNQIRAJ_H
-#define ENCOUNTERS 8
+#define ENCOUNTERS 9
 
 enum DataTypes
 {
@@ -29,13 +29,15 @@ enum DataTypes
     DATA_HUHURAN            = 5,
     DATA_TWIN_EMPERORS      = 6,
     DATA_CTHUN              = 7,
+    DATA_OURO               = 8,
 
     // Misc
-    DATA_KRI                = 8,
-    DATA_VEM                = 9,
-    DATA_VEMISDEAD          = 10,
-    DATA_VEM_DEATH          = 11,
-    DATA_CTHUN_PHASE        = 12,
+    DATA_KRI                = 9,
+    DATA_VEM                = 10,
+    DATA_VEMISDEAD          = 11,
+    DATA_VEM_DEATH          = 12,
+    DATA_CTHUN_PHASE        = 13,
+    DATA_OURO_SPAWNER       = 14,
 };
 
 enum Creatures
@@ -60,12 +62,17 @@ enum Creatures
     NPC_VEKLOR              = 15276,
     NPC_VEKNILASH           = 15275,
     NPC_MASTERS_OF_EYE      = 15963,
+
+    NPC_OURO                = 15517,
+    NPC_OURO_SPAWNER        = 15957,
+    NPC_DIRT_MOUND          = 15712,
 };
 
 enum GameObjects
 {
     GO_SKERAM_EXIT_DOOR       = 180636,
     GO_TWIN_EMPEROR_EXIT_DOOR = 180635,
+    GO_SANDWORM_BASE          = 180795,
 };
 
 #endif // DEF_TEMPLE_OF_AHNQIRAJ_H
