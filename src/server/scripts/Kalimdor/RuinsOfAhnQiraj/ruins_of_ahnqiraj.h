@@ -28,7 +28,11 @@ enum DataTypes
     DATA_OSSIRIAN           = 5,
     NUM_ENCOUNTER           = 6,
 
-    DATA_PARALYZED          = 7
+    DATA_PARALYZED          = 7,
+
+    // Rajaxx army event
+    DATA_ANDOROV             = 15,
+    DATA_RAJAXX_WAVE_ENGAGED = 20,  // SetData from the wave leaders' SmartAI on aggro
 };
 
 enum Creatures
@@ -47,7 +51,18 @@ enum Creatures
     NPC_HATCHLING               = 15521,
     NPC_LARVA                   = 15555,
     NPC_SWARMER                 = 15546,
-    NPC_HORNET                  = 15934
+    NPC_HORNET                  = 15934,
+
+    // Rajaxx army event
+    NPC_QUUEZ                   = 15391,
+    NPC_TUUBID                  = 15392,
+    NPC_DRENN                   = 15389,
+    NPC_XURREM                  = 15390,
+    NPC_YEGGETH                 = 15386,
+    NPC_PAKKON                  = 15388,
+    NPC_ZERRAN                  = 15385,
+    NPC_ANDOROV                 = 15471,
+    NPC_KALDOREI_ELITE          = 15473
 };
 
 enum GameObjects
