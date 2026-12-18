@@ -382,8 +382,8 @@ void PlayerbotHolder::LogoutPlayerBot(ObjectGuid guid)
         if (!botAI)
             return;
 
-        WorldSession* session = bot->GetSession();
-        if (!session || session->isLogingOut())
+        WorldSession* botWorldSessionPtr = bot->GetSession();
+        if (!botWorldSessionPtr)
             return;
 
         botAI->DetachDisconnectedMaster();
@@ -396,17 +396,82 @@ void PlayerbotHolder::LogoutPlayerBot(ObjectGuid guid)
         TC_LOG_INFO("playerbots", "Bot %s logging out", bot->GetName().c_str());
         bot->SaveToDB(false);
 
-        // Bots always log out immediately. No resting, taxi or master session checks are needed.
-        if (botAI->GetMaster())
-            botAI->TellMaster("Goodbye!");
+        WorldSession* masterWorldSessionPtr = nullptr;
 
+        if (botWorldSessionPtr->isLogingOut())
+            return;
+
+        Player* master = botAI->GetMaster();
+        if (master)
+            masterWorldSessionPtr = master->GetSession();
+
+        // check for instant logout
+        bool logout = botWorldSessionPtr->ShouldLogOut(time(nullptr));
+
+        if (masterWorldSessionPtr && masterWorldSessionPtr->ShouldLogOut(time(nullptr)))
+            logout = true;
+
+        if (masterWorldSessionPtr && !masterWorldSessionPtr->GetPlayer())
+            logout = true;
+
+        if (bot->HasFlag(PLAYER_FIELD_PLAYER_FLAGS, PLAYER_FLAGS_RESTING) || bot->HasUnitState(UNIT_STATE_IN_FLIGHT) ||
+            botWorldSessionPtr->GetSecurity() >= AccountTypes::SEC_PLAYER)
         {
-            std::unique_lock<std::shared_mutex> guard(playerBotsMutex);
-            playerBots.erase(guid);
+            logout = true;
         }
 
-        session->LogoutPlayer(true);
-        delete session;
+        if (master &&
+            (master->HasFlag(PLAYER_FIELD_PLAYER_FLAGS, PLAYER_FLAGS_RESTING) || master->HasUnitState(UNIT_STATE_IN_FLIGHT) ||
+                (masterWorldSessionPtr &&
+                    masterWorldSessionPtr->GetSecurity() >= AccountTypes::SEC_PLAYER)))
+        {
+            logout = true;
+        }
+
+        //TravelTarget* target = nullptr;
+        //if (botAI->GetAiObjectContext())  // Maybe some day re-write to delate all pointer values.
+        {
+            //target = botAI->GetAiObjectContext()->GetValue<TravelTarget*>("travel target")->Get();
+        }
+
+        // Peiru: Allow bots to always instant logout to see if this resolves logout crashes
+        logout = true;
+
+        // if no instant logout, request normal logout
+        if (!logout)
+        {
+            if (bot->GetSession()->isLogingOut())
+                return;
+            else if (bot)
+            {
+                /*botAI->TellMaster("I'm logging out!");
+                WorldPackets::Character::LogoutRequest data = WorldPacket(CMSG_LOGOUT_REQUEST);
+                botWorldSessionPtr->HandleLogoutRequestOpcode(data);
+                if (!bot)
+                {
+                    { std::unique_lock<std::shared_mutex> guard(playerBotsMutex); playerBots.erase(guid); }
+                    delete botWorldSessionPtr;
+                    if (target)
+                        delete target;
+                }*/
+                return;
+            }
+            else
+            {
+                { std::unique_lock<std::shared_mutex> guard(playerBotsMutex); playerBots.erase(guid); }     // deletes bot player ptr inside this WorldSession PlayerBotMap
+                delete botWorldSessionPtr;  // finally delete the bot's WorldSession
+                //if (target)
+                    //delete target;
+            }
+            return;
+        }  // if instant logout possible, do it
+        else if (bot && (logout || !botWorldSessionPtr->isLogingOut()))
+        {
+            botAI->TellMaster("Goodbye!");
+            { std::unique_lock<std::shared_mutex> guard(playerBotsMutex); playerBots.erase(guid); }                  // deletes bot player ptr inside this WorldSession PlayerBotMap
+            botWorldSessionPtr->LogoutPlayer(true);  // this will delete the bot Player object and PlayerbotAI object
+            delete botWorldSessionPtr;               // finally delete the bot's WorldSession
+        }
     }
 }
 
