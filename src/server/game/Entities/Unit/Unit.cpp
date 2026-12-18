@@ -16088,6 +16088,9 @@ void Unit::Kill(Unit* victim, bool durabilityLoss, SpellInfo const* spellInfo)
         isRewardAllowed = creature->IsDamageEnoughForLootingAndReward();
         if (!isRewardAllowed)
             creature->SetLootRecipient(NULL);
+        else if (player && !creature->HasNormalLootMode())
+            // A lethal first hit skips AddThreat. Record the killer before resolving the original tap.
+            creature->AddLootRecipient(player->GetGUID());
     }
 
     if (isRewardAllowed && creature)

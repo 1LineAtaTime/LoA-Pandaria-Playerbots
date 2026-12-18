@@ -514,6 +514,13 @@ void ThreatManager::AddThreat(Unit* target, float amount, SpellInfo const* spell
         return;
     }
 
+    // Shared loot and kill credit use the participants, not just the first tap.
+    // Record each new combatant once, including the owner of a fighting pet.
+    if (Creature* creature = _owner->ToCreature())
+        if (!creature->HasNormalLootMode())
+            if (Player* player = target->GetCharmerOrOwnerPlayerOrPlayerItself())
+                creature->AddLootRecipient(player->GetGUID());
+
     // ok, we're now in combat - create the threat list reference and push it to the respective managers
     ThreatReference* ref = new ThreatReferenceImpl(this, target);
     PutThreatListRef(target->GetGUID(), ref);
