@@ -38,8 +38,17 @@ protected:
 class PartyMemberMainTankValue : public PartyMemberValue
 {
 public:
-    PartyMemberMainTankValue(PlayerbotAI* botAI) : PartyMemberValue(botAI, "main tank member", 2 * 1000) {}
-    virtual Unit* Calculate();
+    PartyMemberMainTankValue(PlayerbotAI* botAI) : PartyMemberValue(botAI, "main tank member") {}
+    Unit* Calculate() override;
+    void Reset() override
+    {
+        tankGuid.Clear();
+        lastSearch = 0;
+    }
+
+private:
+    ObjectGuid tankGuid;
+    uint32 lastSearch = 0;
 };
 
 #endif
