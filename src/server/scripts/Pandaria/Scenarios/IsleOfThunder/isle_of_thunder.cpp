@@ -748,16 +748,21 @@ struct npc_shaolmara_beastcaller : public customCreatureAI
         for (uint32 i = 0; i < 2; i++)
         {
             GetPositionWithDistInOrientation(me, 3.0f, Position::NormalizeOrientation(me->GetOrientation() - M_PI / 2 + M_PI * i), x, y);
-            me->SummonCreature(NPC_SHAOL_MARA_RAPTOR, x, y, me->GetMap()->GetHeight(x, y, me->GetPositionZ(), true, 5.0f));
+            // The raptors charge along the beastcaller's heading. Facing east can send them off the island.
+            float z = me->GetMapHeight(x, y, me->GetPositionZ(), true, 5.0f);
+            me->SummonCreature(NPC_SHAOL_MARA_RAPTOR, x, y, z > INVALID_HEIGHT ? z : me->GetPositionZ(), me->GetOrientation());
         }
 
         // Init path before combat
         GetPositionWithDistInOrientation(me, 35.0f, me->GetOrientation(), x, y);
 
-        Movement::MoveSplineInit init(me);
-        init.MoveTo(x, y, me->GetMap()->GetHeight(x, y, me->GetPositionZ(), true, 20.0f));
-
-        init.Launch();
+        float z = me->GetMapHeight(x, y, me->GetPositionZ(), true, 20.0f);
+        if (z > INVALID_HEIGHT)
+        {
+            Movement::MoveSplineInit init(me);
+            init.MoveTo(x, y, z);
+            init.Launch();
+        }
 
         scheduler.Schedule(Milliseconds(me->GetSplineDuration()), [this](TaskContext context)
         {
@@ -824,10 +829,13 @@ struct npc_shaolmara_raptor : public customCreatureAI
         // Init path before combat
         GetPositionWithDistInOrientation(me, 35.0f, me->GetOrientation(), x, y);
 
-        Movement::MoveSplineInit init(me);
-        init.MoveTo(x, y, me->GetMap()->GetHeight(x, y, me->GetPositionZ(), true, 20.0f));
-
-        init.Launch();
+        float z = me->GetMapHeight(x, y, me->GetPositionZ(), true, 20.0f);
+        if (z > INVALID_HEIGHT)
+        {
+            Movement::MoveSplineInit init(me);
+            init.MoveTo(x, y, z);
+            init.Launch();
+        }
 
         scheduler.Schedule(Milliseconds(me->GetSplineDuration()), [this](TaskContext context)
         {
