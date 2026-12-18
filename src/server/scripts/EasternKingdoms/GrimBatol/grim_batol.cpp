@@ -17,6 +17,8 @@
 
 #include "ScriptPCH.h"
 #include "grim_batol.h"
+#include "CombatAI.h"
+#include "Vehicle.h"
     
 enum Creatures
 {
@@ -1835,6 +1837,133 @@ class spell_twilight_enforcer_meat_grinder : public SpellScriptLoader
         }
 };
 
+// The captive drakes (39294) fly the bombing run. The shortcut drakes (42571) have a separate script.
+struct npc_grim_batol_battered_red_drake : public VehicleAI
+{
+    npc_grim_batol_battered_red_drake(Creature* creature) : VehicleAI(creature) { }
+
+    enum Spells
+    {
+        SPELL_NET                    = 79377,
+        SPELL_BOMBING_RUN_PROTECTION = 80364,
+        SPELL_ENGULFING_FLAMES       = 74040,
+        SPELL_TROGG_CREDIT           = 94359,
+        SPELL_TWILIGHT_CREDIT        = 94360
+    };
+
+    enum Flights
+    {
+        BOMBARDMENT = 1,
+        ESCAPE      = 2
+    };
+
+    void JustAppeared() override
+    {
+        events.Reset();
+        me->SetReactState(REACT_PASSIVE);
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+        me->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK);
+        // Loading the aura alone skips the force-cast that summons the attackable net.
+        me->CastSpell(me, SPELL_NET, true);
+    }
+
+    void JustSummoned(Creature* summon) override
+    {
+        if (summon->GetEntry() == NPC_NET)
+        {
+            summon->SetReactState(REACT_PASSIVE);
+            summon->SetControlled(true, UNIT_STATE_ROOT);
+        }
+    }
+
+    void SummonedCreatureDies(Creature* summon, Unit* /*killer*/) override
+    {
+        if (summon->GetEntry() != NPC_NET)
+            return;
+
+        me->RemoveAurasDueToSpell(SPELL_NET);
+        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+        me->SetFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK);
+        me->CastSpell(me, SPELL_BOMBING_RUN_PROTECTION, true);
+        me->SetDisableGravity(true);
+        summon->DespawnOrUnsummon(3000);
+    }
+
+    void PassengerBoarded(Unit* passenger, int8 /*seat*/, bool apply) override
+    {
+        if (!passenger->IsPlayer())
+            return;
+
+        me->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK);
+        if (apply)
+        {
+            Talk(0, passenger);
+            Talk(1, passenger);
+            events.ScheduleEvent(BOMBARDMENT, 3000);
+        }
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        events.Update(diff);
+        if (uint32 flight = events.ExecuteEvent())
+        {
+            me->GetMotionMaster()->MoveAlongSplineChain(flight, flight, false);
+            if (flight == ESCAPE)
+                me->DespawnOrUnsummon(6700);
+        }
+    }
+
+    void MovementInform(uint32 type, uint32 pointId) override
+    {
+        if (type == SPLINE_CHAIN_MOTION_TYPE && pointId == BOMBARDMENT)
+        {
+            me->GetVehicleKit()->RemoveAllPassengers();
+            events.ScheduleEvent(ESCAPE, 2500);
+        }
+    }
+
+    void SpellHitTarget(Unit* target, SpellInfo const* spell) override
+    {
+        if (spell->Id == SPELL_ENGULFING_FLAMES)
+            if (Creature* creature = target->ToCreature())
+                creature->setRegeneratingHealth(false);
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (!me->GetVehicleKit()->GetPassenger(0))
+            return;
+
+        // The credit spells target seat zero and use the normal group quest credit rules.
+        switch (victim->GetEntry())
+        {
+            case NPC_TROGG_DWELLER:
+                me->CastSpell(me, SPELL_TROGG_CREDIT, true);
+                break;
+            case NPC_TWILIGHT_ARMSMASTER_1:
+            case NPC_TWILIGHT_ARMSMASTER_2:
+            case NPC_TWILIGHT_BEGUILER:
+            case NPC_TWILIGHT_EARTHSHAPER:
+            case NPC_TWILIGHT_ENFORCER_1:
+            case NPC_TWILIGHT_ENFORCER_2:
+            case NPC_TWILIGHT_FIRECATCHER:
+            case NPC_TWILIGHT_SHADOW_WEAVER:
+            case NPC_TWILIGHT_STORMBREAKER:
+            case NPC_TWILIGHT_THUNDERCALLER:
+            case NPC_TWILIGHT_WAR_MAGE:
+            case NPC_TWILIGHT_WYRMCALLER:
+                me->CastSpell(me, SPELL_TWILIGHT_CREDIT, true);
+                break;
+            default:
+                break;
+        }
+    }
+
+private:
+    EventMap events;
+};
+
 class npc_battered_red_drake : public CreatureScript
 {
     public:
@@ -1960,6 +2089,7 @@ void AddSC_grim_batol()
     new npc_twilight_wyrmcaller();
     new npc_ascended_rockbreaker_fissure();
     new npc_crimsonborne_warlord_empowering_flames();
+    new creature_script<npc_grim_batol_battered_red_drake>("npc_grim_batol_battered_red_drake");
     new npc_battered_red_drake();
     new spell_twilight_enforcer_meat_grinder();
     new spell_twilight_shadow_weaver_shadow_weave();
