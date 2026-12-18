@@ -48,30 +48,41 @@ void StatsCollector::Reset()
     }
 }
 
-void StatsCollector::CollectItemStats(ItemTemplate const* proto)
+void StatsCollector::CollectItemStats(ItemTemplate const* proto, uint32 level)
 {
-    if (proto->IsRangedWeapon())
+    // Mirror Player::_ApplyItemBonuses. Heirloom templates omit the wearer's stats.
+    ScalingStatDistributionEntry const* ssd = proto->ScalingStatDistribution ? sScalingStatDistributionStore.LookupEntry(proto->ScalingStatDistribution) : nullptr;
+    ScalingStatValuesEntry const* ssv = ssd ? sScalingStatValuesStore.LookupEntry(std::min(level, ssd->MaxLevel)) : nullptr;
+
+    if (proto->Class == ITEM_CLASS_WEAPON)
     {
-        float val = (proto->DamageMin + proto->DamageMax) * 1000 / 2 / proto->Delay;
-        stats[STATS_TYPE_RANGED_DPS] += val;
+        float damageMultiplier = 0.0f;
+        float dps = ssv ? ssv->GetDPSAndDamageMultiplier(proto->SubClass, proto->Flags2 & ITEM_FLAGS_EXTRA_CASTER_WEAPON, &damageMultiplier) : 0.0f;
+        if (!dps && proto->Delay)
+            dps = (proto->DamageMin + proto->DamageMax) * 1000 / 2 / proto->Delay;
+        stats[proto->IsRangedWeapon() ? STATS_TYPE_RANGED_DPS : STATS_TYPE_MELEE_DPS] += dps;
     }
-    else if (proto->Class == ITEM_CLASS_WEAPON)
+
+    stats[STATS_TYPE_ARMOR] += ssv && proto->Class == ITEM_CLASS_ARMOR
+        ? ssv->GetArmor(proto->InventoryType, proto->SubClass - 1) : proto->Armor;
+
+    if (ssv)
     {
-        float val = (proto->DamageMin + proto->DamageMax) * 1000 / 2 / proto->Delay;
-        stats[STATS_TYPE_MELEE_DPS] += val;
-        // 5.4.8: no separate "feral attack power" item field on this expansion (dropped, see file
-        // header) - feral druids are scored by Agility/Attack Power like any other agility melee.
+        uint32 const multiplier = ssv->GetStatMultiplier(proto->InventoryType);
+        for (uint32 i = 0; i < MAX_ITEM_PROTO_STATS; ++i)
+            if (ssd->StatMod[i] >= 0)
+                CollectByItemStatType(ssd->StatMod[i], multiplier * ssd->Modifier[i] / 10000);
+
+        if (proto->Flags2 & ITEM_FLAGS_EXTRA_CASTER_WEAPON)
+            CollectByItemStatType(ITEM_MOD_SPELL_POWER, ssv->Spellpower);
     }
-    stats[STATS_TYPE_ARMOR] += proto->Armor;
-    // 5.4.8: proto->Block does not exist (dropped, see file header); block value comes only from the
-    // ITEM_MOD_BLOCK_VALUE item stat below.
-    for (uint32 i = 0; i < MAX_ITEM_PROTO_STATS; i++)
+    else
     {
-        _ItemStat const& stat = proto->ItemStat[i];
-        if (!stat.ItemStatValue)
-            continue;
-        CollectByItemStatType(stat.ItemStatType, stat.ItemStatValue);
+        for (_ItemStat const& stat : proto->ItemStat)
+            if (stat.ItemStatValue)
+                CollectByItemStatType(stat.ItemStatType, stat.ItemStatValue);
     }
+
     for (uint8 j = 0; j < MAX_ITEM_PROTO_SPELLS; j++)
     {
         switch (proto->Spells[j].SpellTrigger)
