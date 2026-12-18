@@ -107,6 +107,14 @@ HEAL_ACTION(CastSoothingMistAction, "soothing mist");
 HEAL_ACTION(CastUpliftAction, "uplift");
 CURE_ACTION(CastDetoxAction, "detox");
 
+// Resuscitate (115178, all specs, auto-learned at level 18): the monk's out-of-combat resurrect, wired like
+// AC's CastAncestralSpiritAction / CastRedemptionAction (ResurrectPartyMemberAction walks to the corpse first).
+class CastResuscitateAction : public ResurrectPartyMemberAction
+{
+public:
+    CastResuscitateAction(PlayerbotAI* botAI) : ResurrectPartyMemberAction(botAI, "resuscitate") {}
+};
+
 // #163 S8 (MoP-only, no AC spec - designed in AC's healer pattern per the class strategies above).
 // Revival: raid-wide heal, self-cast, same shape as CastTranquilityAction (DruidActions.h)/
 // CastDivineHymnAction. Verified against Spell.dbc: "Revival" is spell id 115310.

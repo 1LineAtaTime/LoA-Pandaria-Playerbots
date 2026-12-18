@@ -285,6 +285,11 @@ void GenericMonkNonCombatStrategy::InitTriggers(std::vector<TriggerNode*>& trigg
 {
     NonCombatStrategy::InitTriggers(triggers);
 
+    // Out-of-combat resurrect, same edge and priority as AC's healer classes (AC GenericPaladinNonCombatStrategy.cpp:21
+    // "redemption", ShamanNonCombatStrategy.cpp:91 "ancestral spirit", both ACTION_CRITICAL_HEAL + 10).
+    triggers.push_back(new TriggerNode(
+        "party member dead", NextAction::array(0, new NextAction("resuscitate", ACTION_CRITICAL_HEAL + 10), nullptr)));
+
     // #526: keep the spec stance out of combat too (AC Druid CatDruidStrategy.cpp:124-126 keeps "cat form" up
     // outside combat; AC has no stance nc node for warriors/DKs). Spec picks the stance; unspecced monks get Tiger.
     {
