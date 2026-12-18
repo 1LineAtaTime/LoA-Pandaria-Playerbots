@@ -18,4 +18,18 @@ protected:
     Unit* Calculate() override;
 };
 
+// Combat resurrect (druid Rebirth): the dead group member within spell range with the highest role priority,
+// tank > healer > dps. Range is part of the choice so a dead tank out of reach does not block a nearer healer.
+class PartyMemberToRebirth : public PartyMemberValue
+{
+public:
+    PartyMemberToRebirth(PlayerbotAI* botAI, std::string const name = "party member to rebirth")
+        : PartyMemberValue(botAI, name)
+    {
+    }
+
+protected:
+    Unit* Calculate() override;
+};
+
 #endif
