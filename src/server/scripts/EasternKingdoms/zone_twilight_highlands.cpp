@@ -19,6 +19,9 @@
 #include "ScriptedCreature.h"
 #include "Player.h"
 #include "SpellInfo.h"
+#include "MoveSplineInit.h"
+#include "Transport.h"
+#include "Map.h"
 #include "Vehicle.h"
 
 enum Quests
@@ -1381,8 +1384,159 @@ class gob_thundermar_ale_keg : public GameObjectScript
         }
 };
  
+namespace AimingHigh
+{
+    enum
+    {
+        QuestAimingHigh       = 28598,
+        Skyshredder           = 207227,
+        SkyshredderSpawn      = 15, // transports.guid, passenger map 765
+        BombController        = 49212,
+        CannonPrepTeleport    = 91679,
+        CannonPrepStun        = 91681,
+        LandingImpact         = 91672,
+        PlaceExplosives       = 91787,
+        CosmeticExplosion     = 91795
+    };
+
+    static Transport* GetShip(Player* player)
+    {
+        Transport* ship = player->GetMap()->GetTransport(ObjectGuid::Create<HighGuid::Mo_Transport>(SkyshredderSpawn));
+        return ship && ship->IsInWorld() && ship->GetEntry() == Skyshredder ? ship : nullptr;
+    }
+
+    static bool CanLaunch(Player* player)
+    {
+        return player->IsInWorld() && player->GetMapId() == 0 && player->IsAlive() && !player->IsBeingTeleported() &&
+            !player->GetTransport() && !player->GetVehicle() && !player->IsInFlight() &&
+            player->GetQuestStatus(QuestAimingHigh) == QUEST_STATUS_INCOMPLETE;
+    }
+
+    // The zeppelin keeps moving during the shot. Resolve it again at touchdown,
+    // then board at the deck offset rather than leaving the player in mid-air.
+    static void Land(Player* player)
+    {
+        if (!CanLaunch(player))
+            return;
+
+        Transport* ship = GetShip(player);
+        if (!ship || !player->IsWithinDistInMap(ship, 120.0f))
+            return;
+
+        float x = -4.9f, y = -10.8f, z = -17.35f, o = 1.57f;
+        ship->CalculatePassengerPosition(x, y, z, &o);
+        ship->AddPassenger(player);
+        if (!player->TeleportTo(0, x, y, z, o, TELE_TO_NOT_LEAVE_TRANSPORT))
+        {
+            ship->RemovePassenger(player, true);
+            return;
+        }
+
+        player->CastSpell(player, LandingImpact, true);
+    }
+
+    static void Fire(Player* player)
+    {
+        if (!CanLaunch(player) || !player->IsWithinDist3d(-4848.24f, -6591.82f, 17.48f, 12.0f))
+            return;
+
+        Transport* ship = GetShip(player);
+        if (!ship)
+            return;
+
+        player->RemoveAurasDueToSpell(CannonPrepStun);
+        float x = -4.9f, y = -10.8f, z = -17.35f;
+        ship->CalculatePassengerPosition(x, y, z);
+        Movement::MoveSplineInit jump(player);
+        jump.MoveTo(x, y, z, false);
+        jump.SetParabolic(26.0f, 0.0f);
+        jump.SetVelocity(50.0f);
+        if (int32 duration = jump.Launch())
+            player->m_Events.Schedule(duration, [player]() { Land(player); });
+    }
+
+    struct npc_fargo_flintlocke : public ScriptedAI
+    {
+        explicit npc_fargo_flintlocke(Creature* creature) : ScriptedAI(creature) { }
+
+        void OnQuestAccept(Player* player, Quest const* quest) override
+        {
+            if (quest->GetQuestId() == QuestAimingHigh)
+                PrepareShot(player);
+        }
+
+        bool OnGossipHello(Player* player) override
+        {
+            // Players who missed the flight or logged out can retry at Fargo.
+            PrepareShot(player);
+            return false;
+        }
+
+        static void PrepareShot(Player* player)
+        {
+            if (!CanLaunch(player) || player->HasAura(CannonPrepStun) || !GetShip(player))
+                return;
+
+            player->Dismount();
+            player->CastSpell(player, CannonPrepTeleport, true);
+            player->CastSpell(player, CannonPrepStun, true);
+            player->m_Events.Schedule(4500, [player]() { Fire(player); });
+        }
+    };
+
+    class spell_flintlockes_explosives : public SpellScript
+    {
+        PrepareSpellScript(spell_flintlockes_explosives);
+
+        SpellCastResult CheckHold()
+        {
+            Player* player = GetCaster()->ToPlayer();
+            if (!player || player->GetQuestStatus(QuestAimingHigh) != QUEST_STATUS_INCOMPLETE)
+                return SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW;
+
+            // The 10-yard spell focus also reaches the upper deck.
+            Transport* ship = player->GetTransport();
+            if (!ship || ship->GetEntry() != Skyshredder || player->GetTransOffsetZ() > -20.0f)
+                return SPELL_FAILED_REQUIRES_SPELL_FOCUS;
+            return SPELL_CAST_OK;
+        }
+
+        void PlantBomb()
+        {
+            Player* player = GetCaster()->ToPlayer();
+            if (!player)
+                return;
+
+            // Players may also board the ship on a flying mount.
+            if (!player->GetQuestObjectiveCounter(255144))
+                player->CastSpell(player, LandingImpact, true);
+            player->KilledMonsterCredit(BombController);
+            player->m_Events.Schedule(4000, [player]()
+            {
+                if (!player->IsInWorld() || !player->HasAura(PlaceExplosives))
+                    return;
+
+                player->RemoveAurasDueToSpell(PlaceExplosives);
+                if (player->IsAlive() && player->GetTransport() && player->GetTransport()->GetEntry() == Skyshredder)
+                {
+                    player->CastSpell(player, CosmeticExplosion, true);
+                    player->TeleportTo(0, -4855.1f, -6590.4f, 10.8f, 3.0f);
+                }
+            });
+        }
+
+        void Register() override
+        {
+            OnCheckCast += SpellCheckCastFn(spell_flintlockes_explosives::CheckHold);
+            AfterCast += SpellCastFn(spell_flintlockes_explosives::PlantBomb);
+        }
+    };
+}
+
 void AddSC_twilight_highlands()
 {
+    new creature_script<AimingHigh::npc_fargo_flintlocke>("npc_fargo_flintlocke");
+    new spell_script<AimingHigh::spell_flintlockes_explosives>("spell_flintlockes_explosives");
     new creature_script<npc_dunwald_victim>("npc_dunwald_victim");
     new npc_quest_mullan_gryphon();
     new npc_gurgthock_twilands();
