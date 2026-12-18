@@ -29,7 +29,10 @@ EndContentData */
 #include "ScriptedCreature.h"
 #include "ScriptedEscortAI.h"
 #include "ObjectAccessor.h"
+#include "PetDefines.h"
+#include "ScriptedGossip.h"
 #include "Player.h"
+#include "TemporarySummon.h"
 
 /*######
 ## npc_lord_gregor_lescovar
@@ -471,8 +474,180 @@ public:
     }
 };
 
+namespace StormwindInvestigation
+{
+    enum
+    {
+        MySonThePrince        = 26960,
+        RallyingTheFleet      = 26975,
+        TwilightInvestigation = 26977,
+        TheUsualSuspects      = 26997,
+        PeasantProblems       = 27044,
+        ThroneRoomPrince      = 1747,
+        EscortPrince          = 44293,
+        SupplySergeantGraves  = 44749,
+        FarmerWollerton       = 44807,
+        IntroductionCredit    = 44692,
+        WorkerCredit          = 44827,
+        IntroduceAnduin       = 83451,
+        SummonAnduin          = 82823,
+        Interrogate           = 83708
+    };
+
+    static bool NeedsEscort(Player* player)
+    {
+        for (uint32 quest : { MySonThePrince, RallyingTheFleet, TwilightInvestigation, TheUsualSuspects, PeasantProblems })
+            if (player->IsActiveQuest(quest))
+                return true;
+        return false;
+    }
+
+    static Creature* GetEscort(Player* player)
+    {
+        // Spell 82823 uses WorldObject::SummonCreature without a summon slot.
+        for (TempSummon* summon : player->GetSummons())
+            if (summon->GetEntry() == EscortPrince && summon->GetPrivateObjectOwner() == player->GetGUID() &&
+                summon->IsInMap(player) && summon->IsAlive())
+                return summon;
+
+        return nullptr;
+    }
+
+    struct npc_stormwind_prince_anduin : public ScriptedAI
+    {
+        explicit npc_stormwind_prince_anduin(Creature* creature) : ScriptedAI(creature) { }
+
+        bool OnGossipSelect(Player* player, uint32 menu, uint32 option) override
+        {
+            if (me->GetEntry() != ThroneRoomPrince || menu != 11874 || option != 0)
+                return false;
+
+            player->PlayerTalkClass->SendCloseGossip();
+            if (player->GetQuestStatus(MySonThePrince) == QUEST_STATUS_INCOMPLETE)
+            {
+                // Peasant Problems can be accepted first. Spell 83451 would summon a second prince.
+                if (GetEscort(player))
+                    player->KilledMonsterCredit(IntroductionCredit);
+                else
+                    player->CastSpell(player, IntroduceAnduin, true);
+            }
+            else if (NeedsEscort(player) && !GetEscort(player))
+                player->CastSpell(player, SummonAnduin, true);
+            return true;
+        }
+
+        void OnQuestAccept(Player* player, Quest const* quest) override
+        {
+            if (me->GetEntry() == ThroneRoomPrince && quest->GetQuestId() == PeasantProblems && !GetEscort(player))
+                player->CastSpell(player, SummonAnduin, true);
+        }
+
+        void IsSummonedBy(Unit* owner) override
+        {
+            // Spell 82823 creates a personal quest summon in the throne room.
+            if (me->GetEntry() == EscortPrince && owner->IsPlayer())
+            {
+                me->setActive(true, ActiveFlags::Script);
+                me->SetReactState(REACT_PASSIVE);
+                me->GetMotionMaster()->MoveFollow(owner, 2.0f, PET_FOLLOW_ANGLE);
+            }
+        }
+
+        void UpdateAI(uint32 diff) override
+        {
+            if (me->GetEntry() != EscortPrince)
+                return;
+            if (_checkTimer > diff)
+            {
+                _checkTimer -= diff;
+                return;
+            }
+            _checkTimer = 1000;
+
+            Player* player = ObjectAccessor::GetPlayer(*me, me->GetPrivateObjectOwner());
+            if (!player || player->GetZoneId() != 1519 || !player->IsAlive())
+            {
+                me->DespawnOrUnsummon();
+                return;
+            }
+
+            // Leave time to pick up the next assignment after a turn-in.
+            if (!NeedsEscort(player))
+            {
+                if (++_idleSeconds >= 60)
+                    me->DespawnOrUnsummon();
+                return;
+            }
+            _idleSeconds = 0;
+            if (player->GetQuestStatus(TheUsualSuspects) != QUEST_STATUS_INCOMPLETE)
+                _questioned.clear();
+
+            // The player can cross the city on a flying mount. Catch up on landing
+            // if normal follow lost the player outside the prince's update range.
+            if (me->GetDistance(player) > 30.0f)
+            {
+                if (!player->IsBeingTeleported() && !player->IsFlying() && !player->IsFalling() &&
+                    !player->IsInFlight() && !player->GetTransport() && !player->GetVehicle())
+                {
+                    me->StopMoving();
+                    me->NearTeleportTo(player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(), player->GetOrientation());
+                    me->GetMotionMaster()->MoveFollow(player, 2.0f, PET_FOLLOW_ANGLE);
+                }
+                return;
+            }
+
+            if (player->GetQuestStatus(RallyingTheFleet) == QUEST_STATUS_INCOMPLETE)
+                CheckArrival(player, SupplySergeantGraves, RallyingTheFleet);
+            if (player->GetQuestStatus(PeasantProblems) == QUEST_STATUS_INCOMPLETE)
+                CheckArrival(player, FarmerWollerton, PeasantProblems);
+        }
+
+        void CheckArrival(Player* player, uint32 entry, uint32 quest)
+        {
+            if (Creature* target = me->FindNearestCreature(entry, 12.0f, true))
+                if (player->IsWithinDistInMap(target, 12.0f))
+                    player->AreaExploredOrEventHappens(quest);
+        }
+
+        void QuestionWorker(Player* player, Creature* worker)
+        {
+            if (!me->IsWithinDistInMap(worker, 30.0f))
+                return;
+            if (!_questioned.insert(worker->GetGUID()).second)
+                return;
+
+            me->CastSpell(worker, Interrogate, true);
+            worker->Say(urand(44908, 44915), player);
+            player->KilledMonsterCredit(WorkerCredit);
+        }
+
+    private:
+        uint32 _checkTimer = 1000;
+        uint32 _idleSeconds = 0;
+        std::set<ObjectGuid> _questioned;
+    };
+
+    struct npc_stormwind_dock_worker : public ScriptedAI
+    {
+        explicit npc_stormwind_dock_worker(Creature* creature) : ScriptedAI(creature) { }
+
+        void OnSpellClick(Unit* clicker, bool& result) override
+        {
+            Player* player = clicker->ToPlayer();
+            if (!result || !player || player->GetQuestStatus(TheUsualSuspects) != QUEST_STATUS_INCOMPLETE)
+                return;
+
+            if (Creature* prince = GetEscort(player))
+                if (auto* ai = CAST_AI(npc_stormwind_prince_anduin, prince->AI()))
+                    ai->QuestionWorker(player, me);
+        }
+    };
+}
+
 void AddSC_stormwind_city()
 {
+    new creature_script<StormwindInvestigation::npc_stormwind_prince_anduin>("npc_stormwind_prince_anduin");
+    new creature_script<StormwindInvestigation::npc_stormwind_dock_worker>("npc_stormwind_dock_worker");
     new npc_tyrion();
     new npc_tyrion_spybot();
     new npc_lord_gregor_lescovar();
