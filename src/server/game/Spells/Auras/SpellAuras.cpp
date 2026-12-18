@@ -567,7 +567,7 @@ m_spellInfo(spellproto), m_casterGuid(casterGUID ? casterGUID : caster->GetGUID(
 m_castItemGuid(castItem ? castItem->GetGUID() : ObjectGuid::Empty), m_applyTime(time(NULL)),
 m_owner(owner), m_powerTakeTimer(0), m_updateTargetMapInterval(0),
 m_casterLevel(caster ? caster->GetLevel() : m_spellInfo->SpellLevel), m_procCharges(0), m_stackAmount(1),
-m_isRemoved(false), m_isBoundToCaster(false), m_isUsingCharges(false)
+m_isRemoved(false), m_isUsingCharges(false)
 {
     // Before effects construction
     m_procCharges = CalcMaxCharges(caster);
@@ -681,6 +681,8 @@ void Aura::_InitEffects(uint32 effMask, Unit* caster, int32 *baseAmount)
 
 Aura::~Aura()
 {
+    UnbindFromCaster();
+
     // unload scripts
     while (!m_loadedScripts.empty())
     {
@@ -696,6 +698,12 @@ Aura::~Aura()
 
     ASSERT(m_applications.empty());
     _DeleteRemovedApplications();
+}
+
+void Aura::UnbindFromCaster()
+{
+    if (m_boundCaster)
+        m_boundCaster->UnbindAura(this);
 }
 
 Unit* Aura::GetCaster() const

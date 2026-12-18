@@ -3183,10 +3183,22 @@ SpellMissInfo Spell::DoSpellHitOnUnit(Unit* unit, uint32 effectMask, bool scaleA
             uint32 maxTargets = m_spellInfo->MaxAffectedTargets ? m_spellInfo->MaxAffectedTargets : 1;
             if (auto* list = m_originalCaster->GetBoundAurasBySpellId(m_spellInfo->Id))
             {
-                ASSERT(list->size() <= maxTargets);
-                if (list->size() == maxTargets)
-                    list->front()->Remove();
-                ASSERT(list->size() < maxTargets);
+                auto const before = list->size();
+                ASSERT(before <= maxTargets);
+                if (before == maxTargets)
+                {
+                    Aura* oldAura = list->front();
+                    void* oldAddress = static_cast<void*>(oldAura);
+                    bool const wasRemoved = oldAura->IsRemoved();
+                    oldAura->Remove();
+                    // Removal callbacks can also erase or recreate the caster's list.
+                    list = m_originalCaster->GetBoundAurasBySpellId(m_spellInfo->Id);
+                    ASSERT(!list || list->size() < maxTargets,
+                        "Single-target aura %u caster " UI64FMTD " target " UI64FMTD
+                        " oldAura=%p wasRemoved=%u frontAfter=%p before=%zu after=%zu limit=%u",
+                        m_spellInfo->Id, m_originalCasterGUID.GetRawValue(), unit->GetGUID().GetRawValue(),
+                        oldAddress, uint32(wasRemoved), static_cast<void*>(list->front()), before, list->size(), maxTargets);
+                }
             }
             m_originalCaster->BindAura(m_spellAura);
         }

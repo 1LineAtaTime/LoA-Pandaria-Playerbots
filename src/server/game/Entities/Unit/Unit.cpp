@@ -329,6 +329,11 @@ void GlobalCooldownMgr::CancelGlobalCooldown(SpellInfo const* spellInfo)
 // Methods of class Unit
 Unit::~Unit()
 {
+    // Do not run aura removal callbacks on a partially destroyed unit.
+    for (auto const& [spellId, auras] : m_boundAuras)
+        for (Aura* aura : auras)
+            aura->m_boundCaster = nullptr;
+
     // A creature can be destroyed before its remaining summons during grid unload.
     while (!m_summons.empty())
         RemoveSummon(m_summons.front());
@@ -4295,25 +4300,7 @@ void Unit::RemoveOwnedAura(AuraMap::iterator &i, AuraRemoveMode removeMode)
     m_ownedAuras.erase(i);
     m_removedAuras.push_back(aura);
 
-    if (aura->IsBoundToCaster())
-    {
-        Unit* caster = aura->GetCaster();
-        if (!caster)
-        {
-            TC_LOG_ERROR("shitlog", "Unit::RemoveOwnedAura !caster aura: %u, owner: " UI64FMTD " (entry: %u)\n", aura->GetId(), GetGUID().GetRawValue(), GetEntry());
-            caster = ObjectAccessor::FindConnectedPlayer(aura->GetCasterGUID());
-            if (!caster)
-                TC_LOG_ERROR("shitlog", "Unit::RemoveOwnedAura !caster and !caster aura: %u, owner: " UI64FMTD " (entry: %u)\n", aura->GetId(), GetGUID().GetRawValue(), GetEntry());
-        }
-        // ASSERT(caster);
-        if (caster)
-        {
-            // FIXME
-            ASSERT(IsInMap(caster) || (caster->GetMap() == GetMap()));    // During remove from map
-            caster->UnbindAura(aura);
-        }
-    }
-
+    aura->UnbindFromCaster();
     aura->_Remove(removeMode);
 
     i = m_ownedAuras.begin();
@@ -4515,7 +4502,6 @@ void Unit::RemoveAurasDueToSpellBySteal(uint32 spellId, uint64 casterGUID, Unit*
             int32 baseDamage [MAX_SPELL_EFFECTS];
             uint32 effMask = 0;
             uint32 recalculateMask = 0;
-            Unit* caster = aura->GetCaster();
             for (uint32 i = 0; i < MAX_SPELL_EFFECTS; ++i)
             {
                 if (aura->GetEffect(i))
@@ -4568,17 +4554,14 @@ void Unit::RemoveAurasDueToSpellBySteal(uint32 spellId, uint64 casterGUID, Unit*
             else if (!oldAura)
             {
                 // single target state must be removed before aura creation to preserve existing single target aura
-                if (aura->IsBoundToCaster())
-                    caster->UnbindAura(aura);   // Caster must exists
+                aura->UnbindFromCaster();
 
                 if (Aura* newAura = Aura::TryRefreshStackOrCreate(aura->GetSpellInfo(), effMask, stealer, NULL, &baseDamage [0], NULL, aura->GetCasterGUID()))
                 {
                     // FIXME: using aura->GetMaxDuration() maybe not blizzlike but it fixes stealing of spells like Innervate
                     newAura->SetLoadedState(aura->GetMaxDuration(), dur, stealCharge ? 1 : aura->GetCharges(), 1, recalculateMask, &damage [0]);
                     newAura->ApplyForTargets();
-                    if (Unit* newAuraCaster = newAura->GetCaster())
-                        if (newAura->IsBoundToCaster())
-                            newAuraCaster->UnbindAura(newAura);
+                    newAura->UnbindFromCaster();
                 }
             }
 
@@ -4677,10 +4660,8 @@ void Unit::RemoveBoundAuras(uint32 newPhase, bool phaseid)
     for (auto it = m_appliedAuras.begin(); it != m_appliedAuras.end();)
     {
         Aura* aura = it->second->GetBase();
-        if (aura->GetCasterGUID() != GetGUID() && aura->IsBoundToCaster())
+        if (Unit* caster = aura->m_boundCaster; caster && caster != this)
         {
-            Unit* caster = aura->GetCaster();
-            ASSERT(caster);
             if (!newPhase && !phaseid || newPhase && !caster->InSamePhase(newPhase) || (!newPhase && !caster->IsPhased(this)))
             {
                 caster->UnbindAura(aura);
@@ -4694,30 +4675,32 @@ void Unit::RemoveBoundAuras(uint32 newPhase, bool phaseid)
         ++it;
     }
 
-    // Auras we are caster of which
+    // Removal callbacks can erase or repopulate a spell's list. Reacquire it after Remove().
     for (auto it = m_boundAuras.begin(); it != m_boundAuras.end();)
     {
         auto& auras = it->second;
-        for (auto it2 = auras.begin(); it2 != auras.end();)
+        auto match = std::find_if(auras.begin(), auras.end(), [this, newPhase](Aura* aura)
         {
-            Aura* aura = *it2;
-            if ((!newPhase || aura->GetOwner()->InSamePhase(newPhase)) && aura->GetOwner() != this)
-            {
-                auras.erase(it2++);
-                aura->UnbindFromCaster();
-                if (aura->GetSpellInfo()->IsSingleTarget())
-                {
-                    aura->Remove();
-                    it2 = auras.begin();     // Basically there are no need, but theoretically possible remove aura from another target.
-                }
-            }
+            return aura->GetOwner() != this && (!newPhase || aura->GetOwner()->InSamePhase(newPhase));
+        });
+        if (match == auras.end())
+        {
+            if (auras.empty())
+                it = m_boundAuras.erase(it);
             else
-                ++it2;
+                ++it;
+            continue;
         }
-        if (it->second.empty())
-            m_boundAuras.erase(it++);
-        else
-            ++it;
+
+        uint32 const spellId = it->first;
+        Aura* aura = *match;
+        auras.erase(match);
+        aura->m_boundCaster = nullptr;
+        if (aura->GetSpellInfo()->IsSingleTarget())
+        {
+            aura->Remove();
+            it = m_boundAuras.lower_bound(spellId);
+        }
     }
 }
 
@@ -5160,26 +5143,33 @@ void Unit::BindAura(Aura* aura)
     if (aura->IsRemoved() || aura->IsBoundToCaster())
         return;
     m_boundAuras[aura->GetId()].push_back(aura);
-    aura->BindToCaster();
+    aura->m_boundCaster = this;
 }
 
 void Unit::UnbindAura(Aura* aura)
 {
+    if (aura->m_boundCaster != this)
+        return;
+
     auto listit = m_boundAuras.find(aura->GetId());
     if (listit == m_boundAuras.end())
     {
-        TC_LOG_ERROR("shitlog", "Unit::UnbindAura listit == m_boundAuras.end() aura: %u, caster: " UI64FMTD " (entry: %u)\n" , aura->GetId(), GetGUID().GetRawValue(), GetEntry());
-        return;
+        TC_LOG_ERROR("shitlog", "Unit::UnbindAura missing spell key: spell=%u aura=%p binder=" UI64FMTD
+            " caster=" UI64FMTD " owner=" UI64FMTD " bound=%u", aura->GetId(), static_cast<void*>(aura),
+            GetGUID().GetRawValue(), aura->GetCasterGUID().GetRawValue(), aura->GetOwner()->GetGUID().GetRawValue(), uint32(aura->IsBoundToCaster()));
     }
-    auto& list = m_boundAuras[aura->GetId()];
-    auto it = std::find(list.begin(), list.end(), aura);
-    if (it == list.end())
+    else
     {
-        TC_LOG_ERROR("shitlog", "Unit::UnbindAura it == list.end() aura: %u, caster: " UI64FMTD " (entry: %u)\n", aura->GetId(), GetGUID().GetRawValue(), GetEntry());
-        return;
+        auto& list = listit->second;
+        auto it = std::find(list.begin(), list.end(), aura);
+        if (it != list.end())
+            list.erase(it);
+        else
+            TC_LOG_ERROR("shitlog", "Unit::UnbindAura missing aura: spell=%u aura=%p binder=" UI64FMTD
+                " caster=" UI64FMTD " owner=" UI64FMTD " bound=%u size=%zu", aura->GetId(), static_cast<void*>(aura),
+                GetGUID().GetRawValue(), aura->GetCasterGUID().GetRawValue(), aura->GetOwner()->GetGUID().GetRawValue(), uint32(aura->IsBoundToCaster()), list.size());
     }
-    list.erase(it);
-    aura->UnbindFromCaster();
+    aura->m_boundCaster = nullptr;
 }
 
 AuraEffect* Unit::GetAuraEffect(uint32 spellId, uint8 effIndex, uint64 caster) const

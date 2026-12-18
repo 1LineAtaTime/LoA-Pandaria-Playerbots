@@ -130,7 +130,7 @@ class AuraApplication
 
 class Aura
 {
-    friend Aura* Unit::_TryStackingOrRefreshingExistingAura(SpellInfo const* newAura, uint32 effMask, Unit* caster, int32 *baseAmount, Item* castItem, ObjectGuid casterGUID);
+    friend class Unit;
     friend class AuraScript;
     public:
         typedef std::map<uint64, AuraApplication *> ApplicationMap;
@@ -210,9 +210,8 @@ class Aura
         bool IsRemoved() const { return m_isRemoved; }
         bool CanBeSentToClient(Unit* target) const;
 
-        void BindToCaster() { m_isBoundToCaster = true; }
-        void UnbindFromCaster() { m_isBoundToCaster = false; }
-        bool IsBoundToCaster() const { return m_isBoundToCaster; }
+        void UnbindFromCaster();
+        bool IsBoundToCaster() const { return m_boundCaster != nullptr; }
 
         int32 CalcDispelChance(Unit* auraTarget, bool offensive) const;
 
@@ -321,12 +320,14 @@ class Aura
 
         bool m_isRemoved:1;
         bool m_isUsingCharges:1;
-        bool m_isBoundToCaster:1;
 
         SpellPowerEntry const* m_powerEntry;
         bool m_hasPeriodicDamage = false;
 
     private:
+        // The same GUID can resolve to another Unit by the time this aura is removed.
+        // Non-owning. Unit clears this link before destroying its bound aura lists.
+        Unit* m_boundCaster = nullptr;
         Unit::AuraApplicationList m_removedApplications;
 };
 
