@@ -341,6 +341,7 @@ public:
 
     // Combat (autoSaveMana already existed above).
     int32 defaultPetStance;
+    uint32 hunterWolfPet;  // 0 = off, 1 = max-level hunters only, 2 = all hunters
     bool applyInstanceStrategies;
     bool forceRebuffOnReadyCheck;
     uint32 forceRebuffMarginSecs;  // AC PlayerbotAIConfig.h:139 (#628)

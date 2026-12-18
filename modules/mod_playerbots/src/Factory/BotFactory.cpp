@@ -998,6 +998,23 @@ void BotFactory::InitPet()
 {
     Pet* pet = bot->GetPet();
 
+    // AiPlayerbot.HunterWolfPet: 1 = max-level hunters, 2 = every hunter only keeps or gets a wolf. Any other
+    // pet, summoned or slotted, is abandoned below and replaced with a wolf.
+    bool const wolfOnly = bot->GetClass() == CLASS_HUNTER &&
+                          (sPlayerbotAIConfig->hunterWolfPet == 2 ||
+                           (sPlayerbotAIConfig->hunterWolfPet == 1 &&
+                            bot->GetLevel() >= sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL)));
+    auto isWolf = [](Pet* p)
+    {
+        return p->GetCreatureTemplate() && p->GetCreatureTemplate()->family == CREATURE_FAMILY_WOLF;
+    };
+
+    if (wolfOnly && pet && !isWolf(pet))
+    {
+        bot->RemovePet(PET_REMOVE_ABANDON);  // also clears the current pet id
+        pet = nullptr;
+    }
+
     /*if (bot->GetClass() == CLASS_HUNTER)
     {
         if (pet)
@@ -1055,7 +1072,7 @@ void BotFactory::InitPet()
             if (!p)
                 continue;
             bool exotic = p->GetCreatureTemplate() && p->GetCreatureTemplate()->IsExotic();
-            if (exotic && !bot->CanTameExoticPets())
+            if ((exotic && !bot->CanTameExoticPets()) || (wolfOnly && !isWolf(p)))
             {
                 bot->RemovePet(PET_REMOVE_ABANDON); // frees the slot and deletes the row
                 continue;
@@ -1105,7 +1122,10 @@ void BotFactory::InitPet()
  
             if (itr->second.minlevel > bot->GetLevel())
                 continue;
- 
+
+            if (wolfOnly && itr->second.family != CREATURE_FAMILY_WOLF)
+                continue;
+
             ids.push_back(itr->first);
         }
  
