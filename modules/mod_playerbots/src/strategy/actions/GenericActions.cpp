@@ -59,6 +59,13 @@ bool TogglePetSpellAutoCastAction::Execute(Event event)
         {
             shouldApply = false;
         }
+        // Pet taunts (hunter Growl, voidwalker Suffering, ...): keep them on while solo, where the pet
+        // is the tank, but off in a group so the pet does not pull threat off the group's tank.
+        if (bot->GetGroup() &&
+            (spellInfo->HasEffect(SPELL_EFFECT_ATTACK_ME) || spellInfo->HasAura(SPELL_AURA_MOD_TAUNT)))
+        {
+            shouldApply = false;
+        }
         bool isAutoCast = false;
         for (unsigned int& m_autospell : pet->m_autospells)
         {
