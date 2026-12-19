@@ -50,6 +50,8 @@ class instance_temple_of_ahnqiraj : public InstanceMapScript
             ObjectGuid VeklorGUID;
             ObjectGuid VeknilashGUID;
             ObjectGuid ViscidusGUID;
+            ObjectGuid OuroGUID;
+            ObjectGuid OuroSpawnerGUID;
 
             uint32 BugTrioDeathCount;
 
@@ -97,6 +99,15 @@ class instance_temple_of_ahnqiraj : public InstanceMapScript
                         break;
                     case NPC_VISCIDUS:
                         ViscidusGUID = creature->GetGUID();
+                        break;
+                    case NPC_OURO:
+                        OuroGUID = creature->GetGUID();
+                        break;
+                    case NPC_OURO_SPAWNER:
+                        OuroSpawnerGUID = creature->GetGUID();
+                        // the spawner despawns when it summons Ouro; bring it back unless he is dead
+                        if (GetBossState(DATA_OURO) != DONE && !creature->IsAlive())
+                            creature->Respawn(true);
                         break;
                 }
             }
@@ -146,6 +157,10 @@ class instance_temple_of_ahnqiraj : public InstanceMapScript
                         return VeknilashGUID;
                     case DATA_VISCIDUS:
                         return ViscidusGUID;
+                    case DATA_OURO:
+                        return OuroGUID;
+                    case DATA_OURO_SPAWNER:
+                        return OuroSpawnerGUID;
                 }
                 return ObjectGuid::Empty;
             }                                                       // end GetData64
@@ -173,6 +188,12 @@ class instance_temple_of_ahnqiraj : public InstanceMapScript
             {
                 if (!InstanceScript::SetBossState(type, state))
                     return false;
+
+                // a wipe on Ouro brings his spawner back so the fight can be started again
+                if (type == DATA_OURO && state == FAIL)
+                    if (Creature* spawner = instance->GetCreature(OuroSpawnerGUID))
+                        if (!spawner->IsAlive())
+                            spawner->Respawn(true);
 
                 return true;
             }
