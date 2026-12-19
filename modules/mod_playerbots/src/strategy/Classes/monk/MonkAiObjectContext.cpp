@@ -201,6 +201,7 @@ public:
         creators["surging mist on party"] = &MonkActionFactoryInternal::surging_mist_on_party;
         creators["mana tea"] = &MonkActionFactoryInternal::mana_tea;
         creators["detox"] = &MonkActionFactoryInternal::detox;
+        creators["resuscitate"] = &MonkActionFactoryInternal::resuscitate;
         // #194 (S8): Thunder Focus Tea + the Chi-gated "uplift on party".
         creators["thunder focus tea"] = &MonkActionFactoryInternal::thunder_focus_tea;
         creators["uplift on party"] = &MonkActionFactoryInternal::uplift_on_party;
@@ -272,6 +273,7 @@ private:
     static Action* surging_mist_on_party(PlayerbotAI* botAI) { return new CastSurgingMistOnPartyAction(botAI); }
     static Action* mana_tea(PlayerbotAI* botAI) { return new CastManaTeaAction(botAI); }
     static Action* detox(PlayerbotAI* botAI) { return new CastDetoxAction(botAI); }
+    static Action* resuscitate(PlayerbotAI* botAI) { return new CastResuscitateAction(botAI); }
     static Action* thunder_focus_tea(PlayerbotAI* botAI) { return new CastThunderFocusTeaAction(botAI); }
     static Action* uplift_on_party(PlayerbotAI* botAI) { return new CastUpliftOnPartyAction(botAI); }
 

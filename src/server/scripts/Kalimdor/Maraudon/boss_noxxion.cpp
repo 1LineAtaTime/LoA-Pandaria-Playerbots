@@ -31,6 +31,11 @@ enum Spells
     SPELL_UPPERCUT              = 22916
 };
 
+enum Creatures
+{
+    NPC_ZAETARS_SPIRIT          = 12238  // a turn-in of Servants of Theradras (27698)
+};
+
 class boss_noxxion : public CreatureScript
 {
 public:
@@ -61,6 +66,12 @@ public:
         }
 
         void JustEngagedWith(Unit* /*who*/) override { }
+
+        void JustDied(Unit* /*killer*/) override
+        {
+            // Stays for the life of the instance, like the Spirits Lord Vyletongue and Razorlash leave (SmartAI).
+            me->SummonCreature(NPC_ZAETARS_SPIRIT, *me, TEMPSUMMON_MANUAL_DESPAWN);
+        }
 
         void SummonAdds(Unit* victim)
         {

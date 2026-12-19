@@ -219,6 +219,7 @@ void AddSC_boss_sulfuron();
 void AddSC_boss_majordomo();
 void AddSC_boss_ragnaros();
 void AddSC_instance_molten_core();
+void AddSC_molten_core();
 void AddSC_instance_ragefire_chasm();        //Ragefire Chasm
 void AddSC_boss_adarogg();
 void AddSC_boss_dark_shaman_koranthal();
@@ -1271,6 +1272,7 @@ void AddEasternKingdomsScripts()
     AddSC_boss_majordomo();
     AddSC_boss_ragnaros();
     AddSC_instance_molten_core();
+    AddSC_molten_core();
     AddSC_instance_ragefire_chasm();        //Ragefire Chasm
     AddSC_boss_adarogg();
     AddSC_boss_dark_shaman_koranthal();
