@@ -92,7 +92,8 @@ enum CreatureIds
     NPC_FORGEMASTER_STALKER                     = 36495,
     NPC_EXPLODING_ORB                           = 36610,
     NPC_YMIRJAR_DEATHBRINGER                    = 36892,
-    NPC_ICY_BLAST                               = 36731
+    NPC_ICY_BLAST                               = 36731,
+    NPC_FALLEN_WARRIOR_CAVE                     = 36841
 };
 
 enum GameObjectIds

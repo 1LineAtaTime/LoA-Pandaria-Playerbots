@@ -29,7 +29,17 @@ enum Spells
     SPELL_ECK_BITE                                = 55813, // Eck bites down hard, inflicting 150% of his normal damage to an enemy.
     SPELL_ECK_SPIT                                = 55814, // Eck spits toxic bile at enemies in a cone in front of him, inflicting 2970 Nature damage and draining 220 mana every 1 sec for 3 sec.
     SPELL_ECK_SPRING_1                            = 55815, // Eck leaps at a distant target.  --> Drops aggro and charges a random player. Tank can simply taunt him back.
-    SPELL_ECK_SPRING_2                            = 55837  // Eck leaps at a distant target.
+    SPELL_ECK_SPRING_2                            = 55837, // Eck leaps at a distant target.
+
+    // Ruins Dweller
+    SPELL_DWELLER_SPRING                          = 55652,
+    SPELL_DWELLER_REGURGITATE                     = 55643
+};
+
+enum DwellerEvents
+{
+    EVENT_DWELLER_SPRING                          = 1,
+    EVENT_DWELLER_REGURGITATE                     = 2
 };
 
 static Position EckSpawnPoint = 
@@ -155,8 +165,59 @@ class npc_ruins_dweller : public CreatureScript
             }
 
             InstanceScript* instance;
+            EventMap events;
 
-            void JustDied(Unit* /*killer*/)
+            void Reset() override
+            {
+                events.Reset();
+            }
+
+            void JustEngagedWith(Unit* /*who*/) override
+            {
+                events.ScheduleEvent(EVENT_DWELLER_REGURGITATE, urand(2000, 7000));
+                events.ScheduleEvent(EVENT_DWELLER_SPRING, urand(10000, 15000));
+            }
+
+            // Spring leaps onto someone else and the dweller keeps attacking whoever it landed on
+            void SpellHitTarget(Unit* target, SpellInfo const* spell) override
+            {
+                if (spell->Id != SPELL_DWELLER_SPRING)
+                    return;
+
+                DoResetThreat();
+                me->GetThreatManager().AddThreat(target, 100.0f);
+            }
+
+            void UpdateAI(uint32 diff) override
+            {
+                if (!UpdateVictim())
+                    return;
+
+                events.Update(diff);
+
+                if (me->HasUnitState(UNIT_STATE_CASTING))
+                    return;
+
+                while (uint32 eventId = events.ExecuteEvent())
+                {
+                    switch (eventId)
+                    {
+                        case EVENT_DWELLER_REGURGITATE:
+                            DoCastVictim(SPELL_DWELLER_REGURGITATE);
+                            events.ScheduleEvent(EVENT_DWELLER_REGURGITATE, urand(8000, 14000));
+                            break;
+                        case EVENT_DWELLER_SPRING:
+                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1, 30.0f, true))
+                                DoCast(target, SPELL_DWELLER_SPRING);
+                            events.ScheduleEvent(EVENT_DWELLER_SPRING, urand(10000, 15000));
+                            break;
+                    }
+                }
+
+                DoMeleeAttackIfReady();
+            }
+
+            void JustDied(Unit* /*killer*/) override
             {
                 if (instance)
                 {
