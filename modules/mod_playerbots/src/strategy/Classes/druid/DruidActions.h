@@ -86,6 +86,8 @@ class CastRebirthAction : public ResurrectPartyMemberAction
 public:
     CastRebirthAction(PlayerbotAI* botAI) : ResurrectPartyMemberAction(botAI, "rebirth") {}
 
+    // Tank > healer > dps among the dead in range (PartyMemberToRebirth), instead of the out-of-combat order.
+    std::string const GetTargetName() override { return "party member to rebirth"; }
     NextAction** getPrerequisites() override;
     bool isUseful() override;
 };

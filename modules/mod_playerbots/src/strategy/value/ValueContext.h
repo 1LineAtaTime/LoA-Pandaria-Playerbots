@@ -241,6 +241,7 @@ public:
         // #163 S8 (AC parity): the manual-set list "focus heal targets" (chat command) writes to.
         creators["focus heal targets"] = &ValueContext::focus_heal_targets;
         creators["party member to resurrect"] = &ValueContext::party_member_to_resurrect;
+        creators["party member to rebirth"] = &ValueContext::party_member_to_rebirth;
         creators["party member to dispel"] = &ValueContext::party_member_to_dispel;
         creators["party member to protect"] = &ValueContext::party_member_to_protect;
 
@@ -515,6 +516,7 @@ private:
     static UntypedValue* healer_low_mana(PlayerbotAI* botAI) { return new HealerLowMana(botAI); }
     static UntypedValue* party_member_snared_target(PlayerbotAI* botAI) { return new PartyMemberSnaredTargetValue(botAI); }
     static UntypedValue* party_member_to_resurrect(PlayerbotAI* botAI) { return new PartyMemberToResurrect(botAI); }
+    static UntypedValue* party_member_to_rebirth(PlayerbotAI* botAI) { return new PartyMemberToRebirth(botAI); }
     static UntypedValue* party_member_to_dispel(PlayerbotAI* botAI) { return new PartyMemberToDispel(botAI); }
     static UntypedValue* party_member_to_protect(PlayerbotAI* botAI) { return new PartyMemberToProtect(botAI); }
 
