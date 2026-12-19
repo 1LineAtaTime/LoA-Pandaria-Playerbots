@@ -340,13 +340,32 @@ class npc_fallen_warrior : public CreatureScript
 
         struct npc_fallen_warriorAI: public ScriptedAI
         {
-            npc_fallen_warriorAI(Creature* creature) : ScriptedAI(creature) { }
+            npc_fallen_warriorAI(Creature* creature) : ScriptedAI(creature)
+            {
+                instance = creature->GetInstanceScript();
+            }
 
+            InstanceScript* instance;
             EventMap events;
+
+            // The Fallen Warriors in the icy tunnel before Tyrannus count for Don't Look Up (heroic)
+            bool IsCaveGuardian() const
+            {
+                return instance && me->GetEntry() == NPC_FALLEN_WARRIOR_CAVE && GetDifficulty() == DUNGEON_DIFFICULTY_HEROIC;
+            }
 
             void Reset() override
             {
                 events.Reset();
+
+                if (IsCaveGuardian())
+                    instance->SetGuidData(DATA_CAVE_GUARDIAN_SPAWN, me->GetGUID());
+            }
+
+            void JustDied(Unit* /*killer*/) override
+            {
+                if (IsCaveGuardian())
+                    instance->SetGuidData(DATA_CAVE_GUARDIAN_KILL, me->GetGUID());
             }
 
             void JustEngagedWith(Unit* /*who*/) override

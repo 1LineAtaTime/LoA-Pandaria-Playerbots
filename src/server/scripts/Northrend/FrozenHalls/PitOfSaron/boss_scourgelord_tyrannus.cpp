@@ -622,40 +622,6 @@ class spell_ice_shards : public SpellScriptLoader
         }
 };
 
-class npc_icy_cave_guardian : public CreatureScript
-{
-    public:
-        npc_icy_cave_guardian() : CreatureScript("npc_icy_cave_guardian") { }
-
-        struct npc_icy_cave_guardianAI : public ScriptedAI
-        {
-            npc_icy_cave_guardianAI(Creature* creature) : ScriptedAI(creature)
-            {
-                instance = creature->GetInstanceScript();
-            }
-
-            InstanceScript* instance;
-
-            void Reset() override
-            {
-                if (GetDifficulty() == DUNGEON_DIFFICULTY_HEROIC)
-                    instance->SetGuidData(DATA_CAVE_GUARDIAN_SPAWN, me->GetGUID());
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                if (GetDifficulty() == DUNGEON_DIFFICULTY_HEROIC)
-                    instance->SetGuidData(DATA_CAVE_GUARDIAN_KILL, me->GetGUID());
-            }
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new npc_icy_cave_guardianAI(creature);
-        }
-};
-
-
 void AddSC_boss_tyrannus()
 {
     new boss_tyrannus();
@@ -665,5 +631,4 @@ void AddSC_boss_tyrannus()
     new at_tyrannus_event_starter();
     new npc_tyrannus_icicle();
     new spell_ice_shards();
-    new npc_icy_cave_guardian();
 }
