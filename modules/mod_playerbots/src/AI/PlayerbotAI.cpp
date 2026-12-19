@@ -2264,8 +2264,7 @@ void PlayerbotAI::UpdateAIGroupMaster()
 
         if (newMaster && (!master || master != newMaster) && bot != newMaster)
         {
-            master = newMaster;
-            botAI->SetMaster(newMaster);
+            SetMaster(newMaster);
             botAI->ResetStrategies();
 
             // ResetStrategies() rebuilds from AiFactory, which deliberately omits "follow" while the
@@ -3019,6 +3018,20 @@ bool PlayerbotAI::IsInRealGuild()
         return false;
 
     return PlayerbotGuildMgr::instance().IsRealGuild(bot->GetGuildId());
+}
+
+void PlayerbotAI::SetMaster(Player* newMaster)
+{
+    masterGuid = newMaster ? newMaster->GetGUID() : ObjectGuid::Empty;
+    master = newMaster;
+}
+
+void PlayerbotAI::DetachDisconnectedMaster()
+{
+    // The group leader can log out before the bot's owner dismisses it.
+    // Never read the cached pointer to recover its GUID, even on a relog.
+    if (master && ObjectAccessor::FindConnectedPlayer(masterGuid) != master)
+        SetMaster(nullptr);
 }
 
 bool PlayerbotAI::HasActivePlayerMaster()

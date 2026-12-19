@@ -382,6 +382,11 @@ void PlayerbotHolder::LogoutPlayerBot(ObjectGuid guid)
         if (!botAI)
             return;
 
+        WorldSession* botWorldSessionPtr = bot->GetSession();
+        if (!botWorldSessionPtr)
+            return;
+
+        botAI->DetachDisconnectedMaster();
         Group* group = bot->GetGroup();
         if (group && !bot->InBattleground() && !bot->InBattlegroundQueue() && botAI->HasActivePlayerMaster())
         {
@@ -391,7 +396,6 @@ void PlayerbotHolder::LogoutPlayerBot(ObjectGuid guid)
         TC_LOG_INFO("playerbots", "Bot %s logging out", bot->GetName().c_str());
         bot->SaveToDB(false);
 
-        WorldSession* botWorldSessionPtr = bot->GetSession();
         WorldSession* masterWorldSessionPtr = nullptr;
 
         if (botWorldSessionPtr->isLogingOut())
@@ -480,7 +484,9 @@ void PlayerbotHolder::DisablePlayerBot(ObjectGuid guid)
         {
             return;
         }
-        botAI->TellMaster("Goodbye!");
+        botAI->DetachDisconnectedMaster();
+        if (botAI->GetMaster())
+            botAI->TellMaster("Goodbye!");
         bot->StopMoving();
         bot->GetMotionMaster()->Clear();
 
