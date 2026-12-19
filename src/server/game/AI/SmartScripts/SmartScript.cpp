@@ -3754,6 +3754,9 @@ void SmartScript::OnUpdate(uint32 const diff)
     bool needCleanup = true;
     if (!mTimedActionList.empty())
     {
+        // SetScript9 (action 80/87/88 reaching this script again, e.g. from a nested LoS event) replaces
+        // mTimedActionList; doing that under this iterator leaves it dangling. Defer it until the loop is done.
+        mUpdatingTimedActionList = true;
         for (SmartAIEventList::iterator i = mTimedActionList.begin(); i != mTimedActionList.end(); ++i)
         {
             if ((*i).enableTimed)
@@ -3762,6 +3765,13 @@ void SmartScript::OnUpdate(uint32 const diff)
                 needCleanup = false;
             }
         }
+        mUpdatingTimedActionList = false;
+    }
+    if (mPendingTimedActionList)
+    {
+        mPendingTimedActionList = false;
+        SetScript9(mPendingTimedActionListEntry, mPendingTimedActionListTimerType);
+        needCleanup = false;
     }
     if (needCleanup)
         mTimedActionList.clear();
@@ -4024,6 +4034,19 @@ ObjectList* SmartScript::GetTargetList(uint32 id, WorldObject const* scriptTrigg
 
 void SmartScript::SetScript9(SmartScriptHolder& e, uint32 entry)
 {
+    SetScript9(entry, e.action.timedActionList.timerType);
+}
+
+void SmartScript::SetScript9(uint32 entry, uint32 timerType)
+{
+    if (mUpdatingTimedActionList)
+    {
+        mPendingTimedActionList = true;
+        mPendingTimedActionListEntry = entry;
+        mPendingTimedActionListTimerType = timerType;
+        return;
+    }
+
     mTimedActionList.clear();
     mTimedActionList = sSmartScriptMgr->GetScript(entry, SMART_SCRIPT_TYPE_TIMED_ACTIONLIST);
     if (mTimedActionList.empty())
@@ -4032,11 +4055,11 @@ void SmartScript::SetScript9(SmartScriptHolder& e, uint32 entry)
     {
         i->enableTimed = i == mTimedActionList.begin();//enable processing only for the first action
 
-        if (e.action.timedActionList.timerType == 0)
+        if (timerType == 0)
             i->event.type = SMART_EVENT_UPDATE_OOC;
-        else if (e.action.timedActionList.timerType == 1)
+        else if (timerType == 1)
             i->event.type = SMART_EVENT_UPDATE_IC;
-        else if (e.action.timedActionList.timerType > 1)
+        else if (timerType > 1)
             i->event.type = SMART_EVENT_UPDATE;
 
         InitTimer((*i));
