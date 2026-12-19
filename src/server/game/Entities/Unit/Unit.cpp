@@ -3636,8 +3636,16 @@ void Unit::_UpdateAutoRepeatSpell()
     // castroutine
     if (isAttackReady(RANGED_ATTACK) && m_currentSpells[CURRENT_AUTOREPEAT_SPELL]->getState() != SPELL_STATE_PREPARING)
     {
-        // Check if able to cast
-        SpellCastResult result = m_currentSpells[CURRENT_AUTOREPEAT_SPELL]->CheckCast(true);
+        // The previous shot's target may have left the map between ranged attacks.
+        Spell* autoRepeat = m_currentSpells[CURRENT_AUTOREPEAT_SPELL];
+        autoRepeat->UpdatePointers();
+        if (autoRepeat->m_targets.GetUnitTargetGUID() && !autoRepeat->m_targets.GetUnitTarget())
+        {
+            InterruptSpell(CURRENT_AUTOREPEAT_SPELL);
+            return;
+        }
+
+        SpellCastResult result = autoRepeat->CheckCast(true);
         if (result != SPELL_CAST_OK)
         {
             if (spellProto->Id != HUNTER_AUTOSHOOT)
