@@ -16,6 +16,7 @@
 */
 
 #include "ScriptMgr.h"
+#include "CombatAI.h"
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
 #include "ScriptedEscortAI.h"
@@ -3387,6 +3388,69 @@ class npc_wounded_pilot : public CreatureScript
         }
 };
 
+// Flight Training: Ring Round-Up. A private circuit east of the Arboretum.
+static Position const CloudRingPositions[] =
+{
+    { 1630.0f, -2680.0f, 164.0f, 4.94f },
+    { 1645.0f, -2725.0f, 180.0f, 5.03f },
+    { 1660.0f, -2770.0f, 198.0f, 4.87f },
+    { 1660.0f, -2815.0f, 204.0f, 4.35f },
+    { 1630.0f, -2850.0f, 197.0f, 3.68f },
+    { 1585.0f, -2860.0f, 185.0f, 2.90f },
+    { 1550.0f, -2830.0f, 178.0f, 1.99f },
+    { 1545.0f, -2780.0f, 174.0f, 1.46f },
+    { 1560.0f, -2730.0f, 167.0f, 1.15f },
+    { 1585.0f, -2690.0f, 165.0f, 1.00f },
+};
+
+class npc_windblade_training_serpent : public CreatureScript
+{
+public:
+    npc_windblade_training_serpent() : CreatureScript("npc_windblade_training_serpent") { }
+
+    struct TrainingAI : public VehicleAI
+    {
+        explicit TrainingAI(Creature* creature) : VehicleAI(creature), rings(creature) { }
+
+        SummonList rings;
+
+        void OnSpellClick(Unit* clicker, bool& result) override
+        {
+            Player* player = clicker->ToPlayer();
+            if (!player || player->GetGUID() != me->GetPrivateObjectOwner() || player->GetVehicle() ||
+                player->GetQuestStatus(QUEST_RING_ROUND_UP) != QUEST_STATUS_INCOMPLETE ||
+                me->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE) || !me->IsWithinDistInMap(player, INTERACTION_DISTANCE))
+                return;
+
+            player->EnterVehicle(me, 0);
+            result = true;
+        }
+
+        void PassengerBoarded(Unit* passenger, int8 /*seat*/, bool apply) override
+        {
+            if (!apply)
+            {
+                rings.DespawnAll();
+                me->DespawnOrUnsummon(1000);
+                return;
+            }
+
+            me->SetCanFly(true);
+            me->SetAlwaysAllowPitching(true);
+            me->SetSpeed(MOVE_FLIGHT, 2.0f);
+            for (Position const& pos : CloudRingPositions)
+                if (TempSummon* ring = me->SummonCreature(NPC_CLOUD_RING, pos, TEMPSUMMON_TIMED_DESPAWN, 10min, 0, passenger->GetGUID()))
+                    rings.Summon(ring);
+        }
+    };
+
+    CreatureAI* GetAI(Creature* creature) const override
+    {
+        // The phase-two cinematic also summons 58528, without a vehicle kit.
+        return creature->GetVehicleKit() ? new TrainingAI(creature) : nullptr;
+    }
+};
+
 // Instructor Bladewind 58420
 class npc_instructor_bladewind : public CreatureScript
 {
@@ -3397,7 +3461,9 @@ class npc_instructor_bladewind : public CreatureScript
         {
             player->PlayerTalkClass->ClearMenus();
 
-            if (action == GOSSIP_ACTION_INFO_DEF + 1)
+            if (action == GOSSIP_ACTION_INFO_DEF + 2 && player->GetQuestStatus(QUEST_RING_ROUND_UP) == QUEST_STATUS_INCOMPLETE)
+                CallSerpent(player);
+            else if (action == GOSSIP_ACTION_INFO_DEF + 1)
                 player->GetSceneMgr().PlayScene(218);
 
             player->CLOSE_GOSSIP_MENU();
@@ -3410,10 +3476,12 @@ class npc_instructor_bladewind : public CreatureScript
             if (creature->IsQuestGiver())
                 player->PrepareQuestMenu(creature->GetGUID());
 
-            if (player->GetQuestStatus(QUEST_GROW_LIKE_WEEDS) != QUEST_STATUS_INCOMPLETE)
+            if (player->GetQuestStatus(QUEST_RING_ROUND_UP) == QUEST_STATUS_INCOMPLETE)
+                player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "I need my cloud serpent.", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 2);
+            else if (player->GetQuestStatus(QUEST_GROW_LIKE_WEEDS) == QUEST_STATUS_INCOMPLETE)
+                player->ADD_GOSSIP_ITEM_DB(player->GetDefaultGossipMenuForSource(creature), 0, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 1);
+            else
                 return false;
-
-            player->ADD_GOSSIP_ITEM_DB(player->GetDefaultGossipMenuForSource(creature), 0, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 1);
 
             player->SEND_GOSSIP_MENU(player->GetGossipTextId(creature), creature->GetGUID());
             return true;
@@ -3421,34 +3489,49 @@ class npc_instructor_bladewind : public CreatureScript
 
         bool OnQuestAccept(Player* player, Creature* creature, Quest const* quest) override
         {
-            if (player->GetQuestStatus(QUEST_RING_ROUND_UP) != QUEST_STATUS_INCOMPLETE)
-                return false;
-
-            creature->AI()->Talk(TALK_INTRO);
-
-            if (TempSummon* serpent = player->SummonCreature(NPC_GOLDEN_CLOUD_SERPENT, MySerpentRidingPath[0], TEMPSUMMON_TIMED_DESPAWN, Milliseconds(60 * IN_MILLISECONDS)))
+            if (quest->GetQuestId() == QUEST_RING_ROUND_UP)
             {
-                serpent->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-
-                Movement::MoveSplineInit init(serpent);
-                for (auto itr : MySerpentRidingPath)
-                    init.Path().push_back(G3D::Vector3(itr.GetPositionX(), itr.GetPositionY(), itr.GetPositionZ()));
-
-                init.SetSmooth();
-                init.SetUncompressed();
-                init.Launch();
-
-                uint32 delay = 0;
-                serpent->m_Events.Schedule(delay += serpent->GetSplineDuration(), 1, [serpent]()
-                {
-                    serpent->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-                    serpent->OverrideInhabitType(INHABIT_GROUND);
-                    serpent->UpdateMovementFlags();
-                });
-
+                creature->AI()->Talk(TALK_INTRO);
+                CallSerpent(player);
             }
-
             return false;
+        }
+
+        static void CallSerpent(Player* player)
+        {
+            if (player->GetVehicle())
+                return;
+
+            std::list<Creature*> nearby;
+            GetCreatureListWithEntryInGrid(nearby, player, NPC_GOLDEN_CLOUD_SERPENT, 60.0f);
+            for (Creature* serpent : nearby)
+                if (serpent->GetPrivateObjectOwner() == player->GetGUID())
+                    return;
+
+            // War Serpent vehicle 1968 has a player-controlled, freely exitable seat.
+            TempSummon* serpent = player->SummonCreature(NPC_GOLDEN_CLOUD_SERPENT, MySerpentRidingPath[0],
+                TEMPSUMMON_MANUAL_DESPAWN, 0ms, 1968, player->GetGUID());
+            if (!serpent)
+                return;
+
+            serpent->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+            Movement::MoveSplineInit init(serpent);
+            for (Position const& pos : MySerpentRidingPath)
+                init.Path().push_back(G3D::Vector3(pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ()));
+
+            init.SetSmooth();
+            init.SetUncompressed();
+            init.Launch();
+            serpent->m_Events.Schedule(serpent->GetSplineDuration(), 1, [serpent]()
+            {
+                serpent->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+                serpent->SetFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK);
+            });
+            serpent->m_Events.Schedule(60000, 1, [serpent]()
+            {
+                if (!serpent->GetCharmerGUID())
+                    serpent->DespawnOrUnsummon();
+            });
         }
 };
 
@@ -3514,8 +3597,8 @@ class npc_cloud_ring_denrarium : public CreatureScript
                 me->m_Events.Schedule(delay += 1000, 1, [this]()
                 {
                     me->SetDisplayId(16946);
-                    DoCast(me, SPELL_CLOUD_RING_VISUAL);
-                    DoCast(me, SPELL_CLOUD_RING_AREATRIGGER);
+                    DoCast(me, SPELL_CLOUD_RING_VISUAL, true);
+                    DoCast(me, SPELL_CLOUD_RING_AREATRIGGER, true);
                 });
             }
 
@@ -4508,7 +4591,13 @@ class sat_jade_forest_cloud_ring : public IAreaTriggerOnce
 {
     bool CheckTriggering(WorldObject* object) override
     {
-        return object && object->ToPlayer() && object->ToPlayer()->IsAlive() && object->ToPlayer()->GetQuestStatus(30144) == QUEST_STATUS_INCOMPLETE;
+        Player* player = object ? object->ToPlayer() : nullptr;
+        if (!player || !player->IsAlive() || player->GetQuestStatus(QUEST_RING_ROUND_UP) != QUEST_STATUS_INCOMPLETE)
+            return false;
+
+        Unit* serpent = player->GetVehicleBase();
+        return serpent && serpent->GetEntry() == NPC_GOLDEN_CLOUD_SERPENT && GetCaster() &&
+            GetCaster()->GetPrivateObjectOwner() == player->GetGUID();
     }
 
     void OnTrigger(WorldObject* target) override
@@ -4909,6 +4998,7 @@ void AddSC_jade_forest()
     new spell_q29637();
     new npc_rumpus_spawn();
     new npc_wounded_pilot();
+    new npc_windblade_training_serpent();
     new npc_instructor_bladewind();
     new npc_instructor_windblade_cutscene();
     new npc_cloud_ring_denrarium();
