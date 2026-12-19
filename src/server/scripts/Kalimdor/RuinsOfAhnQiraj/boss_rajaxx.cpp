@@ -62,8 +62,10 @@ enum Events
 enum RajaxxMisc
 {
     FACTION_CENARION_CIRCLE     = 609,
-    // "Rajaxx Event - Bonus Cenarion Faction" (26342) is a server-side spell missing from the 5.4.8 data:
-    // every player gets 45 Cenarion Circle reputation for Andorov and for each Kaldorei Elite still alive
+    // AzerothCore casts "Rajaxx Event - Bonus Cenarion Faction" (26342) on every player once for Andorov and
+    // once for each Kaldorei Elite still alive (boss_rajaxx JustDied). AC defines it in spell_dbc as
+    // SPELL_EFFECT_REPUTATION, base points 44 + 1 = 45, faction 609. The spell is missing from the 5.4.8
+    // data, so the script grants the same reputation directly.
     REPUTATION_BONUS_PER_ALLY   = 45
 };
 
@@ -143,7 +145,6 @@ class boss_rajaxx : public CreatureScript
                             break;
                         case EVENT_THUNDERCRASH:
                             DoCast(me, SPELL_THUNDERCRASH);
-                            me->GetThreatManager().ResetAllThreat();
                             events.ScheduleEvent(EVENT_THUNDERCRASH, 21000);
                             break;
                         default:
