@@ -15,6 +15,7 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include "MoveSpline.h"
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "Object.h"
@@ -716,6 +717,7 @@ struct npc_darnell : public ScriptedAI
         m_method = TirisfalGlades::DARNELL_METHOD_00;
         // #825: these were left uninitialised when the owner is not on the quest; MoveInLineOfSight reads m_arrived
         m_arrived = false;
+        m_pointId = 0;
         m_counter = TirisfalGlades::COUNTER_0;
         m_FoundGround = false;
         m_ItemsFound = false;
@@ -752,7 +754,9 @@ struct npc_darnell : public ScriptedAI
         if (!CheckPlayerValid())
             return;
 
-        if (type == MovementGeneratorType::POINT_MOTION_TYPE)
+        // Only the point he was last sent to counts; a stale or failed move must not read as "arrived" (that sends him
+        // back to following the player, see MoveInLineOfSight).
+        if (type == MovementGeneratorType::POINT_MOTION_TYPE && id == m_pointId && me->GetExactDist2d(&m_destination) < 5.0f)
             m_arrived = true;
     }
 
@@ -788,6 +792,18 @@ struct npc_darnell : public ScriptedAI
             StartAnimation();
         }
         else m_timer -= diff;
+    }
+
+    // Summon properties make him follow the player on spawn. MovePoint replaces that follow, but when the path to the
+    // point comes back without a usable spline the generator ends at once, MovementInform reports "arrived" and
+    // MoveInLineOfSight puts him back on the player. Retry as a straight line, and only count the arrival if he is there.
+    void StartPoint(uint32 id, float x, float y, float z)
+    {
+        m_pointId = id;
+        m_destination.Relocate(x, y, z);
+        me->GetMotionMaster()->MovePoint(id, x, y, z, true);
+        if (me->movespline->Finalized())
+            me->GetMotionMaster()->MovePoint(id, x, y, z, false);
     }
 
     void StartAnimation()
@@ -828,7 +844,7 @@ struct npc_darnell : public ScriptedAI
         if (m_counter >= TirisfalGlades::COUNTER_10)
         {
             Talk(TirisfalGlades::DARNELL_TEXT_02, m_player);
-            me->GetMotionMaster()->MovePoint(TirisfalGlades::DARNELL_MOVE_POINT_01, 1665.368896f, 1662.722656f, 141.850983f);
+            StartPoint(TirisfalGlades::DARNELL_MOVE_POINT_01, 1665.368896f, 1662.722656f, 141.850983f);
             m_path = TirisfalGlades::DARNELL_PATH_01;
             m_arrived = false;
             m_counter = TirisfalGlades::COUNTER_0;
@@ -845,7 +861,7 @@ struct npc_darnell : public ScriptedAI
         if (m_counter >= TirisfalGlades::COUNTER_10)
         {
             Talk(TirisfalGlades::DARNELL_TEXT_03);
-            me->GetMotionMaster()->MovePoint(TirisfalGlades::DARNELL_MOVE_POINT_02, 1642.761963f, 1662.547729f, 132.477753f);
+            StartPoint(TirisfalGlades::DARNELL_MOVE_POINT_02, 1642.761963f, 1662.547729f, 132.477753f);
             m_path = TirisfalGlades::DARNELL_PATH_02;
             m_arrived = false;
             m_counter = TirisfalGlades::COUNTER_0;
@@ -862,7 +878,7 @@ struct npc_darnell : public ScriptedAI
         if (m_counter >= TirisfalGlades::COUNTER_10)
         {
             Talk(TirisfalGlades::DARNELL_TEXT_03);
-            me->GetMotionMaster()->MovePoint(TirisfalGlades::DARNELL_MOVE_POINT_03, 1642.498779f, 1677.809937f, 126.932129f);
+            StartPoint(TirisfalGlades::DARNELL_MOVE_POINT_03, 1642.498779f, 1677.809937f, 126.932129f);
             m_path = TirisfalGlades::DARNELL_PATH_03;
             m_arrived = false;
             m_counter = TirisfalGlades::COUNTER_0;
@@ -879,7 +895,7 @@ struct npc_darnell : public ScriptedAI
         if (m_counter >= TirisfalGlades::COUNTER_10)
         {
             Talk(TirisfalGlades::DARNELL_TEXT_03);
-            me->GetMotionMaster()->MovePoint(TirisfalGlades::DARNELL_MOVE_POINT_04, 1656.714478f, 1678.538330f, 120.718788f);
+            StartPoint(TirisfalGlades::DARNELL_MOVE_POINT_04, 1656.714478f, 1678.538330f, 120.718788f);
             m_path = TirisfalGlades::DARNELL_PATH_04;
             m_arrived = false;
             m_counter = TirisfalGlades::COUNTER_0;
@@ -925,7 +941,7 @@ struct npc_darnell : public ScriptedAI
     {
         if (m_path != TirisfalGlades::DARNELL_PATH_08)
         {
-            me->GetMotionMaster()->MovePoint(TirisfalGlades::DARNELL_MOVE_POINT_08, 1664.128052f, 1679.201294f, 120.530205f);
+            StartPoint(TirisfalGlades::DARNELL_MOVE_POINT_08, 1664.128052f, 1679.201294f, 120.530205f);
             m_arrived = false;
             m_path = TirisfalGlades::DARNELL_PATH_08;
         }
@@ -943,22 +959,22 @@ struct npc_darnell : public ScriptedAI
             switch (urand(TirisfalGlades::DARNELL_MOVE_EVENT_01, TirisfalGlades::DARNELL_MOVE_EVENT_04))
             {
                 case TirisfalGlades::DARNELL_MOVE_EVENT_01:
-                    me->GetMotionMaster()->MovePoint(TirisfalGlades::DARNELL_MOVE_POINT_04, 1663.849609f, 1694.495239f, 120.719284f);
+                    StartPoint(TirisfalGlades::DARNELL_MOVE_POINT_04, 1663.849609f, 1694.495239f, 120.719284f);
                     m_arrived = false;
                     m_path = TirisfalGlades::DARNELL_PATH_04;
                     break;
                 case TirisfalGlades::DARNELL_MOVE_EVENT_02:
-                    me->GetMotionMaster()->MovePoint(TirisfalGlades::DARNELL_MOVE_POINT_05, 1672.939331f, 1668.029541f, 120.719307f);
+                    StartPoint(TirisfalGlades::DARNELL_MOVE_POINT_05, 1672.939331f, 1668.029541f, 120.719307f);
                     m_arrived = false;
                     m_path = TirisfalGlades::DARNELL_PATH_05;
                     break;
                 case TirisfalGlades::DARNELL_MOVE_EVENT_03:
-                    me->GetMotionMaster()->MovePoint(TirisfalGlades::DARNELL_MOVE_POINT_06, 1656.963379f, 1667.456299f, 120.719093f);
+                    StartPoint(TirisfalGlades::DARNELL_MOVE_POINT_06, 1656.963379f, 1667.456299f, 120.719093f);
                     m_arrived = false;
                     m_path = TirisfalGlades::DARNELL_PATH_06;
                     break;
                 case TirisfalGlades::DARNELL_MOVE_EVENT_04:
-                    me->GetMotionMaster()->MovePoint(TirisfalGlades::DARNELL_MOVE_POINT_07, 1656.098999f, 1688.312866f, 120.719093f);
+                    StartPoint(TirisfalGlades::DARNELL_MOVE_POINT_07, 1656.098999f, 1688.312866f, 120.719093f);
                     m_arrived = false;
                     m_path = TirisfalGlades::DARNELL_PATH_07;
                     break;
@@ -1036,6 +1052,8 @@ struct npc_darnell : public ScriptedAI
 
 private:
     bool m_arrived;
+    uint32 m_pointId = 0;
+    Position m_destination;
     uint32 m_counter;
     Position m_OldPosition;
     Position m_player_pos;
@@ -1052,7 +1070,14 @@ private:
     bool RefreshPlayer()
     {
         m_player = m_playerGuid.IsEmpty() ? nullptr : ObjectAccessor::GetPlayer(*me, m_playerGuid);
-        return m_player != nullptr;
+        if (!m_player)
+            return false;
+
+        // Place and position come from the player every tick, not only from MoveInLineOfSight (which does not fire
+        // while he is following and stands next to the player)
+        m_player_pos = m_player->GetPositionAlternate();
+        m_player_area = m_player->GetAreaId();
+        return true;
     }
     bool m_FoundGround;
     bool m_ItemsFound;
