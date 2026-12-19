@@ -127,7 +127,12 @@ void SmartAI::StartPath(bool run/* = false*/, uint32 pathId/* = 0*/, bool repeat
     // guard dropped every "On Just Summoned - Start WP" of summons that aggro on spawn (Angershade/Gharsul 8488, Kalecgos
     // 36689, Civilian Recruit 25220): they never walked their scripted path.
     if (HasEscortState(SMART_ESCORT_ESCORTING))
+    {
+        // the new path replaces the running one: without this EndPath() starts a repeating path again right away, the
+        // LoadPath() below refuses the new path while escorting and the creature keeps looping the old one
+        mCanRepeatPath = false;
         StopPath();
+    }
  
     if (pathId){
         if (!LoadPath(pathId))
