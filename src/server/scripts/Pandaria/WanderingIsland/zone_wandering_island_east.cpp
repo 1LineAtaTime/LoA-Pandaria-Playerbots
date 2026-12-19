@@ -21,64 +21,285 @@
 #include "SpellScript.h"
 #include "Vehicle.h"
 
+// Curse pools of the Singing Pools (frog, skunk, turtle, crane, crocodile curse).
+// Reworked after LegionCore 7.3.5 (wandering_island.cpp, AreaTrigger_at_bassin_curse / checkArea, GPL2): the curse only
+// lands when the player stands in the water of the pool and is not on a vehicle, and it goes away again when the player
+// leaves the pool. Where we differ from LegionCore: the water check repeats every second while the player is inside the
+// trigger (so wading in later still works) and the trigger the player stands in is found by position (our core has no
+// Player::GetLastAreaTrigger).
+// AreaTrigger.dbc (5.4.8) covers four of the pools with two boxes of the same size that share one action set
+// (6986/6987, 6988/6989, 6991/6992, 7011/7012); both boxes of a pair belong to the same pool. LegionCore already treats
+// 6986 as the second frog box.
+namespace CursePool
+{
+    enum Triggers
+    {
+        AREA_FROG_2             = 6986,
+        AREA_FROG               = 6987,
+        AREA_SKUNK              = 6988,
+        AREA_SKUNK_2            = 6989,
+        AREA_CROCODILE          = 6990,
+        AREA_CRANE              = 6991,
+        AREA_CRANE_2            = 6992,
+        AREA_TURTLE_2           = 7011,
+        AREA_TURTLE             = 7012
+    };
+
+    enum Spells
+    {
+        SPELL_FROG              = 102938,
+        SPELL_SKUNK             = 102939,
+        SPELL_TURTLE            = 102940,
+        SPELL_CRANE             = 102941,
+        SPELL_CROCODILE         = 102942
+    };
+
+    constexpr uint32 CurseSpells[5] = { SPELL_FROG, SPELL_SKUNK, SPELL_TURTLE, SPELL_CRANE, SPELL_CROCODILE };
+    constexpr uint32 CurseTriggers[9] = { AREA_FROG, AREA_FROG_2, AREA_SKUNK, AREA_SKUNK_2, AREA_TURTLE, AREA_TURTLE_2,
+        AREA_CRANE, AREA_CRANE_2, AREA_CROCODILE };
+
+    uint32 SpellForTrigger(uint32 triggerId)
+    {
+        switch (triggerId)
+        {
+            case AREA_CRANE:
+            case AREA_CRANE_2:      return SPELL_CRANE;
+            case AREA_SKUNK:
+            case AREA_SKUNK_2:      return SPELL_SKUNK;
+            case AREA_FROG:
+            case AREA_FROG_2:       return SPELL_FROG;
+            case AREA_TURTLE:
+            case AREA_TURTLE_2:     return SPELL_TURTLE;
+            case AREA_CROCODILE:    return SPELL_CROCODILE;
+            default:                return 0;
+        }
+    }
+
+    void RemoveAllSpellsExcept(Player* player, uint32 spellId)
+    {
+        for (uint32 curse : CurseSpells)
+            if (curse != spellId)
+                player->RemoveAurasDueToSpell(curse);
+    }
+
+    // Applies the curse of a trigger once the player is in the water and not on a vehicle; keeps checking each second as long
+    // as the player stays inside the trigger (and the curse is not on yet).
+    class CheckCurseEvent final : public BasicEvent
+    {
+        public:
+            CheckCurseEvent(Player* player, uint32 triggerId) : _player(player), _triggerId(triggerId) { }
+
+        private:
+            bool Execute(uint64 /*time*/, uint32 /*diff*/) final
+            {
+                uint32 spellId = SpellForTrigger(_triggerId);
+                AreaTriggerEntry const* entry = sAreaTriggerStore.LookupEntry(_triggerId);
+                if (!spellId || !entry || !_player->IsInWorld() || !_player->IsAlive() || !_player->IsInAreaTrigger(entry))
+                    return true;
+
+                if (!_player->HasAura(spellId))
+                {
+                    if (!_player->IsOnVehicle() && _player->IsInWater())
+                    {
+                        RemoveAllSpellsExcept(_player, spellId);
+                        _player->AddAura(spellId, _player);
+                    }
+                    _player->m_Events.AddEvent(new CheckCurseEvent(_player, _triggerId), _player->m_Events.CalculateTime(1000));
+                }
+                return true;
+            }
+
+            Player* _player;
+            uint32 _triggerId;
+    };
+
+    void OnEnter(Player* player, uint32 triggerId)
+    {
+        uint32 spellId = SpellForTrigger(triggerId);
+        if (!spellId)
+            return;
+
+        RemoveAllSpellsExcept(player, spellId);
+        if (!player->HasAura(spellId))
+            player->m_Events.AddEvent(new CheckCurseEvent(player, triggerId), player->m_Events.CalculateTime(1000));
+    }
+
+    // The curse stays while the player is still inside the other box of the same pool.
+    void OnLeave(Player* player, uint32 triggerId)
+    {
+        uint32 spellId = SpellForTrigger(triggerId);
+        if (!spellId)
+            return;
+
+        for (uint32 otherId : CurseTriggers)
+            if (otherId != triggerId && SpellForTrigger(otherId) == spellId)
+                if (AreaTriggerEntry const* other = sAreaTriggerStore.LookupEntry(otherId))
+                    if (player->IsInAreaTrigger(other))
+                        return;
+
+        player->RemoveAurasDueToSpell(spellId);
+    }
+
+    // The player left a balance pole: act as if the trigger he stands in was just entered (LegionCore fires its last area
+    // trigger again here).
+    void Refresh(Player* player)
+    {
+        for (uint32 triggerId : CurseTriggers)
+            if (AreaTriggerEntry const* entry = sAreaTriggerStore.LookupEntry(triggerId))
+                if (player->IsInAreaTrigger(entry))
+                {
+                    OnEnter(player, triggerId);
+                    return;
+                }
+    }
+}
+
 class AreaTrigger_at_bassin_curse : public AreaTriggerScript
 {
     public:
         AreaTrigger_at_bassin_curse() : AreaTriggerScript("AreaTrigger_at_bassin_curse") { }
 
-        enum eTriggers
-        {
-            AREA_CRANE              = 6991,
-            AREA_SKUNK              = 6988,
-            AREA_FROG               = 6987,
-            AREA_FROG_EXIT          = 6986,
-            AREA_TURTLE             = 7012,
-            AREA_CROCODILE          = 6990
-        };
-
-        enum eSpells
-        {
-            SPELL_FROG              = 102938,
-            SPELL_SKUNK             = 102939,
-            SPELL_TURTLE            = 102940,
-            SPELL_CRANE             = 102941,
-            SPELL_CROCODILE         = 102942
-        };
-
-        void AddOrRemoveSpell(Player* player, uint32 spellId)
-        {
-            RemoveAllSpellsExcept(player, spellId);
-
-            if (!player->HasAura(spellId))
-            {
-                if (!player->IsOnVehicle())
-                    player->AddAura(spellId, player);
-            }
-            else
-                player->RemoveAurasDueToSpell(spellId);
-        }
-
-        void RemoveAllSpellsExcept(Player* player, uint32 spellId)
-        {
-            uint32 spellTable[5] = {SPELL_FROG, SPELL_SKUNK, SPELL_TURTLE, SPELL_CRANE, SPELL_CROCODILE};
-
-            for (uint8 i = 0; i < 5; ++i)
-                if (spellId != spellTable[i])
-                    player->RemoveAurasDueToSpell(spellTable[i]);
-        }
-
         bool OnTrigger(Player* player, AreaTriggerEntry const* trigger) override
         {
-            switch (trigger->ID)
-            {
-                case AREA_CRANE:     AddOrRemoveSpell(player, SPELL_CRANE);     break;
-                case AREA_SKUNK:     AddOrRemoveSpell(player, SPELL_SKUNK);     break;
-                case AREA_FROG:      AddOrRemoveSpell(player, SPELL_FROG);      break;
-                case AREA_FROG_EXIT: RemoveAllSpellsExcept(player, 0);          break;
-                case AREA_TURTLE:    AddOrRemoveSpell(player, SPELL_TURTLE);    break;
-                case AREA_CROCODILE: AddOrRemoveSpell(player, SPELL_CROCODILE); break;
-            }
+            CursePool::OnEnter(player, trigger->ID);
             return true;
+        }
+
+        bool OnExit(Player* player, AreaTriggerEntry const* trigger) override
+        {
+            CursePool::OnLeave(player, trigger->ID);
+            return true;
+        }
+};
+
+// Balance poles 54993 / 55083 / 57431 / 57626 (LegionCore vehicle_balance_pole, GPL2). Our core does not call the
+// VehicleScript hooks, so this is a creature script that uses the passenger hook of the AI.
+class npc_wi_balance_pole : public CreatureScript
+{
+    public:
+        npc_wi_balance_pole() : CreatureScript("npc_wi_balance_pole") { }
+
+        class KickFrogEvent final : public BasicEvent
+        {
+            public:
+                explicit KickFrogEvent(Unit* passenger) : _passenger(passenger) { }
+
+            private:
+                bool Execute(uint64 /*time*/, uint32 /*diff*/) final
+                {
+                    if (_passenger->IsOnVehicle() && _passenger->HasAura(CursePool::SPELL_FROG))
+                        _passenger->ExitVehicle();
+                    return true;
+                }
+
+                Unit* _passenger;
+        };
+
+        class RefreshCurseEvent final : public BasicEvent
+        {
+            public:
+                explicit RefreshCurseEvent(Player* player) : _player(player) { }
+
+            private:
+                bool Execute(uint64 /*time*/, uint32 /*diff*/) final
+                {
+                    if (_player->IsInWorld() && !_player->IsOnVehicle())
+                        CursePool::Refresh(_player);
+                    return true;
+                }
+
+                Player* _player;
+        };
+
+        struct npc_wi_balance_poleAI : public ScriptedAI
+        {
+            npc_wi_balance_poleAI(Creature* creature) : ScriptedAI(creature) { }
+
+            void PassengerBoarded(Unit* passenger, int8 /*seatId*/, bool apply) override
+            {
+                if (apply)
+                {
+                    // a frog cannot stand on a pole
+                    if (passenger->HasAura(CursePool::SPELL_FROG))
+                        passenger->m_Events.AddEvent(new KickFrogEvent(passenger), passenger->m_Events.CalculateTime(100));
+                }
+                else if (Player* player = passenger->ToPlayer())
+                    player->m_Events.AddEvent(new RefreshCurseEvent(player), player->m_Events.CalculateTime(100));
+            }
+        };
+
+        CreatureAI* GetAI(Creature* creature) const override
+        {
+            return new npc_wi_balance_poleAI(creature);
+        }
+};
+
+// Fe-Feng Firethief 55633: LegionCore smart script (GPL2, two in-combat rows): spell 127940 every 3 s and spell 109104 every
+// 10 s. Spell.dbc / SpellEffect.dbc (5.4.8): 127940 "Shoot" is a 2.5 s cast with 20 yd range that hits the target; 109104
+// "Shoot ALL the fireworks!" is a 2 s aura on the caster itself that fires 109103 at the caster's target.
+class npc_fe_feng_firethief : public CreatureScript
+{
+    public:
+        npc_fe_feng_firethief() : CreatureScript("npc_fe_feng_firethief") { }
+
+        struct npc_fe_feng_firethiefAI : public ScriptedAI
+        {
+            npc_fe_feng_firethiefAI(Creature* creature) : ScriptedAI(creature) { }
+
+            enum
+            {
+                SPELL_FIRETHIEF_CAST    = 127940, // Shoot
+                SPELL_FIRETHIEF_AURA    = 109104  // Shoot ALL the fireworks!
+            };
+
+            void Reset() override
+            {
+                _castTimer = 1000;
+                _auraTimer = 12000;
+            }
+
+            void UpdateAI(uint32 diff) override
+            {
+                if (!UpdateVictim())
+                    return;
+
+                if (_castTimer > diff)
+                    _castTimer -= diff;
+                else
+                    _castTimer = 0;
+
+                if (_auraTimer > diff)
+                    _auraTimer -= diff;
+                else
+                    _auraTimer = 0;
+
+                if (me->HasUnitState(UNIT_STATE_CASTING))
+                    return;
+
+                if (!_auraTimer)
+                {
+                    DoCast(me, SPELL_FIRETHIEF_AURA);
+                    _auraTimer = 10000;
+                    return;
+                }
+
+                if (!_castTimer)
+                {
+                    DoCastVictim(SPELL_FIRETHIEF_CAST);
+                    _castTimer = 3000;
+                    return;
+                }
+
+                DoMeleeAttackIfReady();
+            }
+
+            uint32 _castTimer = 1000;
+            uint32 _auraTimer = 12000;
+        };
+
+        CreatureAI* GetAI(Creature* creature) const override
+        {
+            return new npc_fe_feng_firethiefAI(creature);
         }
 };
 
@@ -511,6 +732,8 @@ class npc_nourished_yak : public CreatureScript
 void AddSC_wandering_island_east()
 {
     new AreaTrigger_at_bassin_curse();
+    new npc_wi_balance_pole();
+    new npc_fe_feng_firethief();
     new npc_tushui_monk();
     new spell_rock_jump();
     new npc_shu_water_spirit();
