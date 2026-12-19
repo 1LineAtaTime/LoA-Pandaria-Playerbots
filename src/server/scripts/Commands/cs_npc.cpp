@@ -1182,10 +1182,18 @@ public:
             return false;
         }
 
+        // unknown ids return nullptr
+        std::vector<uint32> const* phasesInGroup = sDBCManager.GetPhasesForGroup(phaseGroupId);
+        if (!phasesInGroup)
+        {
+            handler->PSendSysMessage("Unknown phase group %u.", phaseGroupId);
+            handler->SetSentErrorMessage(true);
+            return false;
+        }
+
         creature->ClearPhases();
 
         // don't send update here for multiple phases, only send it once after adding all phases
-        std::vector<uint32> const* phasesInGroup = sDBCManager.GetPhasesForGroup(phaseGroupId);
         for (uint32 phaseId : *phasesInGroup)
             creature->SetPhased(phaseId, false, true);
 
