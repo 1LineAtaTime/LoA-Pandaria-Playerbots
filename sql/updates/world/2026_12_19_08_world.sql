@@ -1,6 +1,7 @@
 -- DB/SAI: two Northrend creatures miss one combat ability.
---   25464 Bloodspore Moth (Sholazar Basin): Pollen 45610. 27405 Onslaught Footman (Dragonblight): Unrelenting
+--   25464 Bloodspore Moth (Borean Tundra): Pollen 45610. 27405 Onslaught Footman (Dragonblight): Unrelenting
 --   Onslaught 50713. Source: Wowhead MoP Classic abilities; timers from 4.3.4 sniff data.
+--   Pollen is also scripted for 25464 in the 3.3.5 databases of TrinityCore (TDB 335.26091) and CMaNGOS.
 -- Rollback: DELETE FROM `smart_scripts` WHERE `source_type`=0 AND ((`entryorguid`=25464 AND `id`=1) OR
 --   (`entryorguid`=27405 AND `id`=5));
 
