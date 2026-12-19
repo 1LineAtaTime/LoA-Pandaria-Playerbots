@@ -102,6 +102,19 @@ public:
             WaveTimer = 0;
         }
 
+        // The event starts as soon as a player places the crystal (4.3.4 reference: SmartAI event "just summoned").
+        void IsSummonedBy(Unit* summoner) override
+        {
+            if (!Progress && summoner && summoner->GetTypeId() == TYPEID_PLAYER)
+            {
+                PlayerGUID = summoner->GetGUID();
+                WaveTimer = 1000;
+                EndTimer = 60000;
+                Progress = true;
+            }
+        }
+
+        // Fallback for a crystal without a player summoner; does nothing once the event runs.
         void MoveInLineOfSight(Unit* who) override
 
         {
@@ -137,7 +150,11 @@ public:
                 Completed = true;
                 if (PlayerGUID)
                     if (Player* player = ObjectAccessor::GetPlayer(*me, PlayerGUID))
-                        player->CompleteQuest(QUEST_POWERING_OUR_DEFENSES);
+                    {
+                        // The quest asks for kill credit of the crystal itself ("Runestone Energized"). CompleteQuest alone
+                        // set the quest to complete but left that objective at 0/1.
+                        player->KilledMonsterCredit(me->GetEntry());
+                    }
 
                 me->DealDamage(me, me->GetHealth(), NULL, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, NULL, false);
                 me->RemoveCorpse();
