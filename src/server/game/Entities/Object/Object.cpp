@@ -3738,8 +3738,9 @@ void WorldObject::UpdateAreaAndZonePhase()
             bool real = false;
             uint32 phaseGroup = uint32((*itr)->GetMiscValueB());
             std::vector<uint32> const* phasesInGroup = sDBCManager.GetPhasesForGroup(phaseGroup);
-            for (uint32 phaseId : *phasesInGroup)
-                up = setPhased(phaseId, true, real);
+            if (phasesInGroup) // nullptr for a group that is not in the DBC
+                for (uint32 phaseId : *phasesInGroup)
+                    up = setPhased(phaseId, true, real);
             if (!updateNeeded && up)
                 updateNeeded = true;
             if (!realUpdateNeeded && real)
