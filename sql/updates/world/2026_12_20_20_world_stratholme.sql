@@ -86,3 +86,11 @@ UPDATE `gameobject_template` SET `AIName` = 'SmartGameObjectAI' WHERE `entry` = 
 DELETE FROM `smart_scripts` WHERE `entryorguid` = 175368 AND `source_type` = 1;
 INSERT INTO `smart_scripts` (`entryorguid`, `source_type`, `id`, `link`, `event_type`, `event_phase_mask`, `event_chance`, `event_flags`, `event_param1`, `event_param2`, `event_param3`, `event_param4`, `event_param5`, `action_type`, `action_param1`, `action_param2`, `action_param3`, `action_param4`, `action_param5`, `action_param6`, `target_type`, `target_param1`, `target_param2`, `target_param3`, `target_param4`, `target_x`, `target_y`, `target_z`, `target_o`, `comment`) VALUES
 (175368, 1, 0, 0, 64, 0, 100, 0, 0, 0, 0, 0, 0, 45, 0, 1, 0, 0, 0, 0, 19, 10435, 100, 0, 0, 0, 0, 0, 0, 'Service Entrance Gate - On Gossip Hello - Set Data 0 1 on Magistrate Barthilas');
+
+-- 13) The Argent Crusaders in Crusader's Square stand next to the Risen (faction 67), which they can't fight here:
+--     creature-vs-creature combat needs one side hostile, and the crusaders (2131) and the Risen are neutral to each
+--     other (the Risen are 67 in AzerothCore and Cataclysm too). None has a Scourge undead within 15 yd, so they only
+--     ever stood idle (headless test: 7 of them in view, out of combat, 1-4 yd from a live Risen).
+SET @CRUSADERS := '320296,320297,320312,320318,320321,320322,320323,320324,320325,320326,320328';
+DELETE FROM `creature_addon` WHERE FIND_IN_SET(`guid`, @CRUSADERS);
+DELETE FROM `creature` WHERE FIND_IN_SET(`guid`, @CRUSADERS) AND `id` = 45346 AND `map` = 329;
