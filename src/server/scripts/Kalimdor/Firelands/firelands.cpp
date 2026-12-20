@@ -109,6 +109,12 @@ enum Spells
     // Volcanus
     SPELL_FLAMEWAKE                             = 100191,
 
+    // Unbound Pyrelord / Unbound Smoldering Elemental
+    SPELL_IGNITE                                = 101166,
+    SPELL_IGNITE_ELEMENTAL                      = 99916, // transforms the elemental into Unbound Blazing Elemental
+    SPELL_UNBREAKABLE_SHELL                     = 99913,
+    SPELL_BLAZING_FLAME                         = 99918,
+
     // Achievement
     SPELL_ONLY_THE_PENITENT                     = 99763,
     SPELL_ORB_EVENT_2                           = 99759,
@@ -175,6 +181,10 @@ enum Events
 
     // Volcanus
     EVENT_FLAMEWAKE                     = 18,
+
+    // Unbound Pyrelord / Unbound Smoldering Elemental
+    EVENT_IGNITE                        = 19,
+    EVENT_CHECK_SHELL                   = 20,
 };
 
 enum MiscData
@@ -1904,6 +1914,181 @@ class spell_firelands_object_channel : public AuraScript
     }
 };
 
+// Unbound Pyrelord (53167) and his Unbound Smoldering Elementals (53732), the packs on the way to Lord Rhyolith.
+// From Wowhead (MoP Classic) abilities and comments: the Pyrelord casts Ignite Elemental on one of his elementals
+// every 20% of his health, but not while stunned or silenced (it is instant and cannot be interrupted, and since the
+// 4.2 hotfix it also reaches banished/cycloned elementals). An ignited elemental turns into an Unbound Blazing
+// Elemental and burns everything around it with Blazing Flame; until then it sits behind Unbreakable Shell.
+// Pyrelord and elementals are pulled as one pack.
+enum UnboundPyrelordMisc
+{
+    NPC_UNBOUND_PYRELORD                = 53167,
+    NPC_UNBOUND_SMOLDERING_ELEMENTAL    = 53732,
+};
+
+static float const UnboundPackRange = 30.0f; // every elemental of a pack is within 21 yd of its Pyrelord, packs are 55+ yd apart
+
+static void PullUnboundPack(Creature* me, Unit* who)
+{
+    if (!who)
+        return;
+
+    for (uint32 entry : { NPC_UNBOUND_PYRELORD, NPC_UNBOUND_SMOLDERING_ELEMENTAL })
+    {
+        std::list<Creature*> pack;
+        me->GetCreatureListWithEntryInGrid(pack, entry, UnboundPackRange);
+        for (Creature* member : pack)
+            if (member != me && member->IsAlive() && !member->IsInCombat() && member->IsAIEnabled)
+                member->AI()->AttackStart(who);
+    }
+}
+
+class npc_firelands_unbound_pyrelord : public CreatureScript
+{
+    public:
+        npc_firelands_unbound_pyrelord() : CreatureScript("npc_firelands_unbound_pyrelord") { }
+
+        struct npc_firelands_unbound_pyrelordAI : public ScriptedAI
+        {
+            npc_firelands_unbound_pyrelordAI(Creature* creature) : ScriptedAI(creature) { }
+
+            EventMap events;
+            int32 nextIgnitePct = 80;
+
+            void Reset() override
+            {
+                events.Reset();
+                nextIgnitePct = 80;
+            }
+
+            void JustEngagedWith(Unit* who) override
+            {
+                PullUnboundPack(me, who);
+                events.ScheduleEvent(EVENT_IGNITE, urand(5000, 8000));
+            }
+
+            void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+            {
+                while (nextIgnitePct > 0 && me->HealthBelowPctDamaged(nextIgnitePct, damage))
+                {
+                    nextIgnitePct -= 20;
+
+                    std::list<Creature*> elementals;
+                    me->GetCreatureListWithEntryInGrid(elementals, NPC_UNBOUND_SMOLDERING_ELEMENTAL, UnboundPackRange);
+                    elementals.remove_if([](Creature* elemental)
+                    {
+                        return !elemental->IsAlive() || elemental->HasAura(SPELL_IGNITE_ELEMENTAL);
+                    });
+
+                    // A stunned or silenced Pyrelord fails the cast and that ignite is lost.
+                    if (!elementals.empty())
+                        DoCast(Trinity::Containers::SelectRandomContainerElement(elementals), SPELL_IGNITE_ELEMENTAL);
+                }
+            }
+
+            void UpdateAI(uint32 diff) override
+            {
+                if (!UpdateVictim())
+                    return;
+
+                events.Update(diff);
+
+                if (me->HasUnitState(UNIT_STATE_CASTING))
+                    return;
+
+                while (uint32 eventId = events.ExecuteEvent())
+                {
+                    switch (eventId)
+                    {
+                        case EVENT_IGNITE:
+                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 9.0f, true))
+                                DoCast(target, SPELL_IGNITE);
+                            events.ScheduleEvent(EVENT_IGNITE, urand(10000, 15000));
+                            break;
+                    }
+                }
+
+                DoMeleeAttackIfReady();
+            }
+        };
+
+        CreatureAI* GetAI(Creature* creature) const override
+        {
+            return GetInstanceAI<npc_firelands_unbound_pyrelordAI>(creature);
+        }
+};
+
+class npc_firelands_unbound_smoldering_elemental : public CreatureScript
+{
+    public:
+        npc_firelands_unbound_smoldering_elemental() : CreatureScript("npc_firelands_unbound_smoldering_elemental") { }
+
+        struct npc_firelands_unbound_smoldering_elementalAI : public ScriptedAI
+        {
+            npc_firelands_unbound_smoldering_elementalAI(Creature* creature) : ScriptedAI(creature) { }
+
+            EventMap events;
+            bool ignited = false;
+
+            void Reset() override
+            {
+                events.Reset();
+                ignited = false;
+                me->RemoveAurasDueToSpell(SPELL_BLAZING_FLAME);
+                if (!me->HasAura(SPELL_UNBREAKABLE_SHELL))
+                    DoCast(me, SPELL_UNBREAKABLE_SHELL, true);
+            }
+
+            void JustEngagedWith(Unit* who) override
+            {
+                PullUnboundPack(me, who);
+                events.ScheduleEvent(EVENT_CHECK_SHELL, 2000);
+            }
+
+            void SpellHit(Unit* /*caster*/, SpellInfo const* spell) override
+            {
+                if (spell->Id != SPELL_IGNITE_ELEMENTAL || ignited)
+                    return;
+
+                ignited = true;
+                me->RemoveAurasDueToSpell(SPELL_UNBREAKABLE_SHELL);
+                DoCast(me, SPELL_BLAZING_FLAME, true);
+            }
+
+            void UpdateAI(uint32 diff) override
+            {
+                if (!UpdateVictim())
+                    return;
+
+                events.Update(diff);
+
+                while (uint32 eventId = events.ExecuteEvent())
+                {
+                    switch (eventId)
+                    {
+                        case EVENT_CHECK_SHELL: // keep whichever aura belongs to the current state up
+                            if (ignited)
+                            {
+                                if (!me->HasAura(SPELL_BLAZING_FLAME))
+                                    DoCast(me, SPELL_BLAZING_FLAME, true);
+                            }
+                            else if (!me->HasAura(SPELL_UNBREAKABLE_SHELL))
+                                DoCast(me, SPELL_UNBREAKABLE_SHELL, true);
+                            events.ScheduleEvent(EVENT_CHECK_SHELL, 2000);
+                            break;
+                    }
+                }
+
+                DoMeleeAttackIfReady();
+            }
+        };
+
+        CreatureAI* GetAI(Creature* creature) const override
+        {
+            return GetInstanceAI<npc_firelands_unbound_smoldering_elementalAI>(creature);
+        }
+};
+
 void AddSC_firelands()
 {
     new npc_firelands_ancient_core_hound();
@@ -1915,6 +2100,8 @@ void AddSC_firelands()
     new npc_firelands_molten_flamefather();
     new npc_firelands_magma_conduit();
     new npc_firelands_magmakin();
+    new npc_firelands_unbound_pyrelord();
+    new npc_firelands_unbound_smoldering_elemental();
 
     new spell_firelands_ancient_core_hound_dinner_time();
     new spell_firelands_ancient_core_hound_flame_breath();
