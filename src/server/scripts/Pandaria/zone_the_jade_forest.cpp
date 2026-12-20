@@ -2985,8 +2985,13 @@ class AreaTrigger_q29586 : public AreaTriggerScript
 
         bool OnTrigger(Player* player, AreaTriggerEntry const* /*trigger*/) override
         {
-            if (player->GetQuestStatus(QUEST_THE_SPLINTED_PATH) != QUEST_STATUS_INCOMPLETE || player->FindNearestCreature(NPC_GORMALI_STALKER, 150.0f, true))
+            if (!player->IsAlive() || player->GetQuestStatus(QUEST_THE_SPLINTED_PATH) != QUEST_STATUS_INCOMPLETE)
                 return false;
+
+            // Discovery is personal. Players entering during the same ambush share the attackers.
+            player->KilledMonsterCredit(NPC_CREDIT_TRIGGER);
+            if (player->FindNearestCreature(NPC_GORMALI_STALKER, 150.0f, true))
+                return true;
 
             ObjectGuid playerGuid = player->GetGUID();
             if (Creature* gormaliStalker1 = player->SummonCreature(NPC_GORMALI_STALKER, pos[0], TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 10000ms))
@@ -3011,10 +3016,7 @@ class AreaTrigger_q29586 : public AreaTriggerScript
                 {
                     if (Player* player = ObjectAccessor::GetPlayer(*gormaliStalker1, playerGuid))
                         if (Creature* shao = player->FindNearestCreature(NPC_SHAO_THE_DEFIANT, 150.0f, true))
-                        {
                             shao->AI()->Talk(SAY_SHAO_THE_DEFIANT_ANN, player);
-                            player->KilledMonsterCredit(NPC_CREDIT_TRIGGER);
-                        }
                 });
             }
 
