@@ -16,6 +16,7 @@
 */
 
 #include "ScriptMgr.h"
+#include "CombatAI.h"
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
 #include "ScriptedEscortAI.h"
@@ -4263,6 +4264,281 @@ class go_jade_forest_keg_of_metal_brew : public GameObjectScript
         }
 };
 
+// SI:7 Report. The teleport spells bring the player to the start of each report.
+// Only the reporting player controls the actor and sees the interactive summons.
+namespace JadeReport
+{
+    struct Report
+    {
+        uint32 quest;
+        uint32 giver;
+        uint32 teleport;
+        uint32 actor;
+    };
+
+    static Report const Reports[] =
+    {
+        { 29733, 55333, 103428, 55335 }, // Rell
+        { 29725, 55282, 103239, 55286 }, // Sully
+        { 29726, 55284, 103563, 55371 }, // Little Lu
+        { 29727, 55283, 103608, 55405 }  // Amber
+    };
+
+    static void ReturnToCamp(Player* player)
+    {
+        if (player->IsInWorld() && player->IsAlive() && !player->IsBeingTeleported() &&
+            !player->GetVehicle() && player->GetMapId() == 870)
+            player->NearTeleportTo(-157.0f, -2661.0f, 1.5f, 1.6f);
+    }
+
+    class npc_report_giver : public CreatureScript
+    {
+    public:
+        npc_report_giver() : CreatureScript("npc_jade_report_giver") { }
+
+        bool OnGossipHello(Player* player, Creature* creature) override
+        {
+            player->PrepareQuestMenu(creature->GetGUID());
+            for (Report const& report : Reports)
+                if (report.giver == creature->GetEntry() && player->GetQuestStatus(report.quest) == QUEST_STATUS_INCOMPLETE)
+                    player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "Tell me your report again.", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
+            player->SEND_GOSSIP_MENU(player->GetGossipTextId(creature), creature->GetGUID());
+            return true;
+        }
+
+        bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) override
+        {
+            player->CLOSE_GOSSIP_MENU();
+            if (sender == GOSSIP_SENDER_MAIN && action == GOSSIP_ACTION_INFO_DEF && !player->GetVehicle() && !player->IsInCombat())
+                for (Report const& report : Reports)
+                    if (report.giver == creature->GetEntry() && player->GetQuestStatus(report.quest) == QUEST_STATUS_INCOMPLETE)
+                        player->CastSpell(player, report.teleport, true);
+            return true;
+        }
+    };
+
+    class spell_start_report : public SpellScript
+    {
+        PrepareSpellScript(spell_start_report);
+
+        void Start()
+        {
+            Player* player = GetCaster()->ToPlayer();
+            for (Report const& report : Reports)
+            {
+                if (!player || report.teleport != GetSpellInfo()->Id || player->GetQuestStatus(report.quest) != QUEST_STATUS_INCOMPLETE)
+                    continue;
+
+                // Do not board until the near teleport has been acknowledged.
+                uint32 const spell = report.teleport;
+                player->m_Events.AddLambdaEventAtOffset([player, spell]()
+                {
+                    if (!player->IsInWorld() || !player->IsAlive() || player->GetVehicle() || player->GetMapId() != 870)
+                        return;
+                    SpellTargetPosition const* dest = sSpellMgr->GetSpellTargetPosition(spell, EFFECT_0);
+                    if (!dest || !player->IsWithinDist3d(dest->target_X, dest->target_Y, dest->target_Z, 25.0f))
+                        return;
+                    for (Report const& scene : Reports)
+                        if (scene.teleport == spell && player->GetQuestStatus(scene.quest) == QUEST_STATUS_INCOMPLETE)
+                        {
+                            player->RemoveAurasDueToSpell(spell);
+                            player->RemoveAurasByType(SPELL_AURA_MOUNTED);
+                            if (TempSummon* actor = player->SummonCreature(scene.actor, player->GetPosition(),
+                                TEMPSUMMON_TIMED_DESPAWN, 15min, 1968, player->GetGUID()))
+                            {
+                                actor->SetReactState(REACT_PASSIVE);
+                                player->EnterVehicle(actor, 0, true);
+                                if (player->GetVehicleBase() == actor)
+                                    return;
+                                actor->DespawnOrUnsummon();
+                            }
+                            ReturnToCamp(player);
+                        }
+                }, 1500);
+            }
+        }
+
+        void Register() override { AfterCast += SpellCastFn(spell_start_report::Start); }
+    };
+
+    struct npc_report_actor : public VehicleAI
+    {
+        explicit npc_report_actor(Creature* creature) : VehicleAI(creature), summons(creature) { }
+
+        SummonList summons;
+        uint32 quest = 0;
+        uint32 timer = 0;
+        ObjectGuid sully;
+        ObjectGuid guard;
+        uint32 stage = 0;
+
+        Creature* Spawn(uint32 entry, float x, float y, float z, bool interactive)
+        {
+            TempSummon* npc = me->SummonCreature(entry, Position(x, y, z, 0.0f), TEMPSUMMON_TIMED_DESPAWN, 15min, 0, me->GetPrivateObjectOwner());
+            if (npc)
+            {
+                summons.Summon(npc);
+                npc->SetReactState(REACT_PASSIVE);
+                if (interactive)
+                    npc->SetFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK);
+            }
+            return npc;
+        }
+
+        void PassengerBoarded(Unit* passenger, int8, bool apply) override
+        {
+            Player* player = passenger->ToPlayer();
+            if (!player || player->GetGUID() != me->GetPrivateObjectOwner())
+                return;
+
+            if (!apply)
+            {
+                quest = 0;
+                summons.DespawnAll();
+                me->DespawnOrUnsummon(1000);
+                player->m_Events.AddLambdaEventAtOffset([player]() { ReturnToCamp(player); }, 750);
+                return;
+            }
+
+            for (Report const& report : Reports)
+                if (report.actor == me->GetEntry())
+                    quest = report.quest;
+
+            if (quest == 29733)
+                Spawn(55344, 334.0f, -2011.0f, 64.1f, false);
+            else if (quest == 29726)
+            {
+                Spawn(55378, 1521.0f, -1283.0f, 246.0f, true);
+                Spawn(55380, 1494.0f, -1268.0f, 244.8f, true);
+                Spawn(55381, 1501.0f, -1297.0f, 249.7f, true);
+            }
+        }
+
+        // Amber covers Sully from the overlook. Only clearing the current
+        // guard advances him to the next checkpoint.
+        void CoverSully(Player* player)
+        {
+            if (me->GetDistance2d(1119.0f, -543.0f) > 18.0f)
+                return;
+
+            if (!sully)
+                if (Creature* scout = Spawn(55408, 1114.0f, -545.0f, 413.6f, false))
+                    sully = scout->GetGUID();
+
+            Creature* scout = ObjectAccessor::GetCreature(*me, sully);
+            if (!scout || (guard && ObjectAccessor::GetCreature(*me, guard)))
+                return;
+
+            if (stage == 3)
+            {
+                player->KilledMonsterCredit(55408);
+                return;
+            }
+            static Position const points[] =
+            {
+                { 1117.0f, -547.0f, 413.6f, 0.0f },
+                { 1121.0f, -543.0f, 413.6f, 0.0f },
+                { 1126.0f, -540.0f, 413.6f, 0.0f }
+            };
+            Position const& point = points[stage];
+            if (Creature* enemy = Spawn(55484, point.GetPositionX(), point.GetPositionY(), point.GetPositionZ(), true))
+            {
+                guard = enemy->GetGUID();
+                scout->GetMotionMaster()->MovePoint(stage, point);
+                ++stage;
+            }
+        }
+
+        void UpdateAI(uint32 diff) override
+        {
+            VehicleAI::UpdateAI(diff);
+            if (!quest)
+                return;
+            if (timer > diff)
+            {
+                timer -= diff;
+                return;
+            }
+            timer = 500;
+            Player* player = ObjectAccessor::GetPlayer(*me, me->GetPrivateObjectOwner());
+            if (!player || player->GetVehicleBase() != me)
+            {
+                quest = 0;
+                summons.DespawnAll();
+                me->DespawnOrUnsummon(1000);
+                return;
+            }
+            if (player->GetQuestStatus(quest) != QUEST_STATUS_INCOMPLETE)
+            {
+                player->ExitVehicle();
+                return;
+            }
+
+            if (quest == 29733 && me->GetDistance2d(334.0f, -2011.0f) < 12.0f)
+                player->KilledMonsterCredit(67152);
+            else if (quest == 29725)
+            {
+                if (me->GetDistance2d(700.0f, -2033.0f) < 18.0f)
+                    player->KilledMonsterCredit(55349);
+                else if (me->GetDistance2d(735.0f, -1700.0f) < 18.0f)
+                    player->KilledMonsterCredit(55350);
+                else if (me->GetDistance2d(997.0f, -1901.0f) < 18.0f)
+                    player->KilledMonsterCredit(55351);
+                else if (me->GetDistance2d(717.0f, -2104.0f) < 18.0f && player->GetReqKillOrCastCurrentCount(quest, 55349) &&
+                    player->GetReqKillOrCastCurrentCount(quest, 55350) && player->GetReqKillOrCastCurrentCount(quest, 55351))
+                    player->KilledMonsterCredit(55352);
+            }
+            else if (quest == 29727)
+                CoverSully(player);
+        }
+    };
+
+    class npc_report_vehicle : public CreatureScript
+    {
+    public:
+        npc_report_vehicle() : CreatureScript("npc_jade_report_actor") { }
+
+        CreatureAI* GetAI(Creature* creature) const override
+        {
+            return creature->GetVehicleKit() ? new npc_report_actor(creature) : nullptr;
+        }
+    };
+
+    class npc_report_interaction : public CreatureScript
+    {
+    public:
+        npc_report_interaction() : CreatureScript("npc_jade_report_interaction") { }
+
+        struct InteractionAI : public ScriptedAI
+        {
+            explicit InteractionAI(Creature* creature) : ScriptedAI(creature) { }
+
+            void OnSpellClick(Unit* clicker, bool& result) override
+            {
+                Player* player = clicker->ToPlayer();
+                if (!player || player->GetGUID() != me->GetPrivateObjectOwner() || !player->GetVehicleBase() ||
+                    me->ToTempSummon()->GetSummonerGUID() != player->GetVehicleBase()->GetGUID())
+                    return;
+                bool const guard = me->GetEntry() == 55484;
+                if (player->GetQuestStatus(guard ? 29727 : 29726) != QUEST_STATUS_INCOMPLETE ||
+                    !me->IsWithinDistInMap(player, guard ? 40.0f : INTERACTION_DISTANCE))
+                    return;
+                if (guard)
+                    player->GetVehicleBase()->HandleEmoteCommand(EMOTE_ONESHOT_ATTACK_BOW);
+                else
+                    player->KilledMonsterCredit(me->GetEntry());
+                result = true;
+                me->DespawnOrUnsummon(500);
+            }
+        };
+
+        CreatureAI* GetAI(Creature* creature) const override
+        {
+            return creature->IsSummon() ? new InteractionAI(creature) : nullptr;
+        }
+    };
+}
+
 // Smoked Blade 125633
 class spell_jade_forest_smoked_blade : public SpellScript
 {
@@ -4855,6 +5131,10 @@ class spell_reverse_cast_ride_seat_1 : public SpellScript
 
 void AddSC_jade_forest()
 {
+    new JadeReport::npc_report_giver();
+    new JadeReport::npc_report_vehicle();
+    new JadeReport::npc_report_interaction();
+    new spell_script<JadeReport::spell_start_report>("spell_jade_start_report");
     // Rare mobs
     new npc_kor_nas_nightsavage();
     new npc_mister_ferocious();
