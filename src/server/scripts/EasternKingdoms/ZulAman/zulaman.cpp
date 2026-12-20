@@ -198,6 +198,39 @@ class go_strange_gong : public GameObjectScript
         }
 };
 
+// Akil'zon gauntlet, ported from AzerothCore (instance_zulaman.cpp / zulaman.cpp there). The Amani'shi Lookout at
+// the foot of the ramp spots the group, yells, runs up to the Amani'shi Tempest and is gone. From then on the Tempest
+// sends Amani Eagles (summoned around Akil'zon) and Amani'shi Warriors (summoned at the Eagle Troll Spawn Target) at
+// the group until it is engaged itself. A wipe on the way up resets the gauntlet and brings the Lookout back.
+enum AkilzonGauntlet
+{
+    SPELL_SUMMON_WARRIOR        = 43486, // target condition: Eagle Troll Spawn Target (24325)
+    SPELL_SUMMON_EAGLE          = 43487, // target condition: Akil'zon (23574)
+
+    ACTION_START_GAUNTLET       = ACTION_START_EVENT,
+    ACTION_RESET_GAUNTLET       = 2,
+
+    EVENT_CHECK_KICK            = 8,
+
+    SAY_LOOKOUT_INVADERS        = 0,     // "Akil'zon, the invaders approach!"
+};
+
+// AzerothCore's waypoint path 2417500, the Lookout's run up the ramp to the Tempest.
+static Position const LookoutPath[] =
+{
+    { 226.085f, 1461.75f, 25.9167f, 0.0f },
+    { 228.176f, 1433.85f, 27.1191f, 0.0f },
+    { 227.731f, 1412.55f, 34.4993f, 0.0f },
+    { 228.171f, 1388.29f, 42.4519f, 0.0f },
+    { 232.543f, 1374.38f, 47.3299f, 0.0f },
+    { 263.187f, 1376.49f, 49.3217f, 0.0f },
+    { 281.357f, 1378.96f, 49.3217f, 0.0f },
+    { 312.537f, 1389.23f, 57.2875f, 0.0f },
+    { 330.478f, 1394.20f, 71.3628f, 0.0f },
+};
+
+static uint32 const LookoutPathSize = sizeof(LookoutPath) / sizeof(LookoutPath[0]);
+
 class npc_amanishi_tempest : public CreatureScript
 {
     public:
@@ -205,26 +238,103 @@ class npc_amanishi_tempest : public CreatureScript
 
         struct npc_amanishi_tempestAI : public ScriptedAI
         {
-            npc_amanishi_tempestAI(Creature* creature) : ScriptedAI(creature)
+            npc_amanishi_tempestAI(Creature* creature) : ScriptedAI(creature), summons(creature)
             {
                 me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_ATTACKABLE_1 | UNIT_FLAG_IMMUNE_TO_PC);
             }
 
             EventMap events;
+            EventMap gauntletEvents; // runs out of combat while the group climbs the ramp
+            SummonList summons;
+            ObjectGuid lookoutGuid;
+            bool gauntletStarted = false;
 
             void Reset() override
             {
                 events.Reset();
+                ResetGauntlet();
+            }
+
+            void ResetGauntlet()
+            {
+                gauntletEvents.Reset();
+                summons.DespawnAll();
+
+                if (!gauntletStarted)
+                    return;
+
+                gauntletStarted = false;
+                if (Creature* lookout = ObjectAccessor::GetCreature(*me, lookoutGuid))
+                    lookout->Respawn(true);
+            }
+
+            void SetGUID(ObjectGuid guid, int32 /*id*/) override
+            {
+                lookoutGuid = guid;
+            }
+
+            void DoAction(int32 action) override
+            {
+                switch (action)
+                {
+                    case ACTION_START_GAUNTLET:
+                        if (gauntletStarted || me->IsInCombat())
+                            break;
+                        gauntletStarted = true;
+                        gauntletEvents.ScheduleEvent(EVENT_SUMMON_EAGLES, urand(29000, 53000));
+                        gauntletEvents.ScheduleEvent(EVENT_SUMMON_MOBS, 40000);
+                        break;
+                    case ACTION_RESET_GAUNTLET:
+                        if (!me->IsInCombat())
+                            ResetGauntlet();
+                        break;
+                }
+            }
+
+            void JustSummoned(Creature* summon) override
+            {
+                summons.Summon(summon);
+                summon->SetInCombatWithZone();
+            }
+
+            void SummonedCreatureDespawn(Creature* summon) override
+            {
+                summons.Despawn(summon);
             }
 
             void JustEngagedWith(Unit* /*who*/) override
             {
+                gauntletEvents.Reset(); // the group made it to the top
                 events.ScheduleEvent(EVENT_THUNDERCLAP, urand(5000, 10000));
                 events.ScheduleEvent(EVENT_CHAIN_LIGHTNING, urand(6000, 12000));
             }
 
+            void JustDied(Unit* /*killer*/) override
+            {
+                gauntletEvents.Reset();
+                gauntletStarted = false; // done: the Lookout stays gone
+            }
+
             void UpdateAI(uint32 diff) override
             {
+                gauntletEvents.Update(diff);
+                while (uint32 eventId = gauntletEvents.ExecuteEvent())
+                {
+                    switch (eventId)
+                    {
+                        case EVENT_SUMMON_EAGLES:
+                            for (uint8 i = 0; i < 5; ++i)
+                                DoCastAOE(SPELL_SUMMON_EAGLE, true);
+                            gauntletEvents.ScheduleEvent(EVENT_SUMMON_EAGLES, urand(29000, 53000));
+                            break;
+                        case EVENT_SUMMON_MOBS:
+                            for (uint8 i = 0; i < 2; ++i)
+                                DoCastAOE(SPELL_SUMMON_WARRIOR, true);
+                            gauntletEvents.ScheduleEvent(EVENT_SUMMON_MOBS, 40000);
+                            break;
+                    }
+                }
+
                 if (!UpdateVictim())
                     return;
 
@@ -256,6 +366,139 @@ class npc_amanishi_tempest : public CreatureScript
         {
             return GetInstanceAI<npc_amanishi_tempestAI>(creature);
         }
+};
+
+// Amani'shi Lookout 24175
+struct npc_amanishi_lookout : public ScriptedAI
+{
+    npc_amanishi_lookout(Creature* creature) : ScriptedAI(creature) { }
+
+    bool started = false;
+
+    void Reset() override
+    {
+        started = false;
+        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
+    }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (started || !me->IsWithinDist(who, me->GetAttackDistance(who), false))
+            return;
+
+        Player* player = who->GetCharmerOrOwnerPlayerOrPlayerItself();
+        if (!player || player->IsGameMaster() || !player->IsAlive() || !me->IsWithinLOSInMap(who))
+            return;
+
+        StartGauntlet();
+    }
+
+    void AttackStart(Unit* /*who*/) override
+    {
+        StartGauntlet();
+    }
+
+    void StartGauntlet()
+    {
+        if (started)
+            return;
+
+        started = true;
+        Talk(SAY_LOOKOUT_INVADERS);
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
+        me->CombatStop(true);
+        me->SetWalk(false);
+
+        if (Creature* tempest = me->FindNearestCreature(NPC_AMANISHI_TEMPEST, 200.0f))
+        {
+            tempest->AI()->SetGUID(me->GetGUID(), 0);
+            tempest->AI()->DoAction(ACTION_START_GAUNTLET);
+        }
+
+        me->GetMotionMaster()->Clear();
+        me->GetMotionMaster()->MovePoint(0, LookoutPath[0]);
+    }
+
+    void MovementInform(uint32 type, uint32 pointId) override
+    {
+        if (type != POINT_MOTION_TYPE || !started)
+            return;
+
+        if (pointId + 1 < LookoutPathSize)
+            me->GetMotionMaster()->MovePoint(pointId + 1, LookoutPath[pointId + 1]);
+        else
+            me->DespawnOrUnsummon(); // at the Tempest; it respawns the Lookout if the gauntlet resets
+    }
+
+    void UpdateAI(uint32 /*diff*/) override { }
+};
+
+// Amani Eagle 24159 and Amani'shi Warrior 24225, the gauntlet's summons. A summon that evades means the group
+// wiped on the ramp, so it tells the Tempest to reset the gauntlet.
+struct npc_akilzon_gauntlet_summon : public ScriptedAI
+{
+    npc_akilzon_gauntlet_summon(Creature* creature) : ScriptedAI(creature) { }
+
+    EventMap events;
+
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        if (me->GetEntry() == NPC_AMANI_EAGLE)
+            events.ScheduleEvent(SPELL_TALON1, urand(4000, 7000));
+        else
+        {
+            events.ScheduleEvent(EVENT_CHARGE1, urand(5000, 15000));
+            events.ScheduleEvent(EVENT_CHECK_KICK, 2000);
+        }
+    }
+
+    void EnterEvadeMode(EvadeReason /*why*/) override
+    {
+        if (TempSummon* summon = me->ToTempSummon())
+            if (Unit* summoner = summon->GetSummoner())
+                if (Creature* tempest = summoner->ToCreature())
+                    tempest->AI()->DoAction(ACTION_RESET_GAUNTLET);
+
+        me->DespawnOrUnsummon();
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        events.Update(diff);
+
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        while (uint32 eventId = events.ExecuteEvent())
+        {
+            switch (eventId)
+            {
+                case SPELL_TALON1:
+                    DoCastVictim(SPELL_TALON);
+                    events.ScheduleEvent(SPELL_TALON1, urand(4000, 7000));
+                    break;
+                case EVENT_CHARGE1:
+                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
+                        DoCast(target, SPELL_CHARGE);
+                    events.ScheduleEvent(EVENT_CHARGE1, urand(20000, 30000));
+                    break;
+                case EVENT_CHECK_KICK:
+                    if (me->GetVictim() && me->GetVictim()->HasUnitState(UNIT_STATE_CASTING))
+                    {
+                        DoCastVictim(SPELL_KICK);
+                        events.ScheduleEvent(EVENT_CHECK_KICK, 12000);
+                    }
+                    else
+                        events.ScheduleEvent(EVENT_CHECK_KICK, 2000);
+                    break;
+            }
+        }
+
+        DoMeleeAttackIfReady();
+    }
 };
 
 // Amani Lynx 24043
@@ -307,7 +550,6 @@ void AddSC_zulaman()
     new go_strange_gong();
     new npc_amanishi_tempest();
     new creature_script<npc_amani_lynx>("npc_amani_lynx");
-    //new npc_amanishi_lookout();
-    //new npc_amani_eagle();
-    //new npc_amanishi_warrior();
+    new creature_script<npc_amanishi_lookout>("npc_amanishi_lookout");
+    new creature_script<npc_akilzon_gauntlet_summon>("npc_akilzon_gauntlet_summon");
 }
