@@ -2903,6 +2903,72 @@ class npc_instructor_skythorn : public CreatureScript
         }
 };
 
+// Spirits of the Water (29894). Each witness gets a private spirit and timer.
+class npc_lusshan_ceremony : public CreatureScript
+{
+public:
+    npc_lusshan_ceremony() : CreatureScript("npc_lusshan_ceremony") { }
+
+    bool OnGossipHello(Player* player, Creature* creature) override
+    {
+        if (player->GetQuestStatus(29894) == QUEST_STATUS_INCOMPLETE)
+            player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "I have brought the instruments. Let us begin.", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
+
+        player->SEND_GOSSIP_MENU(player->GetGossipTextId(creature), creature->GetGUID());
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) override
+    {
+        player->CLOSE_GOSSIP_MENU();
+        if (sender != GOSSIP_SENDER_MAIN || action != GOSSIP_ACTION_INFO_DEF ||
+            player->GetQuestStatus(29894) != QUEST_STATUS_INCOMPLETE)
+            return true;
+
+        std::list<Creature*> spirits;
+        GetCreatureListWithEntryInGrid(spirits, creature, 54894, 15.0f);
+        for (Creature* spirit : spirits)
+            if (spirit->GetPrivateObjectOwner() == player->GetGUID())
+                return true;
+
+        if (player->SummonCreature(54894, Position(-219.0f, -2646.0f, 0.1f, 4.71f), TEMPSUMMON_TIMED_DESPAWN, 14s, 0, player->GetGUID()))
+        {
+            player->KilledMonsterCredit(56398);
+            creature->HandleEmoteCommand(EMOTE_ONESHOT_SPELL_CAST);
+        }
+        return true;
+    }
+};
+
+struct npc_rassharom_ceremony : public ScriptedAI
+{
+    npc_rassharom_ceremony(Creature* creature) : ScriptedAI(creature) { }
+
+    TaskScheduler scheduler;
+
+    void IsSummonedBy(Unit* summoner) override
+    {
+        if (!summoner->ToPlayer() || me->GetMapId() != 870)
+            return;
+
+        me->SetReactState(REACT_PASSIVE);
+        me->CastSpell(me, 105994, true); // Watery Rift
+        scheduler.Schedule(3s, [this](TaskContext)
+        {
+            me->CastSpell(me, 106001, true); // Speak to the Water
+        });
+        scheduler.Schedule(9s, [this](TaskContext)
+        {
+            if (Player* player = ObjectAccessor::GetPlayer(*me, me->GetPrivateObjectOwner()))
+                if (player->IsAlive() && player->IsWithinDistInMap(me, 25.0f) &&
+                    player->GetQuestStatus(29894) == QUEST_STATUS_INCOMPLETE && player->GetReqKillOrCastCurrentCount(29894, 56398))
+                    player->KilledMonsterCredit(54894);
+        });
+    }
+
+    void UpdateAI(uint32 diff) override { scheduler.Update(diff); }
+};
+
 class npc_the_pearlfin_situation_q : public CreatureScript
 {
     public:
@@ -4903,6 +4969,8 @@ void AddSC_jade_forest()
     new creature_script<npc_windward_hatchling>("npc_windward_hatchling");
     new creature_script<npc_windward_nest_trigger>("npc_windward_nest_trigger");
     new npc_instructor_skythorn();
+    new npc_lusshan_ceremony();
+    new creature_script<npc_rassharom_ceremony>("npc_rassharom_ceremony");
     new npc_the_pearlfin_situation_q();
     new AreaTrigger_q29586();
     new spell_q30063();
