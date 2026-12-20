@@ -2565,8 +2565,25 @@ class scene_wrathion_serpent_celestial_scene : public SceneScript
         }
 };
 
+// The Road to Kun-Lai (31254, 31255). Both guides give directions in
+// their greeting. Preserve their regular quest, gossip and vendor menus.
+class npc_road_to_kun_lai_guide : public CreatureScript
+{
+public:
+    npc_road_to_kun_lai_guide() : CreatureScript("npc_road_to_kun_lai_guide") { }
+
+    bool OnGossipHello(Player* player, Creature* creature) override
+    {
+        if (player->GetQuestStatus(31254) == QUEST_STATUS_INCOMPLETE || player->GetQuestStatus(31255) == QUEST_STATUS_INCOMPLETE)
+            player->TalkedToCreature(creature->GetEntry(), creature->GetGUID());
+
+        return false;
+    }
+};
+
 void AddSC_the_veiled_stair()
 {
+    new npc_road_to_kun_lai_guide();
     // black prince questline
     new npc_wrathion();
     new npc_tong_the_fixer_legend_in_the_making();
