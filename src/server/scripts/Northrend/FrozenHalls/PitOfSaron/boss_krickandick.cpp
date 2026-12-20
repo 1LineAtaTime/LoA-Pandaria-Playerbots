@@ -488,8 +488,11 @@ class boss_krick : public CreatureScript
                                 tyrannus->GetMotionMaster()->MovePoint(0, outroPos[7]);
                             break;
                         case EVENT_OUTRO_END:
+                            // Tyrannus flies on to lead the ambushes on the way to the tunnel
+                            _instanceScript->SetData(DATA_AMBUSH_PROGRESS, AMBUSH_PROGRESS_FINISHED_KRICK_SCENE);
                             if (Creature* tyrannus = ObjectAccessor::GetCreature(*me, _tyrannusGUID))
-                                tyrannus->DespawnOrUnsummon()/*DisappearAndDie()*/;
+                                if (tyrannus->IsAIEnabled)
+                                    tyrannus->AI()->DoAction(ACTION_TYRANNUS_KRICK_OUTRO_END);
 
                             me->DisappearAndDie();
                             break;

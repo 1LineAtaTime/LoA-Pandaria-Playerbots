@@ -178,7 +178,7 @@ class npc_ruins_dweller : public CreatureScript
                 events.ScheduleEvent(EVENT_DWELLER_SPRING, urand(10000, 15000));
             }
 
-            // Spring leaps onto someone else and the dweller keeps attacking whoever it landed on
+            // Spring leaps onto anyone on the threat list and the dweller keeps attacking whoever it landed on
             void SpellHitTarget(Unit* target, SpellInfo const* spell) override
             {
                 if (spell->Id != SPELL_DWELLER_SPRING)
@@ -207,7 +207,7 @@ class npc_ruins_dweller : public CreatureScript
                             events.ScheduleEvent(EVENT_DWELLER_REGURGITATE, urand(8000, 14000));
                             break;
                         case EVENT_DWELLER_SPRING:
-                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1, 30.0f, true))
+                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM))
                                 DoCast(target, SPELL_DWELLER_SPRING);
                             events.ScheduleEvent(EVENT_DWELLER_SPRING, urand(10000, 15000));
                             break;

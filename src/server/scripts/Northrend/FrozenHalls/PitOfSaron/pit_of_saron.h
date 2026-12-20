@@ -42,8 +42,41 @@ enum DataTypes
     // Achievements
     DATA_CAVE_GUARDIAN_SPAWN                    = 9,
     DATA_CAVE_GUARDIAN_KILL                     = 10,
-    DATA_DONT_LOOK_UP_FAIL                      = 11
+    DATA_DONT_LOOK_UP_FAIL                      = 11,
+
+    // Ambush event (saved)
+    DATA_AMBUSH_PROGRESS                        = 12
 };
+
+// How far the party has got through the Tyrannus ambushes between Krick and the tunnel (AzerothCore's instance progress)
+enum AmbushProgress
+{
+    AMBUSH_PROGRESS_NONE                        = 0,
+    AMBUSH_PROGRESS_FINISHED_KRICK_SCENE        = 1,
+    AMBUSH_PROGRESS_AFTER_WARN_1                = 2,
+    AMBUSH_PROGRESS_AFTER_WARN_2                = 3,
+    AMBUSH_PROGRESS_AFTER_TUNNEL_WARN           = 4
+};
+
+// SetData types and values sent to the Tyrannus event NPC by the ambush areatriggers and by the ambush trash on death
+enum TyrannusEventData
+{
+    DATA_AREATRIGGER                            = 1,
+    DATA_TRASH_KILLED                           = 2,
+
+    AREATRIGGER_AMBUSH_1                        = 1,
+    AREATRIGGER_AMBUSH_2                        = 2,
+    AREATRIGGER_TUNNEL                          = 3,
+
+    TRASH_KILLED                                = 1,
+
+    ACTION_TYRANNUS_KRICK_OUTRO_END             = 1
+};
+
+// Where the Tyrannus event NPC waits between the ambushes
+Position const TyrannusWaitPos1 = { 923.45f, 82.65f, 582.44f, 3.59f };
+Position const TyrannusWaitPos2 = { 907.27f, -53.86f, 617.31f, 1.69f };
+Position const TyrannusWaitPos3 = { 1117.93f, -125.16f, 760.34f, 0.10f };
 
 enum CreatureIds
 {
@@ -92,6 +125,10 @@ enum CreatureIds
     NPC_FORGEMASTER_STALKER                     = 36495,
     NPC_EXPLODING_ORB                           = 36610,
     NPC_YMIRJAR_DEATHBRINGER                    = 36892,
+    NPC_YMIRJAR_WRATHBRINGER                    = 36840,
+    NPC_YMIRJAR_FLAMEBEARER                     = 36893,
+    NPC_WRATHBONE_COLDWRAITH                    = 36842,
+    NPC_TYRANNUS_VOICE                          = 36795,
     NPC_ICY_BLAST                               = 36731,
     NPC_FALLEN_WARRIOR_CAVE                     = 36841
 };
