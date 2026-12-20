@@ -1,0 +1,51 @@
+-- Restore only missing, independently rolled Netherweave Cloth drops in the
+-- Shattered Halls, Shadow Labyrinth and Sethekk Halls. Chance and stack sizes
+-- from AzerothCore WotLK creature_loot_template (item 21877, GroupId 0).
+INSERT INTO `creature_loot_template` (`entry`, `item`, `ChanceOrQuestChance`, `mincountOrRef`, `maxcount`)
+SELECT ac.id, 21877, ac.chance, ac.lo, ac.hi
+FROM (
+    SELECT 16507 AS id, 40 AS chance, 2 AS lo, 3 AS hi
+    UNION ALL SELECT 16523, 24.7774, 2, 3
+    UNION ALL SELECT 16593, 40, 2, 3
+    UNION ALL SELECT 16594, 40, 2, 3
+    UNION ALL SELECT 16699, 40, 2, 3
+    UNION ALL SELECT 16700, 40, 2, 3
+    UNION ALL SELECT 16704, 40, 2, 3
+    UNION ALL SELECT 17083, 40, 2, 3
+    UNION ALL SELECT 17420, 40, 2, 3
+    UNION ALL SELECT 17427, 40, 2, 3
+    UNION ALL SELECT 17461, 40, 2, 3
+    UNION ALL SELECT 17464, 40, 2, 3
+    UNION ALL SELECT 17669, 40, 2, 3
+    UNION ALL SELECT 17670, 40, 2, 3
+    UNION ALL SELECT 17671, 40, 2, 3
+    UNION ALL SELECT 17694, 40, 2, 3
+    UNION ALL SELECT 17695, 40, 2, 3
+    UNION ALL SELECT 18631, 23.2028, 2, 3
+    UNION ALL SELECT 18632, 22.8137, 2, 3
+    UNION ALL SELECT 18633, 22.9627, 1, 4
+    UNION ALL SELECT 18634, 23.142, 2, 3
+    UNION ALL SELECT 18635, 22.7492, 2, 3
+    UNION ALL SELECT 18636, 22.4149, 2, 3
+    UNION ALL SELECT 18637, 23.036, 1, 3
+    UNION ALL SELECT 18638, 23.4014, 2, 3
+    UNION ALL SELECT 18639, 22.8698, 2, 3
+    UNION ALL SELECT 18640, 23.2553, 1, 3
+    UNION ALL SELECT 18641, 33.9789, 1, 3
+    UNION ALL SELECT 18663, 33.74, 1, 3
+    UNION ALL SELECT 18708, 4, 2, 3
+    UNION ALL SELECT 18794, 23.221, 2, 3
+    UNION ALL SELECT 18796, 21.669, 2, 3
+    UNION ALL SELECT 18318, 23.78, 2, 3
+    UNION ALL SELECT 18319, 24.03, 2, 3
+    UNION ALL SELECT 18320, 26.7, 1, 1
+    UNION ALL SELECT 18321, 24.55, 2, 3
+    UNION ALL SELECT 18323, 23.34, 2, 3
+    UNION ALL SELECT 18325, 24.1, 2, 3
+    UNION ALL SELECT 18326, 23.66, 2, 3
+    UNION ALL SELECT 18327, 24.15, 2, 3
+    UNION ALL SELECT 18328, 23.8, 2, 3
+) ac
+JOIN `creature_template` t ON t.entry = ac.id AND t.lootid = ac.id
+LEFT JOIN `creature_loot_template` l ON l.entry = ac.id AND l.item = 21877
+WHERE l.entry IS NULL;
