@@ -275,6 +275,10 @@ class npc_akilzon_amani_kidnapper : public CreatureScript
             {
                 me->SetCanFly(true);
             }
+
+            // Like TCPP's PassiveAI kidnapper: it only carries the Plucked victim until the group kills it.
+            void AttackStart(Unit* /*target*/) override { }
+            void UpdateAI(uint32 /*diff*/) override { }
         };
 
         CreatureAI* GetAI(Creature* creature) const override
@@ -388,7 +392,7 @@ void AddSC_boss_akilzon()
 {
     new boss_akilzon();
     new npc_akilzon_soaring_eagle();
-    //new npc_akilzon_amani_kidnapper();
+    new npc_akilzon_amani_kidnapper(); // passive flying vehicle carrying the Plucked player (PassiveAI in TCPP 4.3.4)
     new spell_akilzon_electrical_storm();
     new spell_akilzon_electrical_storm_dmg();
 }

@@ -1923,14 +1923,16 @@ void AddSC_firelands()
     new spell_firelands_flame_archon_fiery_torment();
     new spell_firelands_molten_lord_summon_lava_jets();
 
-    // alysrazor event
-    /*new npc_harbinger_of_flame();
+    // alysrazor event (trash before Alysrazor: Harbingers of Flame channel into two sleeping Blazing Monstrosities, which
+    // spit Molten Barrage and make the Egg Piles hatch Smouldering Hatchlings). Registered like TCPP 4.3.4 does
+    // (boss_alysrazor.cpp there); the DB rows are in 2026_12_20_00_world_cata_instance_scripts.sql.
+    new npc_harbinger_of_flame();
     new npc_blazing_monstrosity();
     new npc_molten_barrage();
     new npc_egg_pile();
     new spell_alysrazor_cosmetic_egg_xplosion();
     new spell_alysrazor_turn_monstrosity();
-    new spell_alysrazor_aggro_closest();*/
+    new spell_alysrazor_aggro_closest();
 
     new npc_firelands_dull_focus();
     new npc_firelands_circle_of_thorns_portal();
