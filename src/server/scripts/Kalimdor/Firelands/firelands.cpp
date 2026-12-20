@@ -2089,6 +2089,125 @@ class npc_firelands_unbound_smoldering_elemental : public CreatureScript
         }
 };
 
+// Unstable Magma (53901), held by the Flamewaker Animators' Animate Magma. Best guess from Wowhead: its abilities
+// (Consuming Flames, Lava Surge, Pyroclasm, which also kills nearby Animators), its auras (Stabilized stuns it and
+// makes it immune; Superheated: "as the energy increases, damage increases") and the comments ("he comes out very
+// fast and just explodes", "two explosions and that's it"). Here it heats up while an Animator is fighting, breaks
+// out after a minute with a Pyroclasm, and keeps fighting. Killing the Animators first keeps it contained.
+enum UnstableMagma
+{
+    NPC_FLAMEWAKER_ANIMATOR         = 53187,
+
+    SPELL_STABILIZED                = 100410,
+    SPELL_CONSUMING_FLAMES          = 100505,
+    SPELL_LAVA_SURGE                = 100549,
+    SPELL_PYROCLASM                 = 100515,
+
+    EVENT_MAGMA_LAVA_SURGE          = 21,
+    EVENT_MAGMA_PYROCLASM           = 22,
+
+    SAY_MAGMA_BREAK_OUT             = 0,
+};
+
+static uint32 const UnstableMagmaBreakOutSeconds = 60;
+
+struct npc_firelands_unstable_magma : public ScriptedAI
+{
+    npc_firelands_unstable_magma(Creature* creature) : ScriptedAI(creature) { }
+
+    EventMap events;
+    bool contained = true;
+    uint32 heat = 0;
+    uint32 heatTimer = 1000;
+
+    void Reset() override
+    {
+        events.Reset();
+        contained = true;
+        heat = 0;
+        heatTimer = 1000;
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_STUNNED);
+        if (!me->HasAura(SPELL_STABILIZED))
+            DoCast(me, SPELL_STABILIZED, true);
+    }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (!contained)
+            ScriptedAI::MoveInLineOfSight(who);
+    }
+
+    void AttackStart(Unit* who) override
+    {
+        if (!contained)
+            ScriptedAI::AttackStart(who);
+    }
+
+    void BreakOut()
+    {
+        contained = false;
+        me->RemoveAurasDueToSpell(SPELL_STABILIZED);
+        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_STUNNED);
+        Talk(SAY_MAGMA_BREAK_OUT);
+        me->SetInCombatWithZone();
+        DoCastAOE(SPELL_PYROCLASM, true);
+        DoCast(me, SPELL_CONSUMING_FLAMES, true);
+        events.ScheduleEvent(EVENT_MAGMA_LAVA_SURGE, urand(8000, 12000));
+        events.ScheduleEvent(EVENT_MAGMA_PYROCLASM, 30000);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (contained)
+        {
+            if (heatTimer > diff)
+            {
+                heatTimer -= diff;
+                return;
+            }
+            heatTimer = 1000;
+
+            std::list<Creature*> animators;
+            me->GetCreatureListWithEntryInGrid(animators, NPC_FLAMEWAKER_ANIMATOR, 40.0f);
+            bool fighting = false;
+            for (Creature* animator : animators)
+                if (animator->IsAlive() && animator->IsInCombat())
+                    fighting = true;
+
+            if (!fighting)
+                heat = 0; // not pulled yet, or the group wiped / killed every Animator
+            else if (++heat >= UnstableMagmaBreakOutSeconds)
+                BreakOut();
+            return;
+        }
+
+        if (!UpdateVictim())
+            return;
+
+        events.Update(diff);
+
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        while (uint32 eventId = events.ExecuteEvent())
+        {
+            switch (eventId)
+            {
+                case EVENT_MAGMA_LAVA_SURGE:
+                    DoCastAOE(SPELL_LAVA_SURGE);
+                    events.ScheduleEvent(EVENT_MAGMA_LAVA_SURGE, urand(12000, 16000));
+                    break;
+                case EVENT_MAGMA_PYROCLASM:
+                    DoCastAOE(SPELL_PYROCLASM);
+                    events.ScheduleEvent(EVENT_MAGMA_PYROCLASM, 30000);
+                    break;
+            }
+        }
+
+        DoMeleeAttackIfReady();
+    }
+};
+
 void AddSC_firelands()
 {
     new npc_firelands_ancient_core_hound();
@@ -2102,6 +2221,7 @@ void AddSC_firelands()
     new npc_firelands_magmakin();
     new npc_firelands_unbound_pyrelord();
     new npc_firelands_unbound_smoldering_elemental();
+    new creature_script<npc_firelands_unstable_magma>("npc_firelands_unstable_magma");
 
     new spell_firelands_ancient_core_hound_dinner_time();
     new spell_firelands_ancient_core_hound_flame_breath();
