@@ -8,6 +8,25 @@
 #include "CreatureAI.h"
 #include "Playerbots.h"
 
+namespace
+{
+// Upstream mod-playerbots PetsAction.cpp IsTaunt: most pet taunts (Growl, Torment, Suffering, Anguish) are flat
+// threat; a few are true taunts.
+bool IsPetTaunt(SpellInfo const* spellInfo)
+{
+    if (spellInfo->HasAura(SPELL_AURA_MOD_TAUNT) || spellInfo->HasEffect(SPELL_EFFECT_ATTACK_ME))
+        return true;
+
+    for (SpellEffectInfo const& effect : spellInfo->GetEffects())
+    {
+        if (effect.Effect == SPELL_EFFECT_THREAT && effect.CalcValue() > 0)
+            return true;
+    }
+
+    return false;
+}
+}
+
 bool MeleeAction::isUseful()
 {
     // do not allow if can't attack from vehicle
@@ -59,10 +78,9 @@ bool TogglePetSpellAutoCastAction::Execute(Event event)
         {
             shouldApply = false;
         }
-        // Pet taunts (hunter Growl, voidwalker Suffering, ...): keep them on while solo, where the pet
-        // is the tank, but off in a group so the pet does not pull threat off the group's tank.
-        if (bot->GetGroup() &&
-            (spellInfo->HasEffect(SPELL_EFFECT_ATTACK_ME) || spellInfo->HasAura(SPELL_AURA_MOD_TAUNT)))
+        // Pet taunts help a solo or leveling bot but pull mobs off the tank in a grouped dungeon or raid
+        // (upstream ShouldAutocast, groupedInDungeon).
+        if (bot->GetGroup() && bot->GetMap()->IsDungeon() && IsPetTaunt(spellInfo))
         {
             shouldApply = false;
         }
