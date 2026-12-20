@@ -81,30 +81,33 @@ public:
 
         uint32 RunTimer = 0;
 
-        // AC: Barthilas warns Lord Rivendare and runs off through the Gauntlet Gate when intruders reach the Service
-        // Entrance; he is fought at the far end of the Gauntlet.
+        // AC: opening the Service Entrance Gate (175368, its SmartAI sets data 0 = 1 here) makes Barthilas warn Lord
+        // Rivendare and run off through the Gauntlet Gate; he is fought at the far end of the Gauntlet.
+        void SetData(uint32 type, uint32 data) override
+        {
+            if (type != 0 || data != 1 || RunTimer || me->IsInCombat() || !me->IsAlive())
+                return;
+
+            InstanceScript* instance = me->GetInstanceScript();
+            if (!instance || instance->GetData(TYPE_BARTHILAS_RUN) != NOT_STARTED)
+                return;
+
+            instance->SetData(TYPE_BARTHILAS_RUN, IN_PROGRESS);
+            Talk(SAY_INTRUDERS);
+            me->SetReactState(REACT_PASSIVE);
+
+            Movement::MoveSplineInit init(me);
+            for (Position const& point : BarthilasRunPath)
+                init.Path().push_back(G3D::Vector3(point.GetPositionX(), point.GetPositionY(), point.GetPositionZ()));
+            init.SetWalk(false);
+            init.SetSmooth();
+            init.SetUncompressed();
+            init.Launch();
+            RunTimer = std::max<int32>(me->GetSplineDuration(), 1000);
+        }
+
         void MoveInLineOfSight(Unit* who) override
         {
-            InstanceScript* instance = me->GetInstanceScript();
-            if (!RunTimer && instance && instance->GetData(TYPE_BARTHILAS_RUN) == NOT_STARTED && !me->IsInCombat()
-                && who->GetTypeId() == TYPEID_PLAYER && !who->ToPlayer()->IsGameMaster() && who->IsAlive()
-                && me->IsWithinDistInMap(who, 30.0f) && me->IsWithinLOSInMap(who))
-            {
-                instance->SetData(TYPE_BARTHILAS_RUN, IN_PROGRESS);
-                Talk(SAY_INTRUDERS, who);
-                me->SetReactState(REACT_PASSIVE);
-
-                Movement::MoveSplineInit init(me);
-                for (Position const& point : BarthilasRunPath)
-                    init.Path().push_back(G3D::Vector3(point.GetPositionX(), point.GetPositionY(), point.GetPositionZ()));
-                init.SetWalk(false);
-                init.SetSmooth();
-                init.SetUncompressed();
-                init.Launch();
-                RunTimer = std::max<int32>(me->GetSplineDuration(), 1000);
-                return;
-            }
-
             if (RunTimer)
                 return;
 

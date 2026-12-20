@@ -66,3 +66,23 @@ UPDATE `creature_template` SET `AIName` = '', `ScriptName` = 'npc_argent_crusade
 DELETE FROM `creature_text` WHERE `CreatureID` = 10435;
 INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Language`, `Probability`, `Emote`, `Duration`, `Sound`, `SoundType`, `BroadcastTextId`, `TextRange`, `comment`) VALUES
 (10435, 0, 0, 'Intruders at the Service Gate! Lord Rivendare must be warned!', 14, 0, 100, 0, 0, 0, 0, 6162, 0, 'Magistrate Barthilas');
+
+-- 11) Melee damage. Stratholme's classic NPCs have a dungeon DamageModifier of 3.3-7.9 here (about 1.4x
+--     AzerothCore's 3.5), but the Cataclysm-era copies carry 35-48 and three classic rares 17-48, so a Plague
+--     Ghoul hit a level 90 for ~2,700 a swing next to Ravaged Cadavers hitting for ~280 (headless test). Put them
+--     on this table's own classic scale: the Cata Plague Ghoul as the classic one (10405), Lord Aurius as Baron
+--     Rivendare (10440), the Argent Crusaders as the trash they fight, Skul as AzerothCore's 7.5 (Fras Siabi has
+--     the same 7.5 in both), Hearthsinger Forresten and Stonespine as ordinary trash (AzerothCore: 3.5).
+--     The friendly quest givers keep theirs: they never fight.
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 4.6 WHERE `id` = 42975 AND `difficulty` = 'DUNGEON_NORMAL';
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 7.9 WHERE `id` = 45412 AND `difficulty` = 'DUNGEON_NORMAL';
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 5.0 WHERE `id` IN (45346, 45456) AND `difficulty` = 'DUNGEON_NORMAL';
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 7.5 WHERE `id` = 10393 AND `difficulty` = 'DUNGEON_NORMAL';
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 5.0 WHERE `id` IN (10558, 10809) AND `difficulty` = 'DUNGEON_NORMAL';
+
+-- 12) Opening the Service Entrance Gate starts Magistrate Barthilas' run (AzerothCore's trigger, SmartAI copied
+--     from acore_ref): the gate sets data 0 = 1 on the nearest Barthilas, boss_magistrate_barthilas does the rest.
+UPDATE `gameobject_template` SET `AIName` = 'SmartGameObjectAI' WHERE `entry` = 175368;
+DELETE FROM `smart_scripts` WHERE `entryorguid` = 175368 AND `source_type` = 1;
+INSERT INTO `smart_scripts` (`entryorguid`, `source_type`, `id`, `link`, `event_type`, `event_phase_mask`, `event_chance`, `event_flags`, `event_param1`, `event_param2`, `event_param3`, `event_param4`, `event_param5`, `action_type`, `action_param1`, `action_param2`, `action_param3`, `action_param4`, `action_param5`, `action_param6`, `target_type`, `target_param1`, `target_param2`, `target_param3`, `target_param4`, `target_x`, `target_y`, `target_z`, `target_o`, `comment`) VALUES
+(175368, 1, 0, 0, 64, 0, 100, 0, 0, 0, 0, 0, 0, 45, 0, 1, 0, 0, 0, 0, 19, 10435, 100, 0, 0, 0, 0, 0, 0, 'Service Entrance Gate - On Gossip Hello - Set Data 0 1 on Magistrate Barthilas');
