@@ -42,6 +42,9 @@ EndContentData */
 #include "ScriptedFollowerAI.h"
 #include "Player.h"
 #include "SpellInfo.h"
+#include "SpellScript.h"
+#include "Vehicle.h"
+#include "CombatAI.h"
 #include "WorldSession.h"
 
 /*######
@@ -2523,8 +2526,97 @@ struct npc_hidden_cultist : public ScriptedAI
     }
 };
 
+// The Plains of Nasam (11652)
+enum NasamSpells
+{
+    SPELL_NASAM_FUEL             = 47916,
+    SPELL_SOLDIER_RESCUED        = 47968,
+    SPELL_SOLDIER_RESCUED_CREDIT = 47967
+};
+
+struct npc_nasam_siege_tank : public VehicleAI
+{
+    explicit npc_nasam_siege_tank(Creature* creature) : VehicleAI(creature) { }
+
+    void SpellHit(Unit* /*caster*/, SpellInfo const* spell) override
+    {
+        if (spell->Id == SPELL_NASAM_FUEL)
+            Talk(0);
+    }
+
+    void PassengerBoarded(Unit* passenger, int8 seatId, bool apply) override
+    {
+        if (apply || seatId != 0 || !passenger->IsPlayer())
+            return;
+
+        // Only the driver's departure ends the trip. Soldiers occupy seats 1-3.
+        if (Vehicle* vehicle = me->GetVehicleKit())
+            for (int8 seat = 1; seat <= 3; ++seat)
+                if (Unit* soldier = vehicle->GetPassenger(seat))
+                    if (Creature* creature = soldier->ToCreature())
+                        creature->DespawnOrUnsummon(1000);
+
+        me->DespawnOrUnsummon(1000);
+    }
+};
+
+// 47962 - Rescue Injured Soldier
+class spell_q11652_rescue_injured_soldier : public SpellScript
+{
+    PrepareSpellScript(spell_q11652_rescue_injured_soldier);
+
+    bool Validate(SpellInfo const* info) override
+    {
+        return ValidateSpellInfo({ uint32(info->GetEffect(EFFECT_0).CalcValue()), SPELL_SOLDIER_RESCUED });
+    }
+
+    void HandleRescue(SpellEffIndex /*effIndex*/)
+    {
+        Unit* tank = GetCaster();
+        Unit* soldier = GetHitUnit();
+        if (!soldier || !tank->GetVehicleKit() || soldier->GetVehicleBase())
+            return;
+
+        // Ride Vehicle boards synchronously. A full tank must not give credit.
+        soldier->CastSpell(tank, uint32(GetEffectValue()), true);
+        if (soldier->GetVehicleBase() == tank)
+            soldier->CastSpell(tank, SPELL_SOLDIER_RESCUED, true);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_q11652_rescue_injured_soldier::HandleRescue, EFFECT_0, SPELL_EFFECT_SCRIPT_EFFECT);
+    }
+};
+
+// 47968 - Soldier Rescued
+class spell_q11652_soldier_rescued : public SpellScript
+{
+    PrepareSpellScript(spell_q11652_soldier_rescued);
+
+    bool Validate(SpellInfo const* /*info*/) override
+    {
+        return ValidateSpellInfo({ SPELL_SOLDIER_RESCUED_CREDIT });
+    }
+
+    void HandleCredit(SpellEffIndex /*effIndex*/)
+    {
+        if (Unit* tank = GetHitUnit())
+            tank->CastSpell((Unit*)nullptr, SPELL_SOLDIER_RESCUED_CREDIT, true);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_q11652_soldier_rescued::HandleCredit, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
 void AddSC_borean_tundra()
 {
+    RegisterCreatureAI(npc_nasam_siege_tank);
+    new spell_script<spell_q11652_rescue_injured_soldier>("spell_q11652_rescue_injured_soldier");
+    new spell_script<spell_q11652_soldier_rescued>("spell_q11652_soldier_rescued");
+
     new npc_sinkhole_kill_credit();
     new npc_khunok_the_behemoth();
     new npc_keristrasza();

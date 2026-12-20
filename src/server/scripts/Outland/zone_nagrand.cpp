@@ -183,11 +183,16 @@ public:
         {
             if (npc_maghar_captiveAI* pEscortAI = dynamic_cast<npc_maghar_captiveAI*>(creature->AI()))
             {
-                creature->SetStandState(UNIT_STAND_STATE_STAND);
-                creature->SetFaction(232);
+                // Start can reject a second accept or fail to find the escort path.
+                if (pEscortAI->HasEscortState(STATE_ESCORT_ESCORTING))
+                    return true;
 
                 pEscortAI->Start(true, false, player->GetGUID(), quest);
+                if (!pEscortAI->HasEscortState(STATE_ESCORT_ESCORTING))
+                    return true;
 
+                creature->SetStandState(UNIT_STAND_STATE_STAND);
+                creature->SetFaction(232);
                 creature->AI()->Talk(SAY_MAG_START);
 
                 creature->SummonCreature(NPC_MURK_RAIDER, m_afAmbushA[0]+2.5f, m_afAmbushA[1]-2.5f, m_afAmbushA[2], 0.0f, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 25000ms);

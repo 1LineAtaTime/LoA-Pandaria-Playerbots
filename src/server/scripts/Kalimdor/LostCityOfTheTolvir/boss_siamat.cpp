@@ -143,6 +143,33 @@ class boss_siamat : public CreatureScript
                 me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISABLE_MOVE);
             }
             
+            void JustReachedHome() override
+            {
+                BossAI::JustReachedHome();
+                Position const& home = me->GetHomePosition();
+                if (me->GetPositionZ() < home.GetPositionZ() - 2.0f)
+                    me->NearTeleportTo(home.GetPositionX(), home.GetPositionY(), home.GetPositionZ(), home.GetOrientation());
+            }
+
+            void CastOnPlatform(uint32 spellId)
+            {
+                // GetNearPoint2D adds Siamat's combat reach to the radius. At the edge
+                // of the platform the next floor can be the city streets far below.
+                Position const& home = me->GetHomePosition();
+                float angle = frand(0.0f, M_PI);
+                float radius = frand(5.0f, 30.0f);
+                float x = home.GetPositionX() + radius * std::cos(angle);
+                float y = home.GetPositionY() + radius * std::sin(angle);
+                float floor = me->GetMapHeight(x, y, FLOR_COORD_Z, true, 5.0f);
+                if (std::abs(floor - home.GetPositionZ()) > 2.0f)
+                {
+                    x = home.GetPositionX();
+                    y = home.GetPositionY();
+                }
+
+                me->CastSpell(x, y, FLOR_COORD_Z, spellId, false);
+            }
+
             void JustEngagedWith(Unit* /*who*/) override
             {
                 _JustEngagedWith();
@@ -236,11 +263,7 @@ class boss_siamat : public CreatureScript
                     {
                         case EVENT_STATIC_SHOCK:
                             {
-                                uint8 dist = urand(5, 30);
-                                float angle = frand(0, M_PI);
-                                float x, y;
-                                me->GetNearPoint2D(nullptr, x, y, (float)dist, angle);
-                                me->CastSpell(x, y, FLOR_COORD_Z, StaticShock[uiStaticShockId], false);
+                                CastOnPlatform(StaticShock[uiStaticShockId]);
                                 ++uiStaticShockId;
 
                                 if (uiStaticShockId < MAX_SERVANTS)
@@ -252,11 +275,7 @@ class boss_siamat : public CreatureScript
                             break;
                         case EVENT_CALL_OF_SKY:
                             {
-                                uint8 dist = urand(5, 30);
-                                float angle = frand(0, M_PI);
-                                float x, y;
-                                me->GetNearPoint2D(nullptr, x, y, (float)dist, angle);
-                                me->CastSpell(x, y, FLOR_COORD_Z, SPELL_CALL_OF_SKY, false);
+                                CastOnPlatform(SPELL_CALL_OF_SKY);
                                 events.ScheduleEvent(EVENT_CALL_OF_SKY, urand(15000, 35000));
                             }
                             break;

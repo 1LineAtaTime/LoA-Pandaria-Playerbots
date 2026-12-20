@@ -46,6 +46,8 @@ enum IchoronCreatures
     NPC_ICHOR_GLOBULE                           = 29321,
 };
 
+static constexpr uint32 MODEL_ICHORON_INVISIBLE = 11686;
+
 enum Yells
 {
     SAY_AGGRO                                   = 0,
@@ -79,12 +81,11 @@ public:
 
         void Reset() override
         {
-            _isExploded = false;
+            EndSplit();
             _isFrenzy = false;
             _scheduler.CancelAll();
 
             me->GetMap()->SetWorldState(WORLDSTATE_DEHYDRATION, 1);
-            me->SetVisible(true);
             DespawnWaterElements();
 
             if (_instance)
@@ -119,13 +120,14 @@ public:
             _scheduler
                 .Schedule(Seconds(1), [this](TaskContext context)
                 {
-                    if (!_isExploded && !me->HasAura(SPELL_PROTECTIVE_BUBBLE, 0))
+                    if (!_isFrenzy && !_isExploded && !me->HasAura(SPELL_PROTECTIVE_BUBBLE, 0))
                     {
                         Talk(SAY_SHATTER);
                         Talk(EMOTE_SHATTER);
-                        DoCast(me, SPELL_DRAINED);
+                        DoCast(me, SPELL_DRAINED, true);
                         DoCast(me, SPELL_BURST, true);
                         _isExploded = true;
+                        _drainedTimer = 15 * IN_MILLISECONDS;
                         me->AttackStop();
                         for (uint8 i = 0; i < 2; i++)
                         {
@@ -135,12 +137,11 @@ public:
                             DoCast(me, SPELL_WATER_GLOBULE_4, true);
                             DoCast(me, SPELL_WATER_GLOBULE_5, true);
                         }
-                        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_NON_ATTACKABLE);
-                        _scheduler.Schedule(Milliseconds(500), [this](TaskContext /*context*/)
-                        {
-                            if (me->IsAlive())
-                                me->SetVisible(false);
-                        });
+                        // The combat scheduler pauses during the split. A delayed hide
+                        // there would run after reassembly. Keep Ichoron in the world
+                        // so globules can still find him and cast Merge.
+                        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_NON_ATTACKABLE);
+                        me->SetDisplayId(MODEL_ICHORON_INVISIBLE);
                     }
                     context.Repeat(Seconds(1));
                 })
@@ -186,7 +187,6 @@ public:
         {
             if (spell->Id == SPELL_MERGE)
             {
-                me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_NON_ATTACKABLE);
                 me->ModifyHealth(int32(me->CountPctFromMaxHealth(1)));
 
                 if (_isExploded)
@@ -221,9 +221,20 @@ public:
             _waterElements.DespawnAll();
         }
 
+        void EndSplit()
+        {
+            if (!_isExploded)
+                return;
+
+            _isExploded = false;
+            me->RemoveAurasDueToSpell(SPELL_DRAINED);
+            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_NON_ATTACKABLE);
+            me->SetDisplayId(me->GetNativeDisplayId());
+        }
+
         void DoExplodeCompleted()
         {
-            _isExploded = false;
+            EndSplit();
 
             if (!HealthBelowPct(25))
             {
@@ -231,8 +242,6 @@ public:
                 DoCast(me, SPELL_PROTECTIVE_BUBBLE, true);
             }
 
-            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_NON_ATTACKABLE);
-            me->SetVisible(true);
             if (Unit* target = SelectTarget(SELECT_TARGET_TOPAGGRO))
                 AttackStart(target);
         }
@@ -241,27 +250,20 @@ public:
 
         void UpdateAI(uint32 diff) override
         {
-            if (_isExploded || !UpdateVictim())
+            if (_isExploded)
             {
-                if (_isExploded && !_isFrenzy)
-                {
-                    bool anyAlive = false;
-                    if (!_waterElements.empty())
-                        for (auto&& guid : _waterElements)
-                            if (Creature* pTemp = Unit::GetCreature(*me, guid))
-                                if (pTemp->IsAlive())
-                                {
-                                    anyAlive = true;
-                                    break;
-                                }
-
-                    if (!anyAlive)
-                        DoExplodeCompleted();
-                }
+                // As in AzerothCore, a stranded globule cannot stall the fight.
+                if (_waterElements.empty() || _drainedTimer <= diff)
+                    DoExplodeCompleted();
+                else
+                    _drainedTimer -= diff;
                 return;
             }
 
-            if (!_isFrenzy && HealthBelowPct(25) && !_isExploded)
+            if (!UpdateVictim())
+                return;
+
+            if (!_isFrenzy && HealthBelowPct(25))
             {
                 Talk(SAY_ENRAGE);
                 DoCast(me, DUNGEON_MODE(SPELL_FRENZY, SPELL_FRENZY_H), true);
@@ -280,13 +282,7 @@ public:
             _scheduler.CancelAll();
             Talk(SAY_DEATH);
 
-            if (_isExploded)
-            {
-                _isExploded = false;
-                me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_NON_ATTACKABLE);
-                me->SetVisible(true);
-            }
-
+            EndSplit();
             DespawnWaterElements();
 
             if (_instance)
@@ -312,7 +308,8 @@ public:
 
         void JustSummoned(Creature* summon) override
         {
-            _waterElements.Summon(summon);
+            if (summon->GetEntry() == NPC_ICHOR_GLOBULE)
+                _waterElements.Summon(summon);
         }
 
         void SummonedCreatureDespawn(Creature* summon) override
@@ -337,6 +334,7 @@ public:
         InstanceScript* _instance;
         TaskScheduler _scheduler;
         SummonList _waterElements;
+        uint32 _drainedTimer = 0;
         bool _isExploded = false;
         bool _isFrenzy = false;
     };
@@ -373,7 +371,6 @@ class npc_ichor_globule : public CreatureScript
                         {
                             if (me->IsWithinDist(pIchoron, 2.0f, false))
                             {
-                                pIchoron->SetVisible(true);
                                 DoCast(me, SPELL_MERGE, true);
                                 me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC | UNIT_FLAG_NOT_SELECTABLE);
                                 me->DespawnOrUnsummon(1000);

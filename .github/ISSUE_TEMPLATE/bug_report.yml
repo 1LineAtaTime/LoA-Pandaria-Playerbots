@@ -63,3 +63,10 @@ body:
       label: Logs or crash report
       description: Relevant lines from Server.log / DBErrors.log, or the crash .txt from the Crashes folder. Remove personal data first.
       render: text
+  - type: checkboxes
+    id: tested
+    attributes:
+      label: Testing
+      options:
+        - label: I reproduced this in game on the version above, with a game client or the headless client (`contrib/headless-client/`).
+          required: true

@@ -17,6 +17,8 @@
 
 #include "ScriptPCH.h"
 #include "grim_batol.h"
+#include "MoveSplineInit.h"
+#include "ScriptSystem.h"
 #include "CombatAI.h"
 #include "Vehicle.h"
     
@@ -1908,15 +1910,34 @@ struct npc_grim_batol_battered_red_drake : public VehicleAI
         events.Update(diff);
         if (uint32 flight = events.ExecuteEvent())
         {
-            me->GetMotionMaster()->MoveAlongSplineChain(flight, flight, false);
             if (flight == ESCAPE)
+            {
+                me->GetMotionMaster()->MoveAlongSplineChain(ESCAPE, ESCAPE, false);
                 me->DespawnOrUnsummon(6700);
+                return;
+            }
+
+            // The bombing loop returns to the entrance. Its far side is more than
+            // 255 yards from the endpoints' midpoint and wraps in packed offsets.
+            auto const* chain = sScriptSystemMgr->GetSplineChain(me, BOMBARDMENT);
+            if (!chain || chain->empty())
+            {
+                me->GetVehicleKit()->RemoveAllPassengers();
+                return;
+            }
+
+            Movement::MoveSplineInit init(me);
+            init.MovebyPath(chain->front().Points);
+            init.SetVelocity(chain->front().Velocity);
+            init.SetFly();
+            init.SetUncompressed();
+            me->GetMotionMaster()->LaunchMoveSpline(std::move(init), BOMBARDMENT);
         }
     }
 
     void MovementInform(uint32 type, uint32 pointId) override
     {
-        if (type == SPLINE_CHAIN_MOTION_TYPE && pointId == BOMBARDMENT)
+        if (type == EFFECT_MOTION_TYPE && pointId == BOMBARDMENT)
         {
             me->GetVehicleKit()->RemoveAllPassengers();
             events.ScheduleEvent(ESCAPE, 2500);

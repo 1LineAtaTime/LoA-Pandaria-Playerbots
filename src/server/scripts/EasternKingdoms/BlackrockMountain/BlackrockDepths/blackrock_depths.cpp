@@ -1204,36 +1204,6 @@ class npc_rocknot : public CreatureScript
 public:
     npc_rocknot() : CreatureScript("npc_rocknot") { }
 
-    bool OnQuestReward(Player* /*player*/, Creature* creature, Quest const* quest, uint32 /*item*/) override
-    {
-        InstanceScript* instance = creature->GetInstanceScript();
-        if (!instance)
-            return true;
-
-        if (instance->GetData(TYPE_BAR) == DONE || instance->GetData(TYPE_BAR) == SPECIAL)
-            return true;
-
-        if (quest->GetQuestId() == QUEST_ALE)
-        {
-            if (instance->GetData(TYPE_BAR) != IN_PROGRESS)
-                instance->SetData(TYPE_BAR, IN_PROGRESS);
-
-            instance->SetData(TYPE_BAR, SPECIAL);
-
-            //keep track of amount in instance script, returns SPECIAL if amount ok and event in progress
-            if (instance->GetData(TYPE_BAR) == SPECIAL)
-            {
-                creature->AI()->Talk(SAY_GOT_BEER);
-                creature->CastSpell(creature, SPELL_DRUNKEN_RAGE, false);
-
-                if (npc_escortAI* escortAI = CAST_AI(npc_rocknot::npc_rocknotAI, creature->AI()))
-                    escortAI->Start(false, false);
-            }
-        }
-
-        return true;
-    }
-
     CreatureAI* GetAI(Creature* creature) const override
     {
         return new npc_rocknotAI(creature);
@@ -1258,6 +1228,27 @@ public:
 
             BreakKeg_Timer = 0;
             BreakDoor_Timer = 0;
+        }
+
+        void OnQuestReward(Player* /*player*/, Quest const* quest, uint32 /*item*/) override
+        {
+            if (!instance || quest->GetQuestId() != QUEST_ALE)
+                return;
+
+            uint32 state = instance->GetData(TYPE_BAR);
+            if (state == DONE || state == SPECIAL)
+                return;
+
+            if (state != IN_PROGRESS)
+                instance->SetData(TYPE_BAR, IN_PROGRESS);
+
+            instance->SetData(TYPE_BAR, SPECIAL);
+            if (instance->GetData(TYPE_BAR) != SPECIAL)
+                return;
+
+            Talk(SAY_GOT_BEER);
+            me->CastSpell(me, SPELL_DRUNKEN_RAGE, false);
+            Start(false, false);
         }
 
         void DoGo(uint32 id, uint32 state)

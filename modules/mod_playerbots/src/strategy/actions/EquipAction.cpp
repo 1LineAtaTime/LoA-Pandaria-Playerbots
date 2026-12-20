@@ -188,14 +188,13 @@ void EquipAction::EquipItem(Item* item)
     // If we didn't equip as a bag, try to equip as gear
     if (!equippedBag)
     {
-        // Ranged weapons aren't handled by the rest of the weapon equip logic
-        // Handle them early here to avoid issues.
+        // MoP uses the main hand for ranged weapons, including wands.
         if (invType == INVTYPE_RANGED || invType == INVTYPE_THROWN || invType == INVTYPE_RANGEDRIGHT)
         {
-            EquipToSlot(bot, item, EQUIPMENT_SLOT_RANGED);
+            EquipToSlot(bot, item, EQUIPMENT_SLOT_MAINHAND);
 
             std::ostringstream out;
-            out << "Equipping " << itemProto->Name1 << " in ranged slot";
+            out << "Equipping " << itemProto->Name1 << " in main hand";
             botAI->TellMaster(out);
             return;
         }
@@ -393,6 +392,26 @@ ItemIds EquipAction::SelectInventoryItemsToEquip()
     CollectAllItemsVisitor visitor;
     IterateItems(&visitor, ITERATE_ITEMS_IN_BAGS);
 
+    // Both automatic upgrades and "equip upgrade" must pick one winner before
+    // swapping. Otherwise the last item ID wins, or a melee weapon displaces a bow.
+    bool const hunter = bot->GetClass() == CLASS_HUNTER;
+    Item* equipped = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND);
+    Item* best = hunter && equipped && equipped->IsRangedWeapon() ? equipped : nullptr;
+    auto betterRanged = [this](Item* candidate, Item* current)
+    {
+        if (!current || candidate->GetItemLevel() != current->GetItemLevel())
+            return !current || candidate->GetItemLevel() > current->GetItemLevel();
+
+        float dps = candidate->GetTemplate()->GetScalingDamageValue(candidate->GetItemLevel());
+        float oldDps = current->GetTemplate()->GetScalingDamageValue(current->GetItemLevel());
+        if (dps != oldDps)
+            return dps > oldDps;
+
+        StatsWeightCalculator weights(bot);
+        return weights.CalculateItem(candidate->GetEntry(), candidate->GetItemRandomPropertyId()) >
+            weights.CalculateItem(current->GetEntry(), current->GetItemRandomPropertyId());
+    };
+
     ItemIds items;
     for (auto i = visitor.items.begin(); i != visitor.items.end(); ++i)
     {
@@ -409,6 +428,15 @@ ItemIds EquipAction::SelectInventoryItemsToEquip()
         if (itemTemplate->InventoryType == INVTYPE_NON_EQUIP)
             continue;
 
+        if (hunter && itemTemplate->Class == ITEM_CLASS_WEAPON)
+        {
+            uint16 dest = 0;
+            if (item->IsRangedWeapon() && bot->CanEquipItem(EQUIPMENT_SLOT_MAINHAND, dest, item, true) == EQUIP_ERR_OK &&
+                betterRanged(item, best))
+                best = item;
+            continue;
+        }
+
         int32 randomProperty = item->GetItemRandomPropertyId();
         uint32 itemId = item->GetTemplate()->ItemId;
         std::string itemUsageParam;
@@ -421,6 +449,8 @@ ItemIds EquipAction::SelectInventoryItemsToEquip()
         if (usage == ITEM_USAGE_EQUIP || usage == ITEM_USAGE_REPLACE || usage == ITEM_USAGE_BAD_EQUIP)
             items.insert(itemId);
     }
+    if (best && best != equipped)
+        items.insert(best->GetEntry());
     return items;
 }
 

@@ -1,9 +1,16 @@
--- DB/Quests: Jade Forest map, Vale of Eternal Blossoms: stop offering 27 Golden Lotus dailies that patch 5.4.0 removed.
--- This reverts 2026_11_25_00_world.sql and 2026_12_03_05_world.sql. Those rows should not have been added: they are
--- correct for patches 5.0 to 5.3 only.
--- Source: Warcraft Wiki quest pages ("Patch 5.4.0: Removed", category "Removed Golden Lotus quests") and
---   https://warcraft.wiki.gg/wiki/Golden_Lotus ; no 5.4.8 achievement criterion (Criteria.dbc) uses these quests.
--- The turn-in rows of 30194, 30263 and 30296 existed before and are kept.
--- Rollback: apply 2026_11_25_00_world.sql and 2026_12_03_05_world.sql again.
-DELETE FROM `creature_queststarter` WHERE (`id`,`quest`) IN ((58819,30190),(58819,30191),(58819,30192),(58818,30193),(59338,30194),(58820,30195),(58818,30196),(58818,30231),(59338,30232),(59338,30235),(59338,30236),(59338,30237),(59338,30238),(58920,30244),(58920,30245),(58919,30246),(59338,30263),(58919,30264),(59337,30285),(59337,30286),(58911,30287),(58911,30289),(58911,30290),(58911,30296),(58911,30297),(58919,30444),(58911,31293));
-DELETE FROM `creature_questender` WHERE (`id`,`quest`) IN ((58819,30191),(58820,30195),(58818,30231),(58911,30297),(58919,30444));
+-- DB/Spawns: Western Plaguelands, Andorhal. Quest 27201 "Val'kyr Incursion": the 15 Lesser Val'kyr (45239) spawns are
+--   24-42 yards above the street, so a melee character cannot reach them. New height = measured ground height + 3.
+--   That they float just above the street and are killed in melee is taken from the Wowhead comments on quest 27201;
+--   the 3 yards are our own choice.
+-- Rollback:
+--   UPDATE `creature` SET `position_z`=CASE `guid` WHEN 311824 THEN 79.8938 WHEN 311825 THEN 81.938 WHEN 311826 THEN 84.6435
+--   WHEN 311827 THEN 81.2855 WHEN 311828 THEN 96.0942 WHEN 311829 THEN 82.4244 WHEN 311830 THEN 94.9851 WHEN 311831 THEN 72.1769
+--   WHEN 311832 THEN 75.6968 WHEN 311833 THEN 78.5299 WHEN 311841 THEN 88.9679 WHEN 311842 THEN 94.9783 WHEN 311843 THEN 95.6816
+--   WHEN 311844 THEN 86.312 WHEN 311845 THEN 110.935 END WHERE `guid` IN (311824,311825,311826,311827,311828,311829,311830,
+--   311831,311832,311833,311841,311842,311843,311844,311845) AND `id`=45239;
+
+UPDATE `creature` SET `position_z`=CASE `guid`
+  WHEN 311824 THEN 57.02 WHEN 311825 THEN 56.78 WHEN 311826 THEN 61.38 WHEN 311827 THEN 58.51 WHEN 311828 THEN 73.00
+  WHEN 311829 THEN 59.28 WHEN 311830 THEN 72.05 WHEN 311831 THEN 49.37 WHEN 311832 THEN 52.58 WHEN 311833 THEN 55.21
+  WHEN 311841 THEN 67.61 WHEN 311842 THEN 71.73 WHEN 311843 THEN 72.25 WHEN 311844 THEN 61.21 WHEN 311845 THEN 71.85 END
+WHERE `guid` IN (311824,311825,311826,311827,311828,311829,311830,311831,311832,311833,311841,311842,311843,311844,311845) AND `id`=45239;
