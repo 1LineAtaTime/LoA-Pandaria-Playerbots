@@ -297,7 +297,7 @@ public:
     };
 };
 
-// Argent Crusader 45346
+// Argent Crusader 45346, 45456: hold the streets against the undead next to them (a staged fight: no damage either way)
 class npc_argent_crusader : public CreatureScript
 {
     public:
@@ -307,21 +307,44 @@ class npc_argent_crusader : public CreatureScript
         {
             npc_argent_crusaderAI(Creature* creature) : ScriptedAI(creature) { }
 
+            uint32 searchTimer = 0;
+
             void Reset() override
             {
                 me->SetBaseWeaponDamage(BASE_ATTACK, MINDAMAGE, 0);
                 me->SetBaseWeaponDamage(BASE_ATTACK, MAXDAMAGE, 0);
                 me->UpdateDamagePhysical(BASE_ATTACK);
+                // the undead next to the spawn may not be loaded yet when this runs at spawn time: look again shortly
+                searchTimer = 2000;
+            }
 
-                for (auto cInit : CitizenType)
+            Creature* FindNearestUndead() const
+            {
+                Creature* nearest = nullptr;
+                for (uint32 entry : CitizenType)
+                    if (Creature* undead = me->FindNearestCreature(entry, nearest ? me->GetDistance(nearest) : 15.0f, true))
+                        nearest = undead;
+                return nearest;
+            }
+
+            void UpdateAI(uint32 diff) override
+            {
+                if (!me->IsInCombat() && me->IsVisible())
                 {
-                    if (Creature* cursedCitized = me->FindNearestCreature(cInit, 30.0f, true))
+                    if (searchTimer <= diff)
                     {
-                        me->Attack(cursedCitized, true);
-                        me->GetMotionMaster()->MoveChase(cursedCitized);
-                        break;
+                        searchTimer = 5000;
+                        if (Creature* undead = FindNearestUndead())
+                            AttackStart(undead);
                     }
+                    else
+                        searchTimer -= diff;
                 }
+
+                if (!UpdateVictim())
+                    return;
+
+                DoMeleeAttackIfReady();
             }
 
             void DamageTaken(Unit* attacker, uint32& damage) override

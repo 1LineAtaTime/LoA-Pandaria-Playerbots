@@ -34,6 +34,11 @@ enum Spells
     SPELL_FURIOUS_ANGER     = 16791
 };
 
+enum Texts
+{
+    SAY_INTRUDERS           = 0  // Intruders at the Service Gate! Lord Rivendare must be warned!
+};
+
 enum Models
 {
     MODEL_NORMAL            = 10433,
@@ -74,12 +79,46 @@ public:
                 me->SetDisplayId(MODEL_HUMAN);
         }
 
-        void MoveInLineOfSight(Unit* who) override
+        uint32 RunTimer = 0;
 
+        // AC: Barthilas warns Lord Rivendare and runs off through the Gauntlet Gate when intruders reach the Service
+        // Entrance; he is fought at the far end of the Gauntlet.
+        void MoveInLineOfSight(Unit* who) override
         {
-            //nothing to see here yet
+            InstanceScript* instance = me->GetInstanceScript();
+            if (!RunTimer && instance && instance->GetData(TYPE_BARTHILAS_RUN) == NOT_STARTED && !me->IsInCombat()
+                && who->GetTypeId() == TYPEID_PLAYER && !who->ToPlayer()->IsGameMaster() && who->IsAlive()
+                && me->IsWithinDistInMap(who, 30.0f) && me->IsWithinLOSInMap(who))
+            {
+                instance->SetData(TYPE_BARTHILAS_RUN, IN_PROGRESS);
+                Talk(SAY_INTRUDERS, who);
+                me->SetReactState(REACT_PASSIVE);
+
+                Movement::MoveSplineInit init(me);
+                for (Position const& point : BarthilasRunPath)
+                    init.Path().push_back(G3D::Vector3(point.GetPositionX(), point.GetPositionY(), point.GetPositionZ()));
+                init.SetWalk(false);
+                init.SetSmooth();
+                init.SetUncompressed();
+                init.Launch();
+                RunTimer = std::max<int32>(me->GetSplineDuration(), 1000);
+                return;
+            }
+
+            if (RunTimer)
+                return;
 
             ScriptedAI::MoveInLineOfSight(who);
+        }
+
+        void FinishRun()
+        {
+            RunTimer = 0;
+            me->NearTeleportTo(BarthilasGauntletPos.GetPositionX(), BarthilasGauntletPos.GetPositionY(), BarthilasGauntletPos.GetPositionZ(), BarthilasGauntletPos.GetOrientation());
+            me->SetHomePosition(BarthilasGauntletPos);
+            me->SetReactState(REACT_AGGRESSIVE);
+            if (InstanceScript* instance = me->GetInstanceScript())
+                instance->SetData(TYPE_BARTHILAS_RUN, DONE);
         }
 
         void JustDied(Unit* /*killer*/) override
@@ -93,6 +132,15 @@ public:
 
         void UpdateAI(uint32 diff) override
         {
+            if (RunTimer)
+            {
+                if (RunTimer <= diff)
+                    FinishRun();
+                else
+                    RunTimer -= diff;
+                return;
+            }
+
             //Return since we have no target
             if (!UpdateVictim())
                 return;

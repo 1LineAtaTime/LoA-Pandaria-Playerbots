@@ -38,8 +38,8 @@ enum Says
 enum Spells
 {
     SPELL_SHADOWBOLT            = 17393,
-    SPELL_CLEAVE                = 15284,
-    SPELL_MORTALSTRIKE          = 15708,
+    SPELL_CLEAVE                = 15496,  // Lord Aurius Rivendare, as Wowhead lists him
+    SPELL_MORTALSTRIKE          = 16856,
 
     SPELL_UNHOLY_AURA           = 15284,
     SPELL_RAISEDEAD             = 15708,  //triggers death pact (17471)

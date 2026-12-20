@@ -39,6 +39,29 @@ const Position StoneBruiserPath[2] =
 
 const Position EligorPath = { 3429.58f, -3064.53f, 136.49f, 2.19f };
 
+// Gate traps (AC instance_stratholme): a player stepping on one closes its two portcullises and a swarm attacks
+const Position GateTrapPos[2] =
+{
+    { 3612.29f, -3335.39f, 124.077f, 3.14159f },  // Main Gate side
+    { 3919.88f, -3547.34f, 134.269f, 2.94961f },  // Service Entrance side
+};
+
+// Magistrate Barthilas runs from the Service Entrance to the Gauntlet Gate when he sees intruders, then waits at its far end
+const Position BarthilasRunPath[3] =
+{
+    { 3684.35f, -3605.47f, 137.872f, 0.0f },
+    { 3700.30f, -3604.13f, 139.578f, 0.0f },
+    { 3723.08f, -3600.48f, 142.359f, 0.0f },
+};
+
+const Position BarthilasGauntletPos = { 4068.74f, -3535.97f, 122.825f, 2.478368f };
+
+// Slaughter Square: the Brotherhood of the Light and their Argent Crusaders stand here once Lord Aurius Rivendare is dead
+inline bool IsInSlaughterSquareAfterAurius(Position const* pos)
+{
+    return pos->GetPositionX() > 3940.0f && pos->GetPositionY() > -3469.0f;
+}
+
 enum DataTypes
 {
     TYPE_BARON_RUN                      = 1,
@@ -49,6 +72,7 @@ enum DataTypes
     TYPE_BARON                          = 6,
 
     TYPE_MALOWN                         = 7,
+    TYPE_BARTHILAS_RUN                  = 8,
 
     DATA_BARON                          = 10,
     DATA_YSIDA_TRIGGER                  = 11,
@@ -85,9 +109,23 @@ enum CreatureIds
     NPC_RISEN_INITIATE                  = 10420,
     NPC_RISEN_DEFENDER                  = 10421,
 
+    NPC_MAGISTRATE_BARTHILAS            = 10435,
+    NPC_PLAGUED_RAT                     = 10441,
+    NPC_PLAGUED_INSECT                  = 10461,
+    NPC_PLAGUED_MAGGOT                  = 10536,
+
     // Questers
     NPC_COMMANDER_ELIGOR                = 45200,
     NPC_PACKMASTER_STONEBRUISER         = 45323,
+
+    // Brotherhood of the Light group that waits in Slaughter Square for Lord Aurius Rivendare's death
+    NPC_COMMANDER_KORFAX                = 45206,
+    NPC_PACKMASTER_STONEBRUISER_2       = 45328,
+    NPC_COMMANDER_ELIGOR_2              = 45329,
+    NPC_ARCHMAGE_ANGELA                 = 45330,
+    NPC_WILHELM_2                       = 45331,
+    NPC_ARGENT_CRUSADER_PORTAL          = 45454,
+    NPC_ARGENT_CRUSADER_2               = 45456,
 };
 
 enum Actions
@@ -109,6 +147,10 @@ enum GameobjectIds
     GO_PORT_SLAUGTHER                   = 175373,  // port at slaugther
     GO_PORT_ELDERS                      = 175377,  // port at elders square
     GO_LARGE_PORTCULLIS_DOOR            = 187800,
+    GO_PORT_TRAP_GATE_1                 = 175351,  // Main Gate side gate trap
+    GO_PORT_TRAP_GATE_2                 = 175350,
+    GO_PORT_TRAP_GATE_3                 = 175355,  // Service Entrance side gate trap
+    GO_PORT_TRAP_GATE_4                 = 175354,
 };
 
 enum QuestIds
