@@ -37,8 +37,15 @@ enum Misc
 enum InstanceEvents
 {
     EVENT_BARON_RUN         = 1,
-    EVENT_SLAUGHTER_SQUARE  = 2
+    EVENT_SLAUGHTER_SQUARE  = 2,
+    EVENT_GATE_TRAP_RESET   = 3,    // + gate index (3, 4)
+    EVENT_GATE_TRAP_OPEN    = 5,    // + gate index (5, 6)
+    EVENT_GATE_TRAP_SWARM   = 7,    // + gate index (7, 8)
 };
+
+// Gate traps, ported from AC instance_stratholme
+uint32 const GateTrapCooldownMs = 30 * MINUTE * IN_MILLISECONDS;
+uint32 const PlaguedCritters[3] = { NPC_PLAGUED_RAT, NPC_PLAGUED_MAGGOT, NPC_PLAGUED_INSECT };
 
 class instance_stratholme : public InstanceMapScript
 {
@@ -69,6 +76,11 @@ class instance_stratholme : public InstanceMapScript
             std::list<ObjectGuid> crystalsGUID;
             std::list<ObjectGuid> abomnationGUID;
             std::list<ObjectGuid> qBrotherhoodGUID;
+            std::list<ObjectGuid> slaughterSquareGroupGUID;
+            ObjectGuid trapGateGUID[4];
+            bool gateTrapArmed[2];
+            ObjectGuid trappedPlayerGUID[2];
+            uint32 barthilasRun;
             EventMap events;
 
             void Initialize() override
@@ -95,6 +107,60 @@ class instance_stratholme : public InstanceMapScript
                 crystalsGUID.clear();
                 abomnationGUID.clear();
                 qBrotherhoodGUID.clear();
+                slaughterSquareGroupGUID.clear();
+
+                for (uint8 i = 0; i < 2; ++i)
+                {
+                    gateTrapArmed[i] = true;
+                    trappedPlayerGUID[i] = ObjectGuid::Empty;
+                }
+
+                barthilasRun = NOT_STARTED;
+            }
+
+            // A player stepping on a gate trap shuts its two portcullises, a swarm of plagued critters
+            // attacks 2 s later and the gates open again after 20 s; the trap re-arms after 30 min.
+            void StartGateTrap(uint8 gate, Player* player)
+            {
+                gateTrapArmed[gate] = false;
+                trappedPlayerGUID[gate] = player->GetGUID();
+
+                HandleGameObject(trapGateGUID[2 * gate], false);
+                HandleGameObject(trapGateGUID[2 * gate + 1], false);
+
+                events.ScheduleEvent(EVENT_GATE_TRAP_RESET + gate, GateTrapCooldownMs);
+                events.ScheduleEvent(EVENT_GATE_TRAP_OPEN + gate, 20000);
+                events.ScheduleEvent(EVENT_GATE_TRAP_SWARM + gate, 2000);
+            }
+
+            void SpawnPlaguedCritters(uint8 gate)
+            {
+                Player* player = ObjectAccessor::GetPlayer(instance, trappedPlayerGUID[gate]);
+                if (!player || !player->IsAlive())
+                    return;
+
+                uint32 entry = PlaguedCritters[urand(0, 2)];
+                for (uint8 i = 0; i < 30; ++i)
+                {
+                    float x, y, z;
+                    player->GetRandomPoint(*player, 8.0f, x, y, z);
+                    if (Creature* critter = player->SummonCreature(entry, x, y, player->GetPositionZ() + 1.0f, 0.0f, TEMPSUMMON_DEAD_DESPAWN, 0ms))
+                        critter->AI()->AttackStart(player);
+                }
+            }
+
+            void RevealSlaughterSquareGroup()
+            {
+                for (ObjectGuid const& guid : slaughterSquareGroupGUID)
+                {
+                    if (Creature* creature = instance->GetCreature(guid))
+                    {
+                        creature->SetVisible(true);
+                        if (creature->GetCreatureTemplate()->npcflag & UNIT_NPC_FLAG_QUESTGIVER)
+                            creature->SetFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_QUESTGIVER);
+                    }
+                }
+                slaughterSquareGroupGUID.clear();
             }
 
             bool StartSlaugtherSquare()
@@ -153,7 +219,21 @@ class instance_stratholme : public InstanceMapScript
                             creature->SetVisible(false);
                         }
                         break;
-
+                    case NPC_COMMANDER_KORFAX:
+                    case NPC_PACKMASTER_STONEBRUISER_2:
+                    case NPC_COMMANDER_ELIGOR_2:
+                    case NPC_ARCHMAGE_ANGELA:
+                    case NPC_WILHELM_2:
+                    case NPC_ARGENT_CRUSADER_PORTAL:
+                    case NPC_ARGENT_CRUSADER_2:
+                        // the copies at the Service Entrance stay; the ones in Slaughter Square wait for Aurius' death
+                        if (IsInSlaughterSquareAfterAurius(creature) && GetData(TYPE_BARON) != DONE)
+                        {
+                            slaughterSquareGroupGUID.push_back(creature->GetGUID());
+                            creature->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_QUESTGIVER);
+                            creature->SetVisible(false);
+                        }
+                        break;
                 }
             }
 
@@ -247,6 +327,18 @@ class instance_stratholme : public InstanceMapScript
                         if (instance->ToInstanceMap()->IsLFGMap())
                             HandleGameObject(ObjectGuid::Empty, false, go);
                         break;
+                    case GO_PORT_TRAP_GATE_1:
+                        trapGateGUID[0] = go->GetGUID();
+                        break;
+                    case GO_PORT_TRAP_GATE_2:
+                        trapGateGUID[1] = go->GetGUID();
+                        break;
+                    case GO_PORT_TRAP_GATE_3:
+                        trapGateGUID[2] = go->GetGUID();
+                        break;
+                    case GO_PORT_TRAP_GATE_4:
+                        trapGateGUID[3] = go->GetGUID();
+                        break;
                 }
             }
 
@@ -339,9 +431,15 @@ class instance_stratholme : public InstanceMapScript
                             HandleGameObject(ziggurat5GUID, true);
                         }
                         if (data == DONE)
+                        {
                             HandleGameObject(portGauntletGUID, true);
+                            RevealSlaughterSquareGroup();
+                        }
                         EncounterState[5] = data;
                         break;
+                    case TYPE_BARTHILAS_RUN:
+                        barthilasRun = data;
+                        return;
                     case TYPE_SH_AELMAR:
                         IsSilverHandDead[0] = (data) ? true : false;
                         break;
@@ -420,6 +518,8 @@ class instance_stratholme : public InstanceMapScript
                           return EncounterState[4];
                       case TYPE_BARON:
                           return EncounterState[5];
+                      case TYPE_BARTHILAS_RUN:
+                          return barthilasRun;
                   }
                   return 0;
             }
@@ -442,10 +542,42 @@ class instance_stratholme : public InstanceMapScript
             {
                 events.Update(diff);
 
+                for (uint8 gate = 0; gate < 2; ++gate)
+                {
+                    if (!gateTrapArmed[gate])
+                        continue;
+
+                    for (auto&& itr : instance->GetPlayers())
+                    {
+                        Player* player = itr.GetSource();
+                        if (player && player->IsAlive() && !player->IsGameMaster() && player->IsWithinDist2d(&GateTrapPos[gate], 5.5f))
+                        {
+                            StartGateTrap(gate, player);
+                            break;
+                        }
+                    }
+                }
+
                 while (uint32 eventId = events.ExecuteEvent())
                 {
                     switch (eventId)
                     {
+                        case EVENT_GATE_TRAP_RESET:
+                        case EVENT_GATE_TRAP_RESET + 1:
+                            gateTrapArmed[eventId - EVENT_GATE_TRAP_RESET] = true;
+                            break;
+                        case EVENT_GATE_TRAP_OPEN:
+                        case EVENT_GATE_TRAP_OPEN + 1:
+                        {
+                            uint8 gate = eventId - EVENT_GATE_TRAP_OPEN;
+                            HandleGameObject(trapGateGUID[2 * gate], true);
+                            HandleGameObject(trapGateGUID[2 * gate + 1], true);
+                            break;
+                        }
+                        case EVENT_GATE_TRAP_SWARM:
+                        case EVENT_GATE_TRAP_SWARM + 1:
+                            SpawnPlaguedCritters(eventId - EVENT_GATE_TRAP_SWARM);
+                            break;
                         case EVENT_BARON_RUN:
                             if (GetData(TYPE_BARON_RUN) != DONE)
                                 SetData(TYPE_BARON_RUN, FAIL);
