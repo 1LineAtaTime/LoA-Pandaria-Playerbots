@@ -136,14 +136,14 @@ bool CastRejuvenationOnNotFullAction::isUseful()
 }
 
 // #363 (AC parity, Ai/Class/Druid/Action/DruidActions.cpp:45-53). Re-seed Lifebloom when it is
-// missing, under 3 stacks, or within 2s of expiring. Lifebloom (25289) still exists in 5.4.8.
+// missing, under 3 stacks, or within 2s of expiring. Lifebloom (33763) still exists in 5.4.8.
 bool CastLifebloomOnMainTankAction::isUseful()
 {
     Unit* target = GetTarget();
     if (!target || !target->IsAlive() || !CastSpellAction::isUseful())
         return false;
 
-    Aura* lifebloom = botAI->GetAura("lifebloom", target, true, true);
+    Aura* lifebloom = target->GetAura(33763, bot->GetGUID());
     return !lifebloom || lifebloom->GetStackAmount() < 3 || lifebloom->GetDuration() < 2000;
 }
 

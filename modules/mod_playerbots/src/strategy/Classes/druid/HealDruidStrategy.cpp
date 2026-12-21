@@ -87,6 +87,10 @@ void HealDruidStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         new TriggerNode("party member critical health",
                         NextAction::array(0, new NextAction("nature's swiftness", ACTION_CRITICAL_HEAL + 4), nullptr)));
 
+    // Lifebloom ticks can proc Clearcasting. Seed and maintain it even before the first proc.
+    triggers.push_back(new TriggerNode("very often",
+                                       NextAction::array(0, new NextAction("lifebloom on main tank", 12.0f), nullptr)));
+
     // #363 (AC parity, Ai/Class/Druid/Strategy/RestoDruidStrategy.cpp:45-46). AC refreshes the
     // tank's Lifebloom whenever Clearcasting is up, at a flat 13.0.
     triggers.push_back(new TriggerNode("clearcasting",
