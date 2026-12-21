@@ -1040,6 +1040,9 @@ class MoltenEggCheck
         Creature* _eggPile;
 };
 
+// The Alysrazor event trash spans under 100 yd; other Harbingers of Flame in Firelands are about 1000 yd away.
+static constexpr float ALYSRAZOR_TRASH_RANGE = 150.0f;
+
 class TrashRespawnWorker
 {
     public:
@@ -1098,7 +1101,8 @@ static void AlysrazorTrashEvaded(Creature* creature)
     creature->VisitNearbyGridObject(SIZE_OF_GRIDS, worker);
 
     // The dead event trash is respawned from the map's spawn list: in game the grid search above never returned the
-    // killed Blazing Monstrosity, so it stayed dead after the wipe.
+    // killed Blazing Monstrosity, so it stayed dead after the wipe. Harbingers of Flame are also spawned elsewhere in
+    // Firelands: only the trash whose home is at this event (the arena is under 100 yd across) is respawned.
     uint32 found = 0, respawned = 0;
     for (auto const& itr : creature->GetMap()->GetCreatureBySpawnIdStore())
     {
@@ -1110,6 +1114,8 @@ static void AlysrazorTrashEvaded(Creature* creature)
             case NPC_EGG_PILE:
             case NPC_HARBINGER_OF_FLAME:
             case NPC_MOLTEN_EGG_TRASH:
+                if (creature->GetHomePosition().GetExactDist2d(&trash->GetHomePosition()) > ALYSRAZOR_TRASH_RANGE)
+                    break;
                 ++found;
                 if (!trash->IsAlive())
                 {
