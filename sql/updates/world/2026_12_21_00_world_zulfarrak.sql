@@ -47,3 +47,8 @@ INSERT INTO `creature_formations` (`leaderGUID`,`memberGUID`,`dist`,`angle`,`gro
 (326434,326435,0,0,3,0,0),
 (326434,326436,0,0,3,0,0),
 (326434,326437,0,0,3,0,0);
+-- AC links the two Sul'lithuz Abominations (8120) in one assisting group too.
+DELETE FROM `creature_formations` WHERE `leaderGUID`=326432 OR `memberGUID` IN (326432,326433);
+INSERT INTO `creature_formations` (`leaderGUID`,`memberGUID`,`dist`,`angle`,`groupAI`,`point_1`,`point_2`) VALUES
+(326432,326432,0,0,3,0,0),
+(326432,326433,0,0,3,0,0);
