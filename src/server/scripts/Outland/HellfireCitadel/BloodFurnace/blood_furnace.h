@@ -51,7 +51,7 @@ enum eCreatures
     NPC_THRALLMAR_INVADER = 54607,
 
     // Alliance
-    NPC_HONOR_HOLD_ARCHER = 16896,
+    NPC_HONOR_HOLD_ARCHER = 54935, // the instance copy (as in Shattered Halls), not the Hellfire Peninsula guard 16896
     NPC_GUNNY             = 54629,
     NPC_HONOR_HOLD_RECON  = 54746,
 };
