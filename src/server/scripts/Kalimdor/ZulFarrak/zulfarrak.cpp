@@ -341,6 +341,9 @@ class npc_weegli_blastfuse : public CreatureScript
                     else
                         if (destroyingDoor)
                         {
+                            // Weegli's Armed Barrel (141612) goes down at the door as it blows. It used to be a static
+                            // spawn standing there from the start; AC and TCPP have no such spawn.
+                            me->SummonGameObject(GO_WEEGLIS_BARREL, 1857.1f, 1145.7f, 15.4f, 3.85f, { }, 10);
                             instance->DoUseDoorOrButton(instance->GetGuidData(GO_END_DOOR));
                             /// @todo leave the area...
                             me->DespawnOrUnsummon();
@@ -444,6 +447,16 @@ class npc_sandfury_executioner : public CreatureScript
                     initBlyCrewMember(instance, NPC_ORO, 1886.47f, 1270.68f, 41.68f);
                     initBlyCrewMember(instance, NPC_WEEGLI, 1890, 1263, 41.52f);
                     initBlyCrewMember(instance, NPC_MURTA, 1891.19f, 1272.03f, 41.60f);
+                }
+
+                // The Troll Cages (141070-141074) are not selectable here: the Executioner's death frees the crew, so
+                // open the cage doors with it instead of leaving the crew to walk out through closed bars.
+                for (uint32 cageEntry = GO_TROLL_CAGE_FIRST; cageEntry <= GO_TROLL_CAGE_LAST; ++cageEntry)
+                {
+                    std::list<GameObject*> cages;
+                    me->GetGameObjectListWithEntryInGrid(cages, cageEntry, 60.0f);
+                    for (GameObject* cage : cages)
+                        cage->SetGoState(GO_STATE_ACTIVE);
                 }
             }
 
