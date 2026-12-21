@@ -322,10 +322,10 @@ namespace MMAP
             // allocate mesh query
             dtNavMeshQuery* query = dtAllocNavMeshQuery();
             ASSERT(query);
-            // #888 (owner 2026-10-22): AC's node budget (AC MMapMgr.cpp:130). #61 had raised it to 2048 for the old
-            // converted mmaps (~2x AC's polys per tile); the current data-mop-extract mesh is AC-density (Ironforge 41_33: 6909
-            // vs 6875 polys, Elwynn 49_32 1.24x), and 2048 made long searches find detours AC never takes (Crystal Lake).
-            if (dtStatusFailed(query->init(mmap->navMesh, 1024)))
+            // 4096 nodes instead of 1024: on dense tiles (for example Naxxramas) a path of only 50-90 yards in a
+            // straight line can need more than 1024 nodes, and the search then returns a partial path
+            // (DT_OUT_OF_NODES) that stops short of the target.
+            if (dtStatusFailed(query->init(mmap->navMesh, 4096)))
             {
                 dtFreeNavMeshQuery(query);
                 TC_LOG_ERROR("maps", "MMAP:GetNavMeshQuery: Failed to initialize dtNavMeshQuery for mapId %04u instanceId %u", mapId, instanceId);
