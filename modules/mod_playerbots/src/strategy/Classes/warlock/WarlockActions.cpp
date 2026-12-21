@@ -8,6 +8,7 @@
 #include <mutex>
 #include <unordered_map>
 
+#include "DynamicObject.h"
 #include "Event.h"
 #include "Group.h"
 #include "PlayerbotSpec.h"
@@ -43,6 +44,31 @@ bool CastFearOnCcAction::Execute(Event event) { return botAI->CastSpell("fear", 
 bool CastFearOnCcAction::isPossible() { return true; }
 
 bool CastFearOnCcAction::isUseful() { return true; }
+
+// Destruction Rain of Fire 104232 is instant (Affliction/Demonology 5740 is a channel). Every cast adds a new
+// DynamicObject and never removes the old one (Spell::EffectPersistentAA), and spell_warl_rain_of_fire fires
+// 104233 at every patch the caster owns on each tick. With nothing stopping it, the "medium aoe" trigger recast it
+// every GCD and stacked ~10 patches on one pack (Zul'Farrak, 2026-12-20). Only recast once no patch of
+// ours covers the current target.
+bool CastRainOfFireAction::isUseful()
+{
+    if (!CastSpellAction::isUseful())
+        return false;
+
+    Unit* target = GetTarget();
+    if (!target)
+        return false;
+
+    for (uint32 spellId : { 104232u, 5740u })
+    {
+        std::list<DynamicObject*> patches;
+        bot->GetDynObjectList(patches, spellId);
+        for (DynamicObject* patch : patches)
+            if (patch->IsInMap(target) && patch->GetExactDist2d(target) <= patch->GetRadius())
+                return false;
+    }
+    return true;
+}
 
 bool CastLifeTapAction::isUseful() { return AI_VALUE2(uint8, "health", "self target") > sPlayerbotAIConfig->lowHealth; }
 

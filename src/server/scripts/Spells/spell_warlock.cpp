@@ -49,6 +49,7 @@ enum WarlockSpells
     SPELL_WARLOCK_SHADOWBURN_ENERGIZE               = 125882,
     SPELL_WARLOCK_FEL_FLAME                         = 77799,
     SPELL_WARLOCK_RAIN_OF_FIRE                      = 104233,
+    SPELL_WARLOCK_RAIN_OF_FIRE_AFTERMATH            = 104232,
     SPELL_WARLOCK_CONFLAGRATE                       = 17962,
     SPELL_WARLOCK_CONFLAGRATE_FIRE_AND_BRIMSTONE    = 108685,
     SPELL_WARLOCK_INCINERATE                        = 29722,
@@ -3404,14 +3405,75 @@ class spell_warl_rain_of_fire : public AuraScript
             if (list.empty())
                 return;
 
+            // Several patches may be up in different places, but a second patch dropped on the same spot adds
+            // nothing (MoP: overlapping Rains of Fire do not stack damage). Skip exact duplicates here and let
+            // spell_warl_rain_of_fire_damage drop targets an earlier patch already covers.
+            std::vector<DynamicObject*> ticked;
             for (auto&& dynObj : list)
+            {
+                bool duplicate = false;
+                for (DynamicObject* prev : ticked)
+                    if (prev->GetExactDist(dynObj) < 0.1f)
+                        duplicate = true;
+                if (duplicate)
+                    continue;
+
+                ticked.push_back(dynObj);
                 GetCaster()->CastSpell(*dynObj, eff->GetSpellEffectInfo().TriggerSpell, true);
+            }
         }
     }
 
     void Register() override
     {
         OnEffectPeriodic += AuraEffectPeriodicFn(spell_warl_rain_of_fire::HandleTick, EFFECT_1, SPELL_AURA_PERIODIC_DUMMY);
+    }
+};
+
+// 104233 - Rain of Fire (damage, triggered once per 104232 patch per tick)
+// A target inside several overlapping patches takes one hit per tick, not one per patch. spell_warl_rain_of_fire
+// casts in GetDynObjectList order, so each cast drops the targets that a patch earlier in that list already hit.
+class spell_warl_rain_of_fire_damage : public SpellScript
+{
+    PrepareSpellScript(spell_warl_rain_of_fire_damage);
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        Unit* caster = GetCaster();
+        WorldLocation const* dest = GetExplTargetDest();
+        if (!caster || !dest || targets.empty())
+            return;
+
+        std::list<DynamicObject*> patches;
+        caster->GetDynObjectList(patches, SPELL_WARLOCK_RAIN_OF_FIRE_AFTERMATH);
+
+        std::vector<DynamicObject*> earlier;
+        bool found = false;
+        for (DynamicObject* patch : patches)
+        {
+            if (patch->GetExactDist(dest) < 0.1f)
+            {
+                found = true;
+                break;
+            }
+            earlier.push_back(patch);
+        }
+
+        if (!found || earlier.empty())
+            return;
+
+        targets.remove_if([&earlier](WorldObject* target)
+        {
+            for (DynamicObject* patch : earlier)
+                if (target->IsWithinDist3d(patch, patch->GetRadius()))
+                    return true;
+            return false;
+        });
+    }
+
+    void Register() override
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_warl_rain_of_fire_damage::FilterTargets, EFFECT_0, TARGET_UNIT_DEST_AREA_ENEMY);
     }
 };
 
@@ -5015,6 +5077,7 @@ void AddSC_warlock_spell_scripts()
     new aura_script<spell_warl_havoc>("spell_warl_havoc");
     new spell_script<spell_warl_havoc_target_selector>("spell_warl_havoc_target_selector");
     new aura_script<spell_warl_rain_of_fire>("spell_warl_rain_of_fire");
+    new spell_script<spell_warl_rain_of_fire_damage>("spell_warl_rain_of_fire_damage");
     new aura_script<spell_warl_soul_link>("spell_warl_soul_link");
     new aura_script<spell_warl_soul_leech>("spell_warl_soul_leech");
     new aura_script<spell_warl_override_command_demon>("spell_warl_override_command_demon");
