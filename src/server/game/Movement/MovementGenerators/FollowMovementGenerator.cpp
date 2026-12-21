@@ -144,7 +144,13 @@ bool FollowMovementGenerator::Update(Unit* owner, uint32 diff)
     // Threshold is 10 yd of 3D separation: far enough that a pet legitimately following at follow range never
     // trips it, close enough to catch a pet stranded at the foot of a ramp. Deliberately not gated on
     // UNIT_STATE_NOT_MOVE / IsMovementPreventedByCasting - a pet that cannot path out never clears those.
-    if (followingMaster && !owner->GetTransport() && !target->GetTransport() && owner->GetDistance(target) > 10.0f)
+    //
+    // Only while the master is airborne (taxi or flying, the #252 case below). On the ground this teleported every
+    // pet that started following from more than 10 yd away: a hunter's pet whose target died snapped to the
+    // ranged hunter's feet and then ran to the next mob, once per kill (Zul'Farrak, 2026-12-20). A grounded pet now
+    // walks back, and one that really cannot path is re-anchored by the path failure branch further down (AC parity).
+    bool const masterAirborne = target->IsInFlight() || target->IsFlying();
+    if (followingMaster && masterAirborne && !owner->GetTransport() && !target->GetTransport() && owner->GetDistance(target) > 10.0f)
     {
         float teleX, teleY, teleZ;
         target->GetClosePoint(teleX, teleY, teleZ, owner->GetCombatReach());
@@ -269,6 +275,17 @@ bool FollowMovementGenerator::Update(Unit* owner, uint32 diff)
             if (!success || ((_path->GetPathType() & PATHFIND_NOPATH) && !followingMaster))
             {
                 owner->StopMoving();
+
+                // Issue #221 stuck case, AC parity (TargetedMovementGenerator.cpp:709-731): a pet that cannot path
+                // to its master (wedged in terrain the mmap mesh does not cover) and is more than 20 yd away is
+                // put back beside the master. The master's own Z, as in the airborne re-anchor above.
+                if (followingMaster && !owner->GetTransport() && !target->GetTransport() && owner->GetDistance2d(target) > 20.0f)
+                {
+                    float teleX, teleY, teleZ;
+                    target->GetClosePoint(teleX, teleY, teleZ, owner->GetCombatReach());
+                    owner->NearTeleportTo(teleX, teleY, target->GetPositionZ(), target->GetOrientation());
+                    _lastTargetPosition.reset();
+                }
 
                 return true;
             }

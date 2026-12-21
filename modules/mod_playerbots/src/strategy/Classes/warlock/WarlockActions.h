@@ -180,6 +180,7 @@ class CastRainOfFireAction : public CastSpellAction
 public:
     CastRainOfFireAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "rain of fire") {}
     ActionThreatType getThreatType() override { return ActionThreatType::Aoe; }
+    bool isUseful() override;
 };
 class CastFearAction : public CastDebuffSpellAction
 {
