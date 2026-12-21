@@ -27,20 +27,16 @@ INSERT INTO `waypoint_data` (`id`,`point`,`position_x`,`position_y`,`position_z`
 --    but one more copy of each stood outside any pool, so it was always up and the rare could be there twice. AC has
 --    one spawn of each. Put the loose copy in its rare's pool and split the rare's chance over its spots, so the rare
 --    is as rare as before and never doubled:
---    Crystal Fang 10376 (pool 118, 6+6 -> 4+4+4), Ghok Bashguud 9718 (pool 138, 12 -> 6+6),
---    Spirestone Butcher 9219 (pool 207, 6+6 -> 4+4+4), Spirestone Lord Magus 9217 (pool 208, 6+6 -> 4+4+4),
+--    Crystal Fang 10376 (pool 118, 6+6 -> 4+4+4),
+--    Spirestone Butcher 9219 (pool 207, 6+6 -> 4+4+4),
 --    Jed Runewatcher 10509 (pool 160, 12 -> 6+6; Upper Spire, same map).
-DELETE FROM `pool_creature` WHERE `guid` IN (322568,327483,322713,323152,327497);
+DELETE FROM `pool_creature` WHERE `guid` IN (322568,327483,322713,327497);
 INSERT INTO `pool_creature` (`guid`,`pool_entry`,`chance`,`description`) VALUES
 (322568,118,4,'10376 Crystal Fang'),
-(327483,138,6,'9718 Ghok Bashguud'),
 (322713,207,4,'9219 Spirestone Butcher'),
-(323152,208,4,'9217 Spirestone Lord Magus'),
 (327497,160,6,'10509 Jed Runewatcher');
 UPDATE `pool_creature` SET `chance`=4 WHERE `guid` IN (47495,49070) AND `pool_entry`=118;
-UPDATE `pool_creature` SET `chance`=6 WHERE `guid`=49090 AND `pool_entry`=138;
 UPDATE `pool_creature` SET `chance`=4 WHERE `guid` IN (47613,49165) AND `pool_entry`=207;
-UPDATE `pool_creature` SET `chance`=4 WHERE `guid` IN (51077,124184) AND `pool_entry`=208;
 UPDATE `pool_creature` SET `chance`=6 WHERE `guid`=49220 AND `pool_entry`=160;
 
 -- 3) Cataclysm-scale damage on the rares and on Shadow Hunter Vosh'gajin. In instances creature_template_difficulty's
@@ -51,3 +47,16 @@ UPDATE `pool_creature` SET `chance`=6 WHERE `guid`=49220 AND `pool_entry`=160;
 --    Burning Felguard 47.1, Crystal Fang 27.7, Shadow Hunter Vosh'gajin 15.1, Ghok Bashguud 22, Jed Runewatcher 22.
 UPDATE `creature_template_difficulty` SET `DamageModifier`=4.9 WHERE `difficulty`='DUNGEON_NORMAL' AND `id` IN (9217,9218,9219,9596,10263,10376,9236);
 UPDATE `creature_template_difficulty` SET `DamageModifier`=10.5 WHERE `difficulty`='DUNGEON_NORMAL' AND `id` IN (9718,10509);
+
+-- 4) Doubled spawns. 41 NPCs stood on top of another NPC (most on the exact same point, the rest within 2.2 yd, so the
+--    models overlap): a Scarshield pack of 3-4 showed up as 6-8, and the Spirestone hall had its Reavers and the
+--    stair ledge's ogres in pairs (reported in game). Every pair is one spawn from guids 323034-323155 and one from
+--    another range; this removes the 323xxx copy and keeps one NPC per spot. (The loose Spirestone Lord Magus 323152
+--    is one of them: it was a copy stacked on an Ogre Magus, so it goes instead of joining the rare's pool.)
+--    Same for the loose second Ghok Bashguud 327483, standing exactly on Bloodaxe Veteran 322704; Ghok keeps his pool.
+--    Scarshield halls: 34. Spirestone hall: 7 (Reavers 323132, 323138, 323151; Ogre Magus 323139; stair ledge
+--    323152, 323153, 323154). Spawns from that guid range with no NPC under them stay.
+DELETE FROM `creature_addon` WHERE `guid` IN (323034,323035,323036,323037,323038,323039,323040,323041,323042,323044,323045,323046,323047,323051,323052,323053,323054,323055,323056,323089,323090,323091,323092,323093,323095,323096,323099,323100,323101,323103,323104,323105,323106,323107,323132,323138,323139,323151,323152,323153,323154);
+DELETE FROM `creature` WHERE `map`=229 AND `guid` IN (323034,323035,323036,323037,323038,323039,323040,323041,323042,323044,323045,323046,323047,323051,323052,323053,323054,323055,323056,323089,323090,323091,323092,323093,323095,323096,323099,323100,323101,323103,323104,323105,323106,323107,323132,323138,323139,323151,323152,323153,323154);
+DELETE FROM `creature_addon` WHERE `guid`=327483;
+DELETE FROM `creature` WHERE `guid`=327483 AND `id`=9718;
