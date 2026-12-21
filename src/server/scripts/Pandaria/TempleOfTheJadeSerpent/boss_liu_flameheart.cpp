@@ -20,6 +20,7 @@
 #include "CreatureTextMgr.h"
 #include "MoveSplineInit.h"
 #include "GameObjectAI.h"
+#include "TemporarySummon.h"
 #include "temple_of_the_jade_serpent.h"
 
 enum eActions
@@ -258,7 +259,10 @@ class boss_liu_flameheart : public CreatureScript
                             }
                             break;
                         case EVENT_SUMMON_YULON:
-                            me->CastSpell(me, SPELL_SUMMON_JADE_SERPENT, false);
+                            // A serpent strike can still be casting when phase three starts.
+                            // Do not leave Liu passive without her dragon.
+                            me->InterruptNonMeleeSpells(false);
+                            me->CastSpell(me, SPELL_SUMMON_JADE_SERPENT, true);
                             me->CastSpell(me, SPELL_JADE_SOUL, false);
                             me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE);
                             me->SetReactState(REACT_PASSIVE);
@@ -415,6 +419,13 @@ class boss_yu_lon_tjs : public CreatureScript
                             break;
                         case EVENT_LEAVE:
                              {
+                                 // The normal breath uses the loot recipient for Quiet Suicide.
+                                 // If the hit missed or the recipient left, finish only this pull.
+                                 if (Creature* liu = Unit::GetCreature(*me, instance->GetGuidData(DATA_LIU)))
+                                     if (liu->IsAlive() && liu->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE) &&
+                                         me->IsSummon() && me->ToTempSummon()->GetSummonerGUID() == liu->GetGUID())
+                                         liu->Kill(liu);
+
                                  Talk(TALK_LEAVE);
                                  me->SetFaction(35);
                                  Movement::MoveSplineInit init(me);
@@ -838,7 +849,7 @@ class spell_liu_flameheart_cleansing_breath : public SpellScriptLoader
                     target->AI()->Talk(TALK_DEATH);
 
                 if (Player* originalCaster = target->GetLootRecipient())
-                    target->CastSpell(target, SPELL_QUIET_SUICIDE, false, NULL, NULL, originalCaster->GetGUID());
+                    target->CastSpell(target, SPELL_QUIET_SUICIDE, true, nullptr, nullptr, originalCaster->GetGUID());
             }
 
             void Register() override
