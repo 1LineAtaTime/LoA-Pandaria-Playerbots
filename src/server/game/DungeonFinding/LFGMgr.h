@@ -192,6 +192,7 @@ struct LfgPlayerRewardData
     bool done;
     Quest const* quest;
     Quest const* ctaQuest;
+    uint32 earnedXP = 0;
 };
 
 /// Reward info

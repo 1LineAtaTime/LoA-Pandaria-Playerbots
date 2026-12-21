@@ -2305,6 +2305,8 @@ void LFGMgr::FinishDungeon(ObjectGuid gguid, uint32 dungeonId, Map* map)
         if (!reward)
             continue;
 
+        uint8 const previousLevel = player->GetLevel();
+        uint32 const previousXP = player->GetUInt32Value(PLAYER_FIELD_XP);
         bool done = false;
         Quest const* quest = sObjectMgr->GetQuestTemplate(reward->firstQuest);
         Quest const* ctaQuest = NULL;
@@ -2347,6 +2349,12 @@ void LFGMgr::FinishDungeon(ObjectGuid gguid, uint32 dungeonId, Map* map)
         // Give rewards
         TC_LOG_DEBUG("lfg", "LFGMgr::FinishDungeon: [%u] done dungeon %u, %s previously done.", player->GetGUID().GetCounter(), GetDungeon(gguid), done? " " : " not");
         LfgPlayerRewardData data = LfgPlayerRewardData(dungeon->Entry(), GetDungeon(gguid, false), done, quest, ctaQuest);
+        // Report what was credited, including realm rates, XP locks and level-ups.
+        uint32 totalXP = player->GetUInt32Value(PLAYER_FIELD_XP);
+        for (uint8 level = previousLevel; level < player->GetLevel(); ++level)
+            totalXP += sObjectMgr->GetXPForLevel(level);
+        if (totalXP > previousXP)
+            data.earnedXP = totalXP - previousXP;
         player->GetSession()->SendLfgPlayerReward(data);
         player->RemoveAurasDueToSpell(LFG_SPELL_DUNGEON_COOLDOWN);
     }
