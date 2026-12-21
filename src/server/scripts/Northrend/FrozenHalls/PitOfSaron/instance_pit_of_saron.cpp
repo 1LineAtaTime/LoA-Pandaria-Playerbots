@@ -52,6 +52,7 @@ class instance_pit_of_saron : public InstanceMapScript
                 _jainaOrSylvanas1GUID = ObjectGuid::Empty;
                 _jainaOrSylvanas2GUID = ObjectGuid::Empty;
                 _teamInInstance = 0;
+                _ambushProgress = AMBUSH_PROGRESS_NONE;
 
                 _dontLookUpEligible = true;
                 instance->SetWorldState(WORLDSTATE_DONT_LOOK_UP, 1);
@@ -163,9 +164,27 @@ class instance_pit_of_saron : public InstanceMapScript
                         if (_teamInInstance == ALLIANCE)
                             creature->UpdateEntry(NPC_MARTIN_VICTUS_2, ALLIANCE);
                         break;
+                    case NPC_FALLEN_WARRIOR_CAVE:
+                        // The icy tunnel Fallen Warriors run on SmartAI; Don't Look Up (heroic) is tracked here.
+                        // The same entry is summoned in the second ambush; those do not count.
+                        if (IsCaveGuardian(creature))
+                            SetGuidData(DATA_CAVE_GUARDIAN_SPAWN, creature->GetGUID());
+                        break;
                     default:
                         break;
                 }
+            }
+
+            bool IsCaveGuardian(Unit const* unit) const
+            {
+                return unit->GetEntry() == NPC_FALLEN_WARRIOR_CAVE && unit->GetTypeId() == TYPEID_UNIT && !unit->IsSummon()
+                    && instance->GetDifficulty() == DUNGEON_DIFFICULTY_HEROIC;
+            }
+
+            void OnUnitDeath(Unit* unit) override
+            {
+                if (IsCaveGuardian(unit))
+                    SetGuidData(DATA_CAVE_GUARDIAN_KILL, unit->GetGUID());
             }
 
             void OnGameObjectCreate(GameObject* go) override
@@ -267,12 +286,23 @@ class instance_pit_of_saron : public InstanceMapScript
                 }
             }
 
+            void SetData(uint32 type, uint32 data) override
+            {
+                if (type == DATA_AMBUSH_PROGRESS && data > _ambushProgress)
+                {
+                    _ambushProgress = data;
+                    SaveToDB();
+                }
+            }
+
             uint32 GetData(uint32 type) const override
             {
                 switch (type)
                 {
                     case DATA_TEAM_IN_INSTANCE:
                         return _teamInInstance;
+                    case DATA_AMBUSH_PROGRESS:
+                        return _ambushProgress;
                     default:
                         break;
                 }
@@ -315,6 +345,7 @@ class instance_pit_of_saron : public InstanceMapScript
                 saveStream << "P S " << GetBossSaveData();
 
                 saveStream << " " << _dontLookUpEligible;
+                saveStream << " " << _ambushProgress;
 
                 OUT_SAVE_INST_DATA_COMPLETE;
                 return saveStream.str();
@@ -347,6 +378,13 @@ class instance_pit_of_saron : public InstanceMapScript
                         SetBossState(i, EncounterState(tmpState));
                     }
                     loadStream >> _dontLookUpEligible;
+
+                    // Saves from before the ambush event have no progress: if Krick is dead, the ambushes are next
+                    uint32 ambushProgress = AMBUSH_PROGRESS_NONE;
+                    if (loadStream >> ambushProgress)
+                        _ambushProgress = ambushProgress;
+                    else if (GetBossState(DATA_ICK) == DONE)
+                        _ambushProgress = AMBUSH_PROGRESS_FINISHED_KRICK_SCENE;
                 }
                 else
                     OUT_LOAD_INST_DATA_FAIL;
@@ -406,6 +444,7 @@ class instance_pit_of_saron : public InstanceMapScript
 
             std::set<ObjectGuid> _caveGuardianSet;
             bool _dontLookUpEligible;
+            uint32 _ambushProgress;
         };
 
         InstanceScript* GetInstanceScript(InstanceMap* map) const override
