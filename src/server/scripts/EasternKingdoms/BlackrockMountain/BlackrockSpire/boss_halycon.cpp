@@ -62,7 +62,10 @@ public:
 
         void JustDied(Unit* /*killer*/) override
         {
-            me->SummonCreature(NPC_GIZRUL_THE_SLAVENER, SummonLocation, TEMPSUMMON_TIMED_DESPAWN, 300000ms);
+            // AC calls _JustDied() too; without it Halycon's encounter never reached DONE. Call it before summoning
+            // Gizrul: it despawns the boss's summons.
+            _JustDied();
+            me->SummonCreature(NPC_GIZRUL_THE_SLAVENER, SummonLocation, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 300000ms); // AC: out-of-combat timer, so he can't vanish mid-fight
             Talk(EMOTE_DEATH);
 
             Summoned = true;
