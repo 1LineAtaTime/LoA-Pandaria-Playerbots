@@ -1092,11 +1092,38 @@ class TrashFightingCheck
 
 static void AlysrazorTrashEvaded(Creature* creature)
 {
+    // Hatchlings are summons: despawn the ones around.
     TrashRespawnWorker check;
     Trinity::CreatureWorker<TrashRespawnWorker> worker(creature, check);
     creature->VisitNearbyGridObject(SIZE_OF_GRIDS, worker);
-    TC_LOG_DEBUG("scripts.firelands", "Alysrazor trash: %u (%u) reset the event: %u respawned, %u hatchlings despawned",
-        creature->GetEntry(), creature->GetGUID().GetCounter(), check.Respawned, check.Despawned);
+
+    // The dead event trash is respawned from the map's spawn list: in game the grid search above never returned the
+    // killed Blazing Monstrosity, so it stayed dead after the wipe.
+    uint32 found = 0, respawned = 0;
+    for (auto const& itr : creature->GetMap()->GetCreatureBySpawnIdStore())
+    {
+        Creature* trash = itr.second;
+        switch (trash->GetEntry())
+        {
+            case NPC_BLAZING_MONSTROSITY_LEFT:
+            case NPC_BLAZING_MONSTROSITY_RIGHT:
+            case NPC_EGG_PILE:
+            case NPC_HARBINGER_OF_FLAME:
+            case NPC_MOLTEN_EGG_TRASH:
+                ++found;
+                if (!trash->IsAlive())
+                {
+                    trash->Respawn(true);
+                    ++respawned;
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    TC_LOG_DEBUG("scripts.firelands", "Alysrazor trash: %u (%u) reset the event: %u of %u respawned (grid: %u), %u hatchlings despawned",
+        creature->GetEntry(), creature->GetGUID().GetCounter(), respawned, found, check.Respawned, check.Despawned);
 }
 
 // TCPP resets the event from JustReachedHome only, which never fired here after a wipe: the hatchlings stayed and dead
