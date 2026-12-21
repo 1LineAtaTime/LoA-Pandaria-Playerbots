@@ -33,11 +33,12 @@ UPDATE `gameobject` SET `state`=1 WHERE `guid`=189749 AND `id`=141071;
 --    npc_weegli_blastfuse now places it when he reaches the door, just before the door opens.
 DELETE FROM `gameobject` WHERE `guid`=189793 AND `id`=141612;
 
--- 6) Sandfury Guardian (7268, the four serpents in Chief Ukorz's court) could not be attacked (reported in game).
+-- 6) Sandfury Guardian (7268, the four serpents in Chief Ukorz's court) could not be attacked from range (reported in game).
 --    Same for everyone else on Ukorz's platform: Chief Ukorz Sandscalp 7267, Ruuzlu 7797, Sul'lithuz Abomination 8120.
 --    Each template carries UNIT_FLAG_IMMUNE_TO_PC (0x100, unit_flags 33088); AC has 0 (8120: 64); TCPP has 64 (Ukorz and Ruuzlu: 320, which still has the flag, but
---    nothing in TCPP clears it, so AC is followed). The core only drops
---    that flag when the NPC enters combat (Unit.cpp), and an immune NPC can't be pulled, so they stayed untouchable.
+--    nothing in TCPP clears it, so AC is followed). The core drops
+--    that flag when the NPC enters combat (Unit.cpp), so they only became attackable once they aggroed on a player who
+--    walked up to them: no ranged pulls, and a player or bot targeting them from below couldn't open the fight.
 --    Keep the other bits (0x8000 CAN_SWIM, 0x40). AC also links the four in one assisting group (groupAI 3).
 UPDATE `creature_template` SET `unit_flags`=`unit_flags` & ~0x100 WHERE `entry` IN (7267,7268,7797,8120);
 DELETE FROM `creature_formations` WHERE `leaderGUID`=326434 OR `memberGUID` IN (326434,326435,326436,326437);
