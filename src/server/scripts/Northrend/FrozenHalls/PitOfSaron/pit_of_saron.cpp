@@ -576,7 +576,7 @@ enum TyrannusEventMisc
 {
     SAY_TYRANNUS_AMBUSH_1                       = 4,
     SAY_TYRANNUS_AMBUSH_2                       = 5,
-    SAY_TYRANNUS_TRAP_TUNNEL                    = 1, // NPC_TYRANNUS_VOICE
+    SAY_TYRANNUS_TRAP_TUNNEL                    = 3, // zone-wide: he is at his third wait point by then
 
     POINT_TYRANNUS_WAIT_1                       = 2,
     POINT_TYRANNUS_WAIT_2                       = 3,
@@ -726,8 +726,8 @@ class npc_pos_tyrannus_events : public CreatureScript
                         if (_killsLeft != 0)
                             return;
                         _instance->SetData(DATA_AMBUSH_PROGRESS, AMBUSH_PROGRESS_AFTER_TUNNEL_WARN);
-                        if (Creature* voice = me->SummonCreature(NPC_TYRANNUS_VOICE, 950.16f, -102.17f, 584.90f, 5.43f, TEMPSUMMON_TIMED_DESPAWN, 1000ms))
-                            voice->AI()->Talk(SAY_TYRANNUS_TRAP_TUNNEL);
+                        // AzerothCore has an invisible voice NPC (36795) say this, but here 36795 is Ruckus
+                        Talk(SAY_TYRANNUS_TRAP_TUNNEL);
                         break;
                     default:
                         break;
