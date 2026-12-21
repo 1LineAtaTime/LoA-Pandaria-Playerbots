@@ -1043,7 +1043,7 @@ class MoltenEggCheck
 class TrashRespawnWorker
 {
     public:
-        void operator()(Creature* creature) const
+        void operator()(Creature* creature)
         {
             switch (creature->GetEntry())
             {
@@ -1053,13 +1053,41 @@ class TrashRespawnWorker
                 case NPC_HARBINGER_OF_FLAME:
                 case NPC_MOLTEN_EGG_TRASH:
                     if (!creature->IsAlive())
+                    {
                         creature->Respawn(true);
+                        ++Respawned;
+                    }
                     break;
                 case NPC_SMOULDERING_HATCHLING:
                     creature->DespawnOrUnsummon();
+                    ++Despawned;
                     break;
             }
         }
+
+        uint32 Respawned = 0;
+        uint32 Despawned = 0;
+};
+
+// Is any Harbinger, Monstrosity or Egg Pile of the event still fighting?
+class TrashFightingCheck
+{
+    public:
+        void operator()(Creature* creature)
+        {
+            switch (creature->GetEntry())
+            {
+                case NPC_BLAZING_MONSTROSITY_LEFT:
+                case NPC_BLAZING_MONSTROSITY_RIGHT:
+                case NPC_EGG_PILE:
+                case NPC_HARBINGER_OF_FLAME:
+                    if (creature->IsAlive() && creature->IsInCombat())
+                        Fighting = creature;
+                    break;
+            }
+        }
+
+        Creature* Fighting = nullptr;
 };
 
 static void AlysrazorTrashEvaded(Creature* creature)
@@ -1067,17 +1095,32 @@ static void AlysrazorTrashEvaded(Creature* creature)
     TrashRespawnWorker check;
     Trinity::CreatureWorker<TrashRespawnWorker> worker(creature, check);
     creature->VisitNearbyGridObject(SIZE_OF_GRIDS, worker);
+    TC_LOG_DEBUG("scripts.firelands", "Alysrazor trash: %u (%u) reset the event: %u respawned, %u hatchlings despawned",
+        creature->GetEntry(), creature->GetGUID().GetCounter(), check.Respawned, check.Despawned);
 }
 
-// TCPP resets the event from JustReachedHome only. Here a creature whose fight ends (the raid wiped) can drop out of
-// combat without evading, so it never walks home and JustReachedHome never fires: the hatchlings stayed and dead trash
-// stayed dead. Each event NPC remembers that it fought and resets the event the first update it is out of combat.
-static void CheckAlysrazorTrashReset(Creature* creature, bool& inTrashFight)
+// TCPP resets the event from JustReachedHome only, which never fired here after a wipe: the hatchlings stayed and dead
+// trash stayed dead. Each Harbinger, Monstrosity and Egg Pile remembers that it fought; when it evades, and on its
+// first update out of combat, it resets the event, but only once none of the others is still fighting (one Harbinger
+// can drop out mid-fight, and the last one out cleans up).
+static void CheckAlysrazorTrashReset(Creature* creature, bool& inTrashFight, char const* from)
 {
     if (!inTrashFight || creature->IsInCombat())
         return;
 
+    TrashFightingCheck fighting;
+    Trinity::CreatureWorker<TrashFightingCheck> worker(creature, fighting);
+    creature->VisitNearbyGridObject(SIZE_OF_GRIDS, worker);
+
     inTrashFight = false;
+    if (fighting.Fighting)
+    {
+        TC_LOG_DEBUG("scripts.firelands", "Alysrazor trash: %u (%u) out of combat (%s), %u (%u) still fighting",
+            creature->GetEntry(), creature->GetGUID().GetCounter(), from, fighting.Fighting->GetEntry(), fighting.Fighting->GetGUID().GetCounter());
+        return;
+    }
+
+    TC_LOG_DEBUG("scripts.firelands", "Alysrazor trash: %u (%u) out of combat (%s)", creature->GetEntry(), creature->GetGUID().GetCounter(), from);
     AlysrazorTrashEvaded(creature);
 }
 
@@ -1100,6 +1143,7 @@ class npc_harbinger_of_flame : public CreatureScript
                 _events.ScheduleEvent(EVENT_FIEROBLAST, 1);
                 _events.ScheduleEvent(EVENT_FIEROCLAST_BARRAGE, 6000);
                 _inTrashFight = true;
+                TC_LOG_DEBUG("scripts.firelands", "Alysrazor trash: %u (%u) engaged", me->GetEntry(), me->GetGUID().GetCounter());
             }
 
             void JustDied(Unit* /*killer*/) override
@@ -1107,10 +1151,15 @@ class npc_harbinger_of_flame : public CreatureScript
                 _inTrashFight = false;
             }
 
+            void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
+            {
+                ScriptedAI::EnterEvadeMode(why);
+                CheckAlysrazorTrashReset(me, _inTrashFight, "evade");
+            }
+
             void JustReachedHome() override
             {
-                _inTrashFight = false;
-                AlysrazorTrashEvaded(me);
+                CheckAlysrazorTrashReset(me, _inTrashFight, "home");
             }
 
             void MoveInLineOfSight(Unit* who) override
@@ -1126,7 +1175,7 @@ class npc_harbinger_of_flame : public CreatureScript
 
             void UpdateAI(uint32 diff) override
             {
-                CheckAlysrazorTrashReset(me, _inTrashFight);
+                CheckAlysrazorTrashReset(me, _inTrashFight, "update");
 
                 if (!me->IsInCombat())
                     if (!me->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
@@ -1193,6 +1242,7 @@ class npc_blazing_monstrosity : public CreatureScript
                 _summons.DespawnAll();
                 _events.Reset();
                 PassiveAI::EnterEvadeMode();
+                CheckAlysrazorTrashReset(me, _inTrashFight, "evade");
             }
 
             void JustDied(Unit* /*killer*/) override
@@ -1204,8 +1254,7 @@ class npc_blazing_monstrosity : public CreatureScript
 
             void JustReachedHome() override
             {
-                _inTrashFight = false;
-                AlysrazorTrashEvaded(me);
+                CheckAlysrazorTrashReset(me, _inTrashFight, "home");
             }
 
             void JustEngagedWith(Unit* /*who*/) override
@@ -1217,6 +1266,7 @@ class npc_blazing_monstrosity : public CreatureScript
                 _events.ScheduleEvent(EVENT_START_SPITTING, 6000);
                 _events.ScheduleEvent(EVENT_CONTINUE_SPITTING, 9000);
                 _inTrashFight = true;
+                TC_LOG_DEBUG("scripts.firelands", "Alysrazor trash: %u (%u) engaged", me->GetEntry(), me->GetGUID().GetCounter());
             }
 
             void PassengerBoarded(Unit* who, int8 /*seat*/, bool apply) override
@@ -1249,7 +1299,7 @@ class npc_blazing_monstrosity : public CreatureScript
 
             void UpdateAI(uint32 diff) override
             {
-                CheckAlysrazorTrashReset(me, _inTrashFight);
+                CheckAlysrazorTrashReset(me, _inTrashFight, "update");
 
                 if (!UpdateVictim())
                     return;
@@ -1334,6 +1384,12 @@ class npc_egg_pile : public CreatureScript
 
             void AttackStart(Unit* /*target*/) override { }
 
+            void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
+            {
+                ScriptedAI::EnterEvadeMode(why);
+                CheckAlysrazorTrashReset(me, _inTrashFight, "evade");
+            }
+
             void Reset() override
             {
                 me->SetReactState(REACT_PASSIVE);
@@ -1355,8 +1411,7 @@ class npc_egg_pile : public CreatureScript
 
             void JustReachedHome() override
             {
-                _inTrashFight = false;
-                AlysrazorTrashEvaded(me);
+                CheckAlysrazorTrashReset(me, _inTrashFight, "home");
             }
 
             void DoAction(int32 action) override
@@ -1373,11 +1428,12 @@ class npc_egg_pile : public CreatureScript
                 _events.Reset();
                 _events.ScheduleEvent(EVENT_SUMMON_SMOULDERING_HATCHLING, 1);
                 _inTrashFight = true;
+                TC_LOG_DEBUG("scripts.firelands", "Alysrazor trash: %u (%u) engaged", me->GetEntry(), me->GetGUID().GetCounter());
             }
 
             void UpdateAI(uint32 diff) override
             {
-                CheckAlysrazorTrashReset(me, _inTrashFight);
+                CheckAlysrazorTrashReset(me, _inTrashFight, "update");
 
                 if (!UpdateVictim())
                     return;
