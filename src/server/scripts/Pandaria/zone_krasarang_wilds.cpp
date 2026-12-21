@@ -16,6 +16,7 @@
 */
 
 #include "ScriptMgr.h"
+#include "TemporarySummon.h"
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
 #include "ScriptedEscortAI.h"
@@ -3104,8 +3105,112 @@ struct npc_lorekeeper_vaeldrin : public ScriptedAI
     }
 };
 
+// Cheer Up, Yi-Mo (30082). The static questgiver stays available to other players.
+struct npc_rolling_yi_mo : public ScriptedAI
+{
+    explicit npc_rolling_yi_mo(Creature* creature) : ScriptedAI(creature) { }
+
+    enum : uint32
+    {
+        QuestCheerUp = 30082,
+        MeiBarrelbottom = 57744,
+        YiMoCredit = 57310,
+        Thunderbird = 58111,
+        RollEffect = 108607,
+        RollImpact = 109300,
+        RollPoint = 1
+    };
+
+    void IsSummonedBy(Unit* summoner) override
+    {
+        if (!summoner->IsPlayer() || summoner->ToPlayer()->GetQuestStatus(QuestCheerUp) != QUEST_STATUS_INCOMPLETE)
+        {
+            me->DespawnOrUnsummon(1);
+            return;
+        }
+
+        _owner = summoner->GetGUID();
+        me->SetPrivateObjectOwner(_owner);
+        me->SetDisplayId(39792); // Yi-Mo Longbrow (57898) on the normally invisible axle
+        // The trigger template starts unselectable. Only its owner can push this copy.
+        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
+        me->SetReactState(REACT_PASSIVE);
+        me->SetFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK);
+    }
+
+    void OnSpellClick(Unit* clicker, bool& result) override
+    {
+        if (_rolling || clicker->GetGUID() != _owner || !clicker->IsAlive() ||
+            !me->IsWithinDistInMap(clicker, INTERACTION_DISTANCE) ||
+            clicker->ToPlayer()->GetQuestStatus(QuestCheerUp) != QUEST_STATUS_INCOMPLETE)
+            return;
+
+        Position destination = me->GetPosition();
+        me->MovePositionToFirstCollision(destination, 10.0f, clicker->GetOrientation() - me->GetOrientation());
+        _rolling = true;
+        _rollTimeout = 8000;
+        result = true;
+        me->CastSpell(me, RollEffect, true);
+        me->GetMotionMaster()->MovePoint(RollPoint, destination);
+    }
+
+    void MovementInform(uint32 type, uint32 id) override
+    {
+        if (type != POINT_MOTION_TYPE || id != RollPoint)
+            return;
+
+        _rolling = false;
+        Player* owner = ObjectAccessor::GetPlayer(*me, _owner);
+        if (!owner || owner->GetQuestStatus(QuestCheerUp) != QUEST_STATUS_INCOMPLETE || !me->IsWithinDistInMap(owner, 20.0f))
+            return;
+
+        me->CastSpell(me, RollImpact, true);
+        if (me->FindNearestCreature(MeiBarrelbottom, 30.0f))
+        {
+            owner->KilledMonsterCredit(YiMoCredit);
+            me->DespawnOrUnsummon(1000);
+        }
+        else if (++_pushes % 4 == 0)
+        {
+            if (Creature* bird = me->SummonCreature(Thunderbird, me->GetNearPosition(5.0f, 0.0f),
+                TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 30s, 0, _owner))
+                bird->AI()->AttackStart(owner);
+        }
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        // A blocked path may finish without a MovementInform callback.
+        if (_rolling)
+        {
+            if (_rollTimeout <= diff)
+                _rolling = false;
+            else
+                _rollTimeout -= diff;
+        }
+        if (_checkTimer > diff)
+        {
+            _checkTimer -= diff;
+            return;
+        }
+        _checkTimer = 2000;
+        Player* owner = ObjectAccessor::GetPlayer(*me, _owner);
+        if (!owner || !me->IsWithinDistInMap(owner, 75.0f) || owner->GetQuestStatus(QuestCheerUp) != QUEST_STATUS_INCOMPLETE)
+            me->DespawnOrUnsummon();
+    }
+
+private:
+    ObjectGuid _owner;
+    uint32 _checkTimer = 2000;
+    uint32 _pushes = 0;
+    uint32 _rollTimeout = 0;
+    bool _rolling = false;
+};
+
 void AddSC_krasarang_wilds()
 {
+    new creature_script<npc_rolling_yi_mo>("npc_rolling_yi_mo");
     new npc_arness_the_scale();
     new npc_torik_ethis();
     new npc_go_kan();
