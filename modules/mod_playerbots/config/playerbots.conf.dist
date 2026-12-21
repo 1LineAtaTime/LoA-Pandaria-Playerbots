@@ -590,6 +590,13 @@ AiPlayerbot.ForceRebuffOnReadyCheck = 0
 # Default: 60
 AiPlayerbot.ForceRebuffMarginSecs = 60
 
+# Druid bots pick the Rebirth target by role among the dead group members in spell range
+# (tank > healer > dps) and cast it without walking to the corpse, so they don't leave the fight.
+# When disabled, Rebirth uses the normal resurrect target and walks to it first, like upstream
+# mod-playerbots.
+# Default: 0 (disabled)
+AiPlayerbot.RebirthTargetByRole = 0
+
 # Bot can flee for enemy
 AiPlayerbot.FleeingEnabled = 1
 
@@ -1147,6 +1154,8 @@ AiPlayerbot.EquipmentPersistenceLevel = 80
 AiPlayerbot.AutoUpgradeEquip = 1
 
 # Only set wolf pets for hunters to have higher damage (0 = disabled, 1 = enabled only for max-level, 2 = enabled)
+# Unlike upstream mod-playerbots, which only limits the choice of a new pet, this also abandons a hunter's
+# current and stabled non-wolf pets (they are deleted, not stabled) and replaces them with a wolf.
 # Default: 0 (disabled)
 AiPlayerbot.HunterWolfPet = 0
 

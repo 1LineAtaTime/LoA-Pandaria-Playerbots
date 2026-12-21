@@ -6,6 +6,7 @@
 #include "PartyMemberToResurectValue.h"
 
 #include "Playerbots.h"
+#include "PlayerbotSpec.h"
 
 class IsTargetOfResurrectSpell : public SpellEntryPredicate
 {
@@ -45,4 +46,42 @@ Unit* PartyMemberToResurrect::Calculate()
 {
     FindDeadPlayer finder(this);
     return FindPartyMember(finder);
+}
+
+Unit* PartyMemberToRebirth::Calculate()
+{
+    Group* group = bot->GetGroup();
+    if (!group)
+        return nullptr;
+
+    FindDeadPlayer finder(this);
+    Player* tank = nullptr;
+    Player* healer = nullptr;
+    Player* dps = nullptr;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* player = ref->GetSource();
+        if (!player || player == bot || !finder.Check(player) ||
+            !bot->IsWithinDistInMap(player, sPlayerbotAIConfig->spellDistance))
+            continue;
+
+        if (PlayerBotSpec::IsTank(player))
+        {
+            if (!tank)
+                tank = player;
+        }
+        else if (PlayerBotSpec::IsHeal(player))
+        {
+            if (!healer)
+                healer = player;
+        }
+        else if (!dps)
+            dps = player;
+    }
+
+    if (tank)
+        return tank;
+    if (healer)
+        return healer;
+    return dps;
 }

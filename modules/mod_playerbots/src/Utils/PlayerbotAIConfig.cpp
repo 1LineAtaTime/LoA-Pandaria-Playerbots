@@ -594,7 +594,9 @@ bool PlayerbotAIConfig::Initialize()
     autoPickReward = sConfigMgr->GetStringDefault("AiPlayerbot.AutoPickReward", "yes");
 
     defaultPetStance = sConfigMgr->GetIntDefault("AiPlayerbot.DefaultPetStance", 1);
+    hunterWolfPet = sConfigMgr->GetIntDefault("AiPlayerbot.HunterWolfPet", 0);
     applyInstanceStrategies = sConfigMgr->GetBoolDefault("AiPlayerbot.ApplyInstanceStrategies", true);
+    rebirthTargetByRole = sConfigMgr->GetBoolDefault("AiPlayerbot.RebirthTargetByRole", false);
     forceRebuffOnReadyCheck = sConfigMgr->GetBoolDefault("AiPlayerbot.ForceRebuffOnReadyCheck", false);
     forceRebuffMarginSecs = std::min<uint32>(sConfigMgr->GetIntDefault("AiPlayerbot.ForceRebuffMarginSecs", 60), 3600u);  // AC PlayerbotAIConfig.cpp:166 (#628)
 

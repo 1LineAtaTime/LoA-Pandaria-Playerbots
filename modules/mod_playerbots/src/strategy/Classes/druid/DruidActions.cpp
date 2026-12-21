@@ -80,12 +80,26 @@ NextAction** CastReviveAction::getPrerequisites()
 
 NextAction** CastRebirthAction::getPrerequisites()
 {
+    // AiPlayerbot.RebirthTargetByRole: no "reach party member to resurrect", which walks to the out-of-combat
+    // target; the Rebirth target is already picked within spell range, so the druid does not leave the fight.
+    if (sPlayerbotAIConfig->rebirthTargetByRole)
+        return NextAction::merge(NextAction::array(0, new NextAction("caster form"), nullptr),
+                                 Action::getPrerequisites());
+
     return NextAction::merge(NextAction::array(0, new NextAction("caster form"), nullptr),
                              ResurrectPartyMemberAction::getPrerequisites());
 }
 
+std::string const CastRebirthAction::GetTargetName()
+{
+    return sPlayerbotAIConfig->rebirthTargetByRole ? "party member to rebirth" : "party member to resurrect";
+}
+
 bool CastRebirthAction::isUseful()
 {
+    if (sPlayerbotAIConfig->rebirthTargetByRole)
+        return CastSpellAction::isUseful() && GetTarget();
+
     return CastSpellAction::isUseful() &&
            AI_VALUE2(float, "distance", GetTargetName()) <= sPlayerbotAIConfig->spellDistance;
 }
