@@ -34,10 +34,12 @@ UPDATE `gameobject` SET `state`=1 WHERE `guid`=189749 AND `id`=141071;
 DELETE FROM `gameobject` WHERE `guid`=189793 AND `id`=141612;
 
 -- 6) Sandfury Guardian (7268, the four serpents in Chief Ukorz's court) could not be attacked (reported in game).
---    The template carries UNIT_FLAG_IMMUNE_TO_PC (0x100, unit_flags 33088); AC has 0 and TCPP 64. The core only drops
+--    Same for everyone else on Ukorz's platform: Chief Ukorz Sandscalp 7267, Ruuzlu 7797, Sul'lithuz Abomination 8120.
+--    Each template carries UNIT_FLAG_IMMUNE_TO_PC (0x100, unit_flags 33088); AC has 0 (8120: 64); TCPP has 64 (Ukorz and Ruuzlu: 320, which still has the flag, but
+--    nothing in TCPP clears it, so AC is followed). The core only drops
 --    that flag when the NPC enters combat (Unit.cpp), and an immune NPC can't be pulled, so they stayed untouchable.
 --    Keep the other bits (0x8000 CAN_SWIM, 0x40). AC also links the four in one assisting group (groupAI 3).
-UPDATE `creature_template` SET `unit_flags`=`unit_flags` & ~0x100 WHERE `entry`=7268;
+UPDATE `creature_template` SET `unit_flags`=`unit_flags` & ~0x100 WHERE `entry` IN (7267,7268,7797,8120);
 DELETE FROM `creature_formations` WHERE `leaderGUID`=326434 OR `memberGUID` IN (326434,326435,326436,326437);
 INSERT INTO `creature_formations` (`leaderGUID`,`memberGUID`,`dist`,`angle`,`groupAI`,`point_1`,`point_2`) VALUES
 (326434,326434,0,0,3,0,0),
