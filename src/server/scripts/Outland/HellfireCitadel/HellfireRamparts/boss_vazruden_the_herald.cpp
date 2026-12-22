@@ -55,12 +55,26 @@ enum Spells
     SPELL_SHIELD_SLAM             = 23922,
 };
 
-const float VazrudenMiddle[3] = { -1406.5f, 1746.5f, 81.2f };
-
-const float VazrudenRing[2][3] =
+enum Misc
 {
-    { -1430.0f, 1705.0f, 112.0f },
-    { -1377.0f, 1760.0f, 112.0f }
+    ACTION_NAZAN_FLY_DOWN         = 1,
+    POINT_NAZAN_FLIGHT            = 1,
+    POINT_NAZAN_LAND              = 2,
+};
+
+// Ground spot in the middle of the platform (Vazruden lands here, the chest spawns here).
+const float VazrudenMiddle[3] = { -1406.5f, 1746.5f, 81.2f };
+// The herald stops above it, in the air, and Nazan starts his flight from there (AC: z 85).
+const float HeraldDropZ = 85.0f;
+// Vazruden calls Nazan down at this health (AC: Call Nazan at 35%; spell 30693 is not in 5.4.8).
+const uint32 VAZRUDEN_CALL_NAZAN_PCT = 35;
+
+// Nazan circles the platform over these points (AC NazanPos).
+const float VazrudenRing[3][3] =
+{
+    { -1430.37f, 1710.03f, 111.0f },
+    { -1428.40f, 1772.09f, 111.0f },
+    { -1373.84f, 1771.57f, 111.0f }
 };
 
 class boss_nazan : public CreatureScript
@@ -72,25 +86,42 @@ class boss_nazan : public CreatureScript
         {
             boss_nazanAI(Creature* creature) : BossAI(creature, DATA_NAZAN)
             {
-                VazrudenGUID = ObjectGuid::Empty;
                 flight = true;
+                landing = false;
             }
 
             void Reset() override
             {
-                Fireball_Timer = 4000;
-                Fly_Timer = 45000;
+                Fireball_Timer = 5000;
+                ConeOfFire_Timer = 5000;
+                BellowingRoar_Timer = 10000;
                 Turn_Timer = 0;
+                ringPoint = urand(0, 2);
+                flight = true;
+                landing = false;
+                // Phase 1: Nazan stays in the air over the platform (AC boss_nazan::Reset).
+                me->SetCanFly(true);
+                me->SetDisableGravity(true);
             }
 
             void JustEngagedWith(Unit* /*who*/) override { }
 
-            void IsSummonedBy(Unit* summoner) override
+            void IsSummonedBy(Unit* /*summoner*/) override
             {
-                if (summoner->GetEntry() == NPC_VAZRUDEN_HERALD)
-                    VazrudenGUID = summoner->GetGUID();
-
+                me->SetCanFly(true);
+                me->SetDisableGravity(true);
+                me->SetSpeed(MOVE_FLIGHT, 2.5f);
                 me->SetInCombatWithZone();
+            }
+
+            // While flying he only picks a target for his fireballs: no chase, or he walks
+            // down to the players and the flight phase is lost (AC boss_nazan::AttackStart).
+            void AttackStart(Unit* who) override
+            {
+                if (flight || landing)
+                    AttackStartNoMove(who);
+                else
+                    BossAI::AttackStart(who);
             }
 
             void JustSummoned(Creature* summoned) override
@@ -106,25 +137,40 @@ class boss_nazan : public CreatureScript
 
             void SpellHitTarget(Unit* target, const SpellInfo* entry) override
             {
-                if (target && entry->Id == uint32(SPELL_FIREBALL))
+                if (target && (entry->Id == uint32(SPELL_FIREBALL) || entry->Id == uint32(SPELL_FIREBALL_H)))
                     me->SummonCreature(NPC_LIQUID_FIRE, target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), target->GetOrientation(), TEMPSUMMON_TIMED_DESPAWN, 30000ms);
             }
 
+            // Vazruden below 35% (or dead): fly down to the middle of the platform.
             void DoAction(int32 actionId) override
             {
-                if (flight)
-                {
-                    flight = false;
-                    BellowingRoar_Timer = 6000;
-                    ConeOfFire_Timer = 12000;
-                    me->SetDisableGravity(false);
-                    me->SetWalk(true);
-                    me->GetMotionMaster()->Clear();
-                    if (Unit* victim = SelectTarget(SELECT_TARGET_NEAREST, 0))
-                        me->AI()->AttackStart(victim);
-                    DoStartMovement(me->GetVictim());
-                    Talk(EMOTE);
-                }
+                if (actionId != ACTION_NAZAN_FLY_DOWN || !flight)
+                    return;
+
+                flight = false;
+                landing = true;
+                Talk(EMOTE);
+                me->InterruptNonMeleeSpells(true);
+                me->GetMotionMaster()->Clear();
+                me->GetMotionMaster()->MovePoint(POINT_NAZAN_LAND, VazrudenMiddle[0], VazrudenMiddle[1], VazrudenMiddle[2]);
+            }
+
+            void MovementInform(uint32 type, uint32 id) override
+            {
+                if (type != POINT_MOTION_TYPE || id != POINT_NAZAN_LAND)
+                    return;
+
+                // Phase 2: on the ground, melee + Cone of Fire (+ Bellowing Roar on heroic).
+                landing = false;
+                me->SetCanFly(false);
+                me->SetDisableGravity(false);
+                ConeOfFire_Timer = 5000;
+                Fireball_Timer = 6000;
+                BellowingRoar_Timer = 10000;
+                if (Unit* victim = me->GetVictim())
+                    BossAI::AttackStart(victim);
+                else if (Unit* target = SelectTarget(SELECT_TARGET_NEAREST, 0))
+                    BossAI::AttackStart(target);
             }
 
             void UpdateAI(uint32 diff) override
@@ -132,40 +178,35 @@ class boss_nazan : public CreatureScript
                 if (!UpdateVictim())
                     return;
 
+                if (landing)
+                    return;
+
                 if (Fireball_Timer <= diff)
                 {
-                    if (Unit* victim = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                        DoCast(victim, DUNGEON_MODE(SPELL_FIREBALL, SPELL_FIREBALL_H), true);
-                    Fireball_Timer = urand(4000, 7000);
+                    if (!me->HasUnitState(UNIT_STATE_CASTING))
+                    {
+                        if (Unit* victim = SelectTarget(SELECT_TARGET_RANDOM, 0))
+                            DoCast(victim, DUNGEON_MODE(SPELL_FIREBALL, SPELL_FIREBALL_H), true);
+                        Fireball_Timer = urand(4000, 6000);
+                    }
                 }
                 else
                     Fireball_Timer -= diff;
 
                 if (flight) // phase 1 - the flight
                 {
-                    Creature* Vazruden = Unit::GetCreature(*me, VazrudenGUID);
-                    if (Fly_Timer < diff || !(Vazruden && Vazruden->IsAlive() && Vazruden->HealthAbovePct(20)))
+                    // Backup for the call from Vazruden: land once he is low or gone.
+                    Creature* vazruden = me->FindNearestCreature(NPC_VAZRUDEN, 200.0f);
+                    if (!vazruden || vazruden->HealthBelowPct(VAZRUDEN_CALL_NAZAN_PCT))
                     {
-                        flight = false;
-                        BellowingRoar_Timer = 6000;
-                        ConeOfFire_Timer = 12000;
-                        me->SetDisableGravity(false);
-                        me->SetWalk(true);
-                        me->GetMotionMaster()->Clear();
-                        if (Unit* victim = SelectTarget(SELECT_TARGET_NEAREST, 0))
-                            me->AI()->AttackStart(victim);
-                        DoStartMovement(me->GetVictim());
-                        Talk(EMOTE);
+                        DoAction(ACTION_NAZAN_FLY_DOWN);
                         return;
                     }
-                    else
-                        Fly_Timer -= diff;
 
                     if (Turn_Timer <= diff)
                     {
-                        uint32 waypoint = (Fly_Timer/10000)%2;
-                        if (!me->IsWithinDist3d(VazrudenRing[waypoint][0], VazrudenRing[waypoint][1], VazrudenRing[waypoint][2], 5))
-                            me->GetMotionMaster()->MovePoint(0, VazrudenRing[waypoint][0], VazrudenRing[waypoint][1], VazrudenRing[waypoint][2]);
+                        ringPoint = (ringPoint + 1) % 3;
+                        me->GetMotionMaster()->MovePoint(POINT_NAZAN_FLIGHT, VazrudenRing[ringPoint][0], VazrudenRing[ringPoint][1], VazrudenRing[ringPoint][2]);
                         Turn_Timer = 10000;
                     }
                     else
@@ -175,9 +216,8 @@ class boss_nazan : public CreatureScript
                 {
                     if (ConeOfFire_Timer <= diff)
                     {
-                        DoCast(me, DUNGEON_MODE(SPELL_CONE_OF_FIRE, SPELL_CONE_OF_FIRE_H));
+                        DoCastVictim(DUNGEON_MODE(SPELL_CONE_OF_FIRE, SPELL_CONE_OF_FIRE_H));
                         ConeOfFire_Timer = 12000;
-                        Fireball_Timer = 4000;
                     }
                     else
                         ConeOfFire_Timer -= diff;
@@ -187,7 +227,7 @@ class boss_nazan : public CreatureScript
                         if (BellowingRoar_Timer <= diff)
                         {
                             DoCast(me, SPELL_BELLOWING_ROAR);
-                            BellowingRoar_Timer = 45000;
+                            BellowingRoar_Timer = 30000;
                         }
                         else
                             BellowingRoar_Timer -= diff;
@@ -201,10 +241,10 @@ class boss_nazan : public CreatureScript
                 uint32 Fireball_Timer;
                 uint32 ConeOfFire_Timer;
                 uint32 BellowingRoar_Timer;
-                uint32 Fly_Timer;
                 uint32 Turn_Timer;
+                uint8 ringPoint;
                 bool flight;
-                ObjectGuid VazrudenGUID;
+                bool landing;
         };
 
         CreatureAI* GetAI(Creature* creature) const override
@@ -228,7 +268,19 @@ class boss_vazruden : public CreatureScript
                 UnsummonCheck = 2000;
                 ShieldSlam_Timer = 8000;
                 WipeSaid = false;
+                NazanCalled = false;
                 _Reset();
+            }
+
+            // AC: Vazruden casts Call Nazan (30693, not in 5.4.8) at 35%: tell Nazan directly.
+            void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+            {
+                if (!NazanCalled && me->HealthBelowPctDamaged(VAZRUDEN_CALL_NAZAN_PCT, damage))
+                {
+                    NazanCalled = true;
+                    if (Creature* nazan = me->FindNearestCreature(NPC_NAZAN, 200.0f))
+                        nazan->AI()->DoAction(ACTION_NAZAN_FLY_DOWN);
+                }
             }
 
             void JustEngagedWith(Unit* /*who*/) override
@@ -298,6 +350,7 @@ class boss_vazruden : public CreatureScript
                 uint32 Revenge_Timer;
                 uint32 ShieldSlam_Timer;
                 bool WipeSaid;
+                bool NazanCalled;
                 uint32 UnsummonCheck;
         };
 
@@ -364,7 +417,8 @@ class boss_vazruden_the_herald : public CreatureScript
                 {
                     if (Creature* Vazruden = me->SummonCreature(NPC_VAZRUDEN, VazrudenMiddle[0], VazrudenMiddle[1], VazrudenMiddle[2], 0, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 6000000ms))
                         VazrudenGUID = Vazruden->GetGUID();
-                    if (Creature* Nazan = me->SummonCreature(NPC_NAZAN, VazrudenMiddle[0], VazrudenMiddle[1], VazrudenMiddle[2], 0, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 6000000ms))
+                    // Nazan starts in the air where the herald stopped (AC), not on the ground.
+                    if (Creature* Nazan = me->SummonCreature(NPC_NAZAN, me->GetPositionX(), me->GetPositionY(), me->GetPositionZ(), 0, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 6000000ms))
                         NazanGUID = Nazan->GetGUID();
                     summoned = true;
                     me->SetVisible(false);
@@ -401,10 +455,9 @@ class boss_vazruden_the_herald : public CreatureScript
                 Unit* victim = me->GetVictim();
                 if (summoned->GetEntry() == NPC_NAZAN)
                 {
-                    summoned->SetDisableGravity(true);
-                    summoned->SetSpeed(MOVE_FLIGHT, 2.5f);
+                    // boss_nazan keeps itself airborne and picks its own targets.
                     if (victim)
-                        AttackStartNoMove(victim);
+                        summoned->AI()->AttackStart(victim);
                 }
                 else
                     if (victim)
@@ -432,10 +485,11 @@ class boss_vazruden_the_herald : public CreatureScript
                     case 1: // go to the middle and begin the fight
                         if (check <= diff)
                         {
-                            if (!me->IsWithinDist3d(VazrudenMiddle[0], VazrudenMiddle[1], VazrudenMiddle[2], 5))
+                            // Stop in the air above the middle (AC z 85): Vazruden jumps down from there.
+                            if (!me->IsWithinDist3d(VazrudenMiddle[0], VazrudenMiddle[1], HeraldDropZ, 5))
                             {
                                 me->GetMotionMaster()->Clear();
-                                me->GetMotionMaster()->MovePoint(0, VazrudenMiddle[0], VazrudenMiddle[1], VazrudenMiddle[2]);
+                                me->GetMotionMaster()->MovePoint(0, VazrudenMiddle[0], VazrudenMiddle[1], HeraldDropZ);
                                 check = 1000;
                             }
                             else
