@@ -124,6 +124,16 @@ class instance_blood_furnace : public InstanceMapScript
 
             void OnCreatureCreate(Creature* creature) override
             {
+                // The entrance grid loads (and creates the quest givers) before OnPlayerEnter runs,
+                // so take the team from the player already on the map, as Hellfire Ramparts does.
+                if (!teamInInstance)
+                {
+                    Map::PlayerList const& players = instance->GetPlayers();
+                    if (!players.isEmpty())
+                        if (Player* player = players.begin()->GetSource())
+                            teamInInstance = player->GetTeam();
+                }
+
                 switch (creature->GetEntry())
                 {
                     case 17381:
