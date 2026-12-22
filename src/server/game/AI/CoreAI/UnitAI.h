@@ -226,7 +226,8 @@ class TC_GAME_API UnitAI
         // order, if <targetType> is SelectTargetMethod::Random) are skipped.
         template <class PREDICATE> Unit* SelectTarget(SelectAggroTarget targetType, uint32 position, PREDICATE const& predicate)
         {
-            auto threatlist = me->GetThreatManager().GetUnsortedThreatList();
+            // highest threat first: <position> and the aggro types count from the top
+            auto threatlist = me->GetThreatManager().GetSortedThreatList();
             if (position >= me->GetThreatManager().GetThreatListSize())
                 return NULL;
 
@@ -287,7 +288,8 @@ class TC_GAME_API UnitAI
         // order, if <targetType> is SelectTargetMethod::Random) are skipped.
         template <class PREDICATE> void SelectTargetList(std::list<Unit*>& targetList, PREDICATE const& predicate, uint32 maxTargets, SelectAggroTarget targetType)
         {
-            auto threatlist = me->GetThreatManager().GetUnsortedThreatList();
+            // highest threat first: <position> and the aggro types count from the top
+            auto threatlist = me->GetThreatManager().GetSortedThreatList();
             if (me->GetThreatManager().IsThreatListEmpty())
                 return;
 
