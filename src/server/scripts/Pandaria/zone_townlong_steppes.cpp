@@ -974,7 +974,7 @@ class go_drywood_cage : public GameObjectScript
                 {
                     go->SetGoState(GO_STATE_ACTIVE);
 
-                    player->QuestObjectiveSatisfy(QUEST_OBJECTIVE_LONGYIN_RANGER_RESCUED, 1);
+                    player->QuestObjectiveSatisfy(NPC_LONGYING_RANGER, 1);
                     player->CastSpell(player, SPELL_SUMMON_LONGYING_RANGER, true);
 
                     if (auto rangerHelper = GetClosestCreatureWithEntry(player, NPC_LONGYING_RANGER_HELPER, 10.f))
@@ -1028,14 +1028,17 @@ class npc_lin_silentstrike : public CreatureScript
         bool OnGossipSelect(Player* player, Creature* creature, uint32 /*sender*/, uint32 action) override
         {
             player->PlayerTalkClass->ClearMenus();
-            if (action == GOSSIP_ACTION_INFO_DEF + 1)
-            {
-                player->QuestObjectiveSatisfy(QUEST_OBJECTIVE_FREE_LIN_SILENTSTRIKE, 1);
-                creature->AI()->SetGUID(player->GetGUID(), 0);
-                player->CLOSE_GOSSIP_MENU();
-            }
+            if (action != GOSSIP_ACTION_INFO_DEF + 1)
+                return false;
 
-            return false;
+            player->CLOSE_GOSSIP_MENU();
+            if (player->GetQuestStatus(QUEST_RANGER_RESCUE) == QUEST_STATUS_INCOMPLETE &&
+                !player->GetQuestObjectiveCounter(QUEST_OBJECTIVE_FREE_LIN_SILENTSTRIKE))
+            {
+                player->QuestObjectiveSatisfy(creature->GetEntry(), 1);
+                creature->AI()->SetGUID(player->GetGUID(), 0);
+            }
+            return true;
         }
 
         struct npc_lin_silentstrikeAI : public ScriptedAI
