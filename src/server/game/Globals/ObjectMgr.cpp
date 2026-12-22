@@ -3759,12 +3759,14 @@ void ObjectMgr::LoadPlayerInfo()
                         {
                             if (classMask == 0 || ((1 << (classIndex - 1)) & classMask))
                             {
-                                if (!sDBCManager.GetSkillRaceClassInfo(skill, raceIndex, classIndex))
+                                auto const* entry = sDBCManager.GetSkillRaceClassInfo(skill, raceIndex, classIndex);
+                                if (!entry)
                                     continue;
 
                                 if (auto& info = _playerInfo[raceIndex][classIndex])
                                 {
-                                    info->skills.push_back(skill);
+                                    // LearnDefaultSkills looks up a SkillRaceClassInfo row, not a SkillLine.
+                                    info->skills.push_back(entry->ID);
                                     ++count;
                                 }
                             }

@@ -19344,6 +19344,11 @@ bool Player::LoadFromDB(ObjectGuid guid, CharacterDatabaseQueryHolder const& hol
     LearnDefaultSkills();
     LearnSpecializationSpells();
 
+    // Older builds read Staves (skill 136) as row 136 (Polearms).
+    // Drop only the invalid proficiency before normal inventory validation.
+    if (HasSkill(SKILL_POLEARMS) && !sDBCManager.GetSkillRaceClassInfo(SKILL_POLEARMS, GetRace(), GetClass()))
+        SetSkill(SKILL_POLEARMS, 0, 0, 0);
+
     // must be before inventory (some items required reputation check)
     m_reputationMgr->LoadFromDB(holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_REPUTATION));
 
