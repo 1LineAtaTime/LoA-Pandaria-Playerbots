@@ -54,4 +54,9 @@ enum eCreatures
     NPC_HEALING_WARD          = 20208,
 };
 
+enum eMisc
+{
+    PATH_QUAGMIRRAN_RAMP      = 1794200, // waypoint_data, AzerothCore's path up the ramp
+};
+
 #endif // THE_SLAVE_PENS_H_

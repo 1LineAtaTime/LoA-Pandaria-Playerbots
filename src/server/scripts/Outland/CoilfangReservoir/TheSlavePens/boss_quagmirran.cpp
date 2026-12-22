@@ -17,6 +17,8 @@
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "InstanceScript.h"
+#include "Player.h"
 #include "the_slave_pens.h"
 
 enum Spells
@@ -160,8 +162,35 @@ class npc_naturalist_bite : public CreatureScript
         }
 };
 
+// Areatrigger 4295, at the top of the ramp into Quagmirran's lair (AzerothCore at_quagmirran_lair):
+// Quagmirran waits in the water and walks up the ramp to meet the group (path 1794200).
+class at_quagmirran_lair : public AreaTriggerScript
+{
+    public:
+        at_quagmirran_lair() : AreaTriggerScript("at_quagmirran_lair") { }
+
+        bool OnTrigger(Player* player, AreaTriggerEntry const* /*trigger*/) override
+        {
+            InstanceScript* instance = player->GetInstanceScript();
+            if (!instance || instance->GetBossState(DATA_QUAGMIRRAN) == DONE)
+                return true;
+
+            Creature* quagmirran = player->GetMap()->GetCreature(instance->GetGuidData(DATA_QUAGMIRRAN));
+            if (!quagmirran || !quagmirran->IsAlive() || quagmirran->IsInCombat() || quagmirran->IsInEvadeMode())
+                return true;
+
+            // Only start from his spot in the lair, so walking over the trigger again doesn't restart the path.
+            if (quagmirran->GetDistance(quagmirran->GetHomePosition()) > 5.0f)
+                return true;
+
+            quagmirran->GetMotionMaster()->MovePath(PATH_QUAGMIRRAN_RAMP, false);
+            return true;
+        }
+};
+
 void AddSC_boss_quagmirran()
 {
     new boss_quagmirran();
     new npc_naturalist_bite();
+    new at_quagmirran_lair();
 }
