@@ -48,6 +48,9 @@ enum iEvents
 enum GameObjects
 {
     GO_END_DOOR = 146084,
+    GO_TROLL_CAGE_FIRST = 141070,
+    GO_TROLL_CAGE_LAST  = 141074,
+    GO_WEEGLIS_BARREL   = 141612,
 };
 
 enum DataTypes
