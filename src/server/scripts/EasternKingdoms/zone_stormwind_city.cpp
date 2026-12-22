@@ -484,6 +484,9 @@ namespace StormwindInvestigation
         TheUsualSuspects      = 26997,
         PeasantProblems       = 27044,
         UnholyCow             = 27060,
+        HoldingOutOnUs        = 27064,
+        SamuelsonsFiles       = 205190,
+        PapersExamined        = 44921,
         BloodCakedAltar       = 205164,
         CrimeScene            = 44909,
         AnduinProtected       = 44910,
@@ -502,7 +505,7 @@ namespace StormwindInvestigation
 
     static bool NeedsEscort(Player* player)
     {
-        for (uint32 quest : { MySonThePrince, RallyingTheFleet, TwilightInvestigation, TheUsualSuspects, PeasantProblems, UnholyCow })
+        for (uint32 quest : { MySonThePrince, RallyingTheFleet, TwilightInvestigation, TheUsualSuspects, PeasantProblems, UnholyCow, HoldingOutOnUs })
             if (player->IsActiveQuest(quest))
                 return true;
         return false;
@@ -608,6 +611,15 @@ namespace StormwindInvestigation
                 }
                 return;
             }
+
+            if (player->GetQuestStatus(HoldingOutOnUs) == QUEST_STATUS_INCOMPLETE && me->IsWithinDistInMap(player, 10.0f))
+                if (GameObject* files = player->FindNearestGameObject(SamuelsonsFiles, 8.0f))
+                    if (me->IsWithinDistInMap(files, 10.0f))
+                    {
+                        me->SetFacingToObject(files);
+                        me->HandleEmoteCommand(EMOTE_ONESHOT_USE_STANDING);
+                        player->KilledMonsterCredit(PapersExamined);
+                    }
 
             if (player->GetQuestStatus(RallyingTheFleet) == QUEST_STATUS_INCOMPLETE)
                 CheckArrival(player, SupplySergeantGraves, RallyingTheFleet);
