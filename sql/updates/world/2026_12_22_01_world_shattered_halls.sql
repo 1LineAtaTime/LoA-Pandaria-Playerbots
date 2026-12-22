@@ -150,6 +150,8 @@ INSERT INTO `creature` (`guid`,`id`,`map`,`zoneId`,`areaId`,`spawnMask`,`phaseMa
 (5400048, 17290, 540, 3714, 3714, 4, 1, 141.558, -82.700,   1.908, 6.224, 7200, 0, 0), -- Captain Alina / Captain Boneshatter
 (5400049, 17292, 540, 3714, 3714, 4, 1, 147.522, -88.691,   1.916, 1.435, 7200, 0, 0), -- Private Jacint / Scout Orgarr
 (5400050, 17301, 540, 3714, 3714, 4, 1, 152.863, -83.227,   1.937, 6.260, 7200, 0, 0); -- Shattered Hand Executioner
+DELETE FROM `areatrigger_scripts` WHERE `entry` = 4524;
+INSERT INTO `areatrigger_scripts` (`entry`,`ScriptName`) VALUES (4524, 'at_shattered_halls_execution');
 
 -- =======================================================================================
 -- Heroic melee damage
