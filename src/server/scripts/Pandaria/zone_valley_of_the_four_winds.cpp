@@ -2286,6 +2286,83 @@ class spell_vfw_breaking_barrel : public AuraScript
     }
 };
 
+class npc_pools_of_purity_ashyo : public CreatureScript
+{
+public:
+    npc_pools_of_purity_ashyo() : CreatureScript("npc_pools_of_purity_ashyo") { }
+
+    static bool CanWatch(Player* player, Creature* ashyo)
+    {
+        return ashyo->IsWithinDist3d(374.6f, 353.5f, 186.0f, 12.0f) &&
+            player->GetQuestStatus(29577) == QUEST_STATUS_INCOMPLETE && !player->HasAura(107031);
+    }
+
+    bool OnGossipHello(Player* player, Creature* ashyo) override
+    {
+        if (!CanWatch(player, ashyo))
+            return false;
+
+        player->PrepareQuestMenu(ashyo->GetGUID());
+        player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "I am ready to see your vision.", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
+        player->SEND_GOSSIP_MENU(player->GetGossipTextId(ashyo), ashyo->GetGUID());
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, Creature* ashyo, uint32 sender, uint32 action) override
+    {
+        if (sender != GOSSIP_SENDER_MAIN || action != GOSSIP_ACTION_INFO_DEF || !CanWatch(player, ashyo))
+            return false;
+
+        player->CLOSE_GOSSIP_MENU();
+        player->CastSpell(player, 107031, true); // Ashyo's Vision: summon the ritual actor
+        return true;
+    }
+};
+
+struct npc_ashyo_ritual : public ScriptedAI
+{
+    explicit npc_ashyo_ritual(Creature* creature) : ScriptedAI(creature) { }
+
+    uint32 timer = 2000;
+    bool kneeling = false;
+
+    void IsSummonedBy(Unit* owner) override
+    {
+        me->SetReactState(REACT_PASSIVE);
+        me->GetMotionMaster()->MovePoint(1, 370.0f, 348.0f, 186.0f);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!me->IsSummon())
+            return;
+        if (timer > diff)
+        {
+            timer -= diff;
+            return;
+        }
+
+        Unit* owner = me->ToTempSummon()->GetSummoner();
+        Player* player = owner ? owner->ToPlayer() : nullptr;
+        if (player && player->GetQuestStatus(29577) == QUEST_STATUS_INCOMPLETE &&
+            player->IsAlive() && me->IsWithinDistInMap(player, 30.0f))
+        {
+            if (!kneeling)
+            {
+                kneeling = true;
+                me->CastSpell(me, 107838, true);
+                me->CastSpell(me, 131525, true); // Golden Dream
+                timer = 6000;
+                return;
+            }
+            player->KilledMonsterCredit(56113);
+        }
+        if (player)
+            player->RemoveAurasDueToSpell(107031);
+        me->DespawnOrUnsummon();
+    }
+};
+
 namespace UnyieldingFists
 {
     enum : uint32
@@ -2441,6 +2518,8 @@ namespace UnyieldingFists
 void AddSC_valley_of_the_four_winds()
 {
     new UnyieldingFists::npc_master_bruised_paw();
+    new npc_pools_of_purity_ashyo();
+    new creature_script<npc_ashyo_ritual>("npc_ashyo_ritual");
     new creature_script<UnyieldingFists::npc_unyielding_fist>("npc_unyielding_fist");
     // Rare Mobs
     new npc_bonobos();
