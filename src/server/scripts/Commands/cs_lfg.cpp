@@ -36,14 +36,14 @@ static void GetPlayerInfo(ChatHandler* handler, Player* player)
             std::string state = lfg::GetStateString(itr.second.State);
             std::string dungeons = lfg::ConcatenateDungeons(itr.second.Dungeons);
             std::string roles = lfg::GetRolesString(itr.second.Roles);
-            handler->PSendSysMessage(LANG_LFG_PLAYER_INFO, player->GetName().c_str(), itr.first,
-                state.c_str(), uint8(itr.second.Dungeons.size()), dungeons.c_str(), roles.c_str());
+            // String 9980 expects the state after the name. This core does not store the queue comment.
+            handler->PSendSysMessage(LANG_LFG_PLAYER_INFO, player->GetName().c_str(), state.c_str(),
+                uint32(itr.second.Dungeons.size()), dungeons.c_str(), roles.c_str(), "None");
         }
     }
     else
     {
-        handler->PSendSysMessage(LANG_LFG_PLAYER_INFO, player->GetName().c_str(), 0,
-            "None", 0, "None", "None");
+        handler->PSendSysMessage(LANG_LFG_PLAYER_INFO, player->GetName().c_str(), "None", 0u, "None", "None", "None");
     }
 }
 
