@@ -1,0 +1,98 @@
+# MoP 5.4.8 + playerbots (LoA-Pandaria-Playerbots)
+# Setup steps: docker/README.md
+#
+# Host folders:
+#   ./dumps   auth.sql, characters.sql, world.sql, playerbots.sql  (from the database zip)
+#   ./data    dbc, maps, vmaps, mmaps, cameras                      (made by the extract step)
+#   ./config  authserver.conf, worldserver.conf, playerbots.conf    (created on first run)
+#   ./logs    server logs
+#   ./client  your 5.4.8 client, or set CLIENT_DIR in .env (only needed for the extract step)
+
+x-wow: &wow
+  build:
+    context: .
+    args:
+      BUILD_JOBS: ${BUILD_JOBS:-4}
+  image: mop-playerbots:local
+
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env}
+      MYSQL_USER: ${DB_USER:-wow}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    command:
+      - --max_allowed_packet=512M
+      - --innodb_buffer_pool_size=1G
+      - --skip-log-bin
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./docker/db-init:/docker-entrypoint-initdb.d:ro
+      - ./dumps:/dumps:ro
+    ports:
+      - "127.0.0.1:3306:3306"   # optional: lets you connect with a MySQL client from the host
+    healthcheck:
+      # -h 127.0.0.1 forces TCP, so this only passes after the one-time import is done
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 90
+      start_period: 30s
+
+  authserver:
+    <<: *wow
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TC_LOGIN_DATABASE_INFO: "db;3306;${DB_USER:-wow};${DB_PASSWORD};auth"
+      TC_LOGS_DIR: /logs
+    command: ["authserver", "-c", "/config/authserver.conf"]
+    tty: true
+    volumes:
+      - ./config:/config
+      - ./logs:/logs
+    ports:
+      - "3724:3724"
+
+  worldserver:
+    <<: *wow
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TC_LOGIN_DATABASE_INFO: "db;3306;${DB_USER:-wow};${DB_PASSWORD};auth"
+      TC_WORLD_DATABASE_INFO: "db;3306;${DB_USER:-wow};${DB_PASSWORD};world"
+      TC_CHARACTER_DATABASE_INFO: "db;3306;${DB_USER:-wow};${DB_PASSWORD};characters"
+      TC_PLAYERBOTS_DATABASE_INFO: "db;3306;${DB_USER:-wow};${DB_PASSWORD};playerbots"
+      TC_DATA_DIR: /data
+      TC_LOGS_DIR: /logs
+    command: ["worldserver", "-c", "/config/worldserver.conf"]
+    working_dir: /config
+    stdin_open: true   # the worldserver console (account create, etc.)
+    tty: true
+    stop_grace_period: 60s
+    volumes:
+      - ./config:/config
+      - ./data:/data:ro
+      - ./logs:/logs
+    ports:
+      - "8085:8085"
+
+  # One-time job:  docker compose --profile tools run --rm extract
+  extract:
+    <<: *wow
+    profiles: ["tools"]
+    command: ["/usr/local/bin/extract.sh"]
+    volumes:
+      - "${CLIENT_DIR:-./client}:/client"   # the folder that contains Data/
+      - ./data:/data
+
+volumes:
+  db-data:

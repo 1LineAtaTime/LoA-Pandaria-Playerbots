@@ -115,6 +115,9 @@ platform needs a 64-bit MySQL 8.0 server.
 
 On other platforms (or to build yourself), build from source with CMake.
 
+To build and run everything (MySQL included) in containers, see
+[Running the server with Docker Compose](docker/README.md).
+
 ### 2. Game data
 No game data is shipped. Extract it from your own 5.4.8 client with the bundled tools, run
 from the client folder:

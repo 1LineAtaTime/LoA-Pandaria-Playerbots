@@ -1,0 +1,2 @@
+# Mounted into or run by Linux containers: CRLF would break them on a Windows checkout.
+*.sh text eol=lf
