@@ -1154,8 +1154,55 @@ class AreaTrigger_at_hyjal_alysra : public AreaTriggerScript
         }
 };
 
+class spell_hyjal_place_drake_skull : public SpellScript
+{
+    PrepareSpellScript(spell_hyjal_place_drake_skull);
+
+    GameObject* GetFeedingGrounds(Player* player) const
+    {
+        if (!player || player->GetMapId() != 1 || player->GetQuestStatus(25553) != QUEST_STATUS_INCOMPLETE)
+            return nullptr;
+
+        return player->FindNearestGameObject(203063, 30.0f);
+    }
+
+    SpellCastResult CheckCast()
+    {
+        Player* player = GetCaster()->ToPlayer();
+        if (!GetFeedingGrounds(player))
+            return SPELL_FAILED_NOT_HERE;
+
+        for (TempSummon* summon : player->GetSummons())
+            if (summon->GetEntry() == 40974 && summon->IsAlive() && summon->IsInMap(player))
+                return SPELL_FAILED_NOT_READY;
+
+        return SPELL_CAST_OK;
+    }
+
+    void Lure()
+    {
+        Player* player = GetCaster()->ToPlayer();
+        GameObject* skull = GetFeedingGrounds(player);
+        if (!skull)
+            return;
+
+        // Spawn 300797 is disabled. Bring the broodmother to the carcasses
+        // for this player only, leaving the normal kill objective intact.
+        if (Creature* drake = player->SummonCreature(40974, skull->GetPosition(),
+            TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 60s, 0, player->GetGUID()))
+            drake->AI()->AttackStart(player);
+    }
+
+    void Register() override
+    {
+        OnCheckCast += SpellCheckCastFn(spell_hyjal_place_drake_skull::CheckCast);
+        AfterCast += SpellCastFn(spell_hyjal_place_drake_skull::Lure);
+    }
+};
+
 void AddSC_mount_hyjal()
 {
+    new spell_script<spell_hyjal_place_drake_skull>("spell_hyjal_place_drake_skull");
     new npc_garr();
     new npc_garr_firesworn();
     // new npc_lycanthoth();
