@@ -355,6 +355,99 @@ class npc_ik_thik_warrior : public CreatureScript
         }
 };
 
+class npc_gilded_fan_mudmug : public CreatureScript
+{
+public:
+    npc_gilded_fan_mudmug() : CreatureScript("npc_gilded_fan_mudmug") { }
+
+    static void Start(Player* player)
+    {
+        if (player->GetQuestStatus(30051) != QUEST_STATUS_INCOMPLETE)
+            return;
+
+        for (TempSummon* summon : player->GetSummons())
+            if (summon->GetEntry() == 58785 && summon->IsAlive() && summon->IsInMap(player))
+                return;
+
+        player->CastSpell(player, 111635, true);
+    }
+
+    bool OnQuestAccept(Player* player, Creature*, Quest const* quest) override
+    {
+        if (quest->GetQuestId() == 30051)
+            Start(player);
+        return false;
+    }
+
+    bool OnGossipHello(Player* player, Creature*) override
+    {
+        Start(player);
+        return false;
+    }
+};
+
+struct npc_gathering_mudmug : public ScriptedAI
+{
+    explicit npc_gathering_mudmug(Creature* creature) : ScriptedAI(creature) { }
+
+    uint32 timer = 0;
+    ObjectGuid lastPool;
+    uint32 barrel = 0;
+
+    void IsSummonedBy(Unit* owner) override
+    {
+        me->SetReactState(REACT_PASSIVE);
+        me->GetMotionMaster()->MoveFollow(owner, 2.0f, PET_FOLLOW_ANGLE);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!me->IsSummon())
+            return;
+        if (timer > diff)
+        {
+            timer -= diff;
+            return;
+        }
+        timer = 1000;
+
+        Unit* owner = me->ToTempSummon()->GetSummoner();
+        Player* player = owner ? owner->ToPlayer() : nullptr;
+        if (!player || !player->IsActiveQuest(30051) || !me->IsWithinDistInMap(player, 80.0f))
+        {
+            me->DespawnOrUnsummon();
+            return;
+        }
+
+        uint32 count = player->GetReqKillOrCastCurrentCount(30051, 58793);
+        uint32 visual = count >= 30 ? 111693 : count >= 20 ? 111692 : count >= 10 ? 111694 : 0;
+        if (visual != barrel)
+        {
+            if (barrel)
+                me->RemoveAurasDueToSpell(barrel);
+            barrel = visual;
+            if (barrel)
+                me->CastSpell(me, barrel, true);
+        }
+
+        Creature* pool = me->FindNearestCreature(58786, 9.0f);
+        if (!pool || !player->IsWithinDistInMap(pool, 12.0f) || player->GetQuestStatus(30051) != QUEST_STATUS_INCOMPLETE)
+        {
+            me->RemoveAurasDueToSpell(111655);
+            return;
+        }
+
+        // Gathering periodically casts 111654 on the summoner. Leave the pool
+        // available to other players and move on when this gathering ends.
+        if (pool->GetGUID() != lastPool && !me->HasAura(111655))
+        {
+            me->SetFacingToObject(pool);
+            me->CastSpell(me, 111655, true);
+            lastPool = pool->GetGUID();
+        }
+    }
+};
+
 // Muddy Water quest
 class spell_gen_gather_muddy_water : public SpellScriptLoader
 {
@@ -2453,6 +2546,8 @@ void AddSC_valley_of_the_four_winds()
     // Quests
     new spell_gen_gather_muddy_water();
     new spell_gen_gather_muddy_water_aura();
+    new npc_gilded_fan_mudmug();
+    new creature_script<npc_gathering_mudmug>("npc_gathering_mudmug");
     new npc_orange_painted_turnip();
     new spell_vfw_disoriented();
     new npc_q29982();
