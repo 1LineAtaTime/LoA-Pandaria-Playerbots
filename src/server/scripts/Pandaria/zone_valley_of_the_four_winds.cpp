@@ -16,6 +16,9 @@
 */
 
 #include "ScriptMgr.h"
+#include "CombatAI.h"
+#include "TemporarySummon.h"
+#include "Vehicle.h"
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
 #include "ScriptedEscortAI.h"
@@ -2283,8 +2286,162 @@ class spell_vfw_breaking_barrel : public AuraScript
     }
 };
 
+namespace UnyieldingFists
+{
+    enum : uint32
+    {
+        WayOfTheFists = 106695,
+        Strike = 106696,
+        StrikeCredit = 106697,
+        StopTraining = 106795
+    };
+
+    struct Trial
+    {
+        uint32 Quest;
+        uint32 Vehicle;
+        uint32 Stack;
+        uint32 FocusPeriod;
+        uint32 BroadcastTextId;
+    };
+
+    static constexpr Trial Trials[] =
+    {
+        { 29984, 56738, 56797, 3000, 55821 },
+        { 29987, 56813, 56800, 2500, 55822 },
+        { 29989, 56814, 56801, 2000, 55823 }
+    };
+
+    class npc_master_bruised_paw : public CreatureScript
+    {
+    public:
+        npc_master_bruised_paw() : CreatureScript("npc_master_bruised_paw") { }
+
+        bool OnGossipHello(Player* player, Creature* creature) override
+        {
+            player->PrepareQuestMenu(creature->GetGUID());
+            for (Trial const& trial : Trials)
+                if (player->GetQuestStatus(trial.Quest) == QUEST_STATUS_INCOMPLETE)
+                    if (BroadcastText const* text = sObjectMgr->GetBroadcastText(trial.BroadcastTextId))
+                        player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, text->GetText(player->GetSession()->GetSessionDbLocaleIndex(), player->GetGender()),
+                            GOSSIP_SENDER_MAIN, trial.Quest);
+
+            player->SEND_GOSSIP_MENU(player->GetGossipTextId(creature), creature->GetGUID());
+            return true;
+        }
+
+        bool OnGossipSelect(Player* player, Creature* creature, uint32 /*sender*/, uint32 action) override
+        {
+            player->CLOSE_GOSSIP_MENU();
+            if (player->GetVehicle() || player->IsInCombat() || player->GetQuestStatus(action) != QUEST_STATUS_INCOMPLETE)
+                return true;
+
+            for (Trial const& trial : Trials)
+                if (action == trial.Quest)
+                {
+                    Position pos = creature->GetNearPosition(4.0f, 0.0f);
+                    pos.SetOrientation(creature->GetOrientation());
+                    if (Creature* seat = player->SummonCreature(trial.Vehicle, pos, TEMPSUMMON_TIMED_DESPAWN, 180s, 0, player->GetGUID()))
+                        player->EnterVehicle(seat, 0);
+                    break;
+                }
+            return true;
+        }
+    };
+
+    struct npc_unyielding_fist : public VehicleAI
+    {
+        explicit npc_unyielding_fist(Creature* creature) : VehicleAI(creature)
+        {
+            for (Trial const& trial : Trials)
+                if (trial.Vehicle == me->GetEntry())
+                    _trial = &trial;
+        }
+
+        void PassengerBoarded(Unit* who, int8 /*seat*/, bool apply) override
+        {
+            if (!apply)
+            {
+                who->RemoveAurasDueToSpell(WayOfTheFists);
+                if (Creature* stack = ObjectAccessor::GetCreature(*me, _stack))
+                    stack->DespawnOrUnsummon();
+                me->DespawnOrUnsummon(1);
+                return;
+            }
+
+            if (!_trial || who->GetGUID() != me->GetPrivateObjectOwner())
+                return;
+
+            me->SetControlled(true, UNIT_STATE_ROOT);
+            who->CastSpell(who, WayOfTheFists, true);
+            if (Creature* stack = me->SummonCreature(_trial->Stack, me->GetNearPosition(1.5f, 0.0f),
+                TEMPSUMMON_TIMED_DESPAWN, 180s, 0, who->GetGUID()))
+            {
+                stack->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_SELECTABLE);
+                _stack = stack->GetGUID();
+            }
+        }
+
+        void SpellHit(Unit* caster, SpellInfo const* spell) override
+        {
+            if (!_trial || (spell->Id != Strike && spell->Id != StopTraining) || !me->GetVehicleKit())
+                return;
+
+            Unit* rider = me->GetVehicleKit()->GetPassenger(0);
+            // Both actions use SPELL_ATTR6_CAST_BY_CHARMER and target the rider's vehicle.
+            if (!rider || caster != rider || rider->GetGUID() != me->GetPrivateObjectOwner() || !rider->IsPlayer())
+                return;
+
+            if (spell->Id == StopTraining)
+            {
+                rider->ExitVehicle();
+                return;
+            }
+
+            Player* player = rider->ToPlayer();
+            bool success = player->GetPower(POWER_ALTERNATE_POWER) >= 80;
+            _elapsed = 0;
+            player->SetPower(POWER_ALTERNATE_POWER, 0);
+            if (success && player->GetQuestStatus(_trial->Quest) == QUEST_STATUS_INCOMPLETE &&
+                ObjectAccessor::GetCreature(*me, _stack))
+            {
+                player->CastSpell(player, StrikeCredit, true);
+                if (player->GetQuestStatus(_trial->Quest) == QUEST_STATUS_COMPLETE)
+                    player->ExitVehicle();
+            }
+        }
+
+        void UpdateAI(uint32 diff) override
+        {
+            VehicleAI::UpdateAI(diff);
+            if (!_trial || !me->GetVehicleKit())
+                return;
+
+            Unit* rider = me->GetVehicleKit()->GetPassenger(0);
+            if (!rider || !rider->IsPlayer())
+                return;
+            if (!rider->HasAura(WayOfTheFists) || rider->ToPlayer()->GetQuestStatus(_trial->Quest) != QUEST_STATUS_INCOMPLETE)
+            {
+                rider->ExitVehicle();
+                return;
+            }
+
+            // The focus bar fills and wraps. Every strike restarts the cycle.
+            _elapsed = (_elapsed + diff) % _trial->FocusPeriod;
+            rider->SetPower(POWER_ALTERNATE_POWER, _elapsed * 100 / _trial->FocusPeriod);
+        }
+
+    private:
+        Trial const* _trial = nullptr;
+        uint32 _elapsed = 0;
+        ObjectGuid _stack;
+    };
+}
+
 void AddSC_valley_of_the_four_winds()
 {
+    new UnyieldingFists::npc_master_bruised_paw();
+    new creature_script<UnyieldingFists::npc_unyielding_fist>("npc_unyielding_fist");
     // Rare Mobs
     new npc_bonobos();
     new npc_sele_na();
