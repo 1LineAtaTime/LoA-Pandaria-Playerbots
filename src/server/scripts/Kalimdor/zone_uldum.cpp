@@ -991,8 +991,44 @@ class spell_uldum_mallet_eff : public SpellScript
     }
 };
 
+// Both powder keg variants at Harrison's mule start the same escape.
+class go_khartut_powder_keg : public GameObjectScript
+{
+public:
+    go_khartut_powder_keg() : GameObjectScript("go_khartut_powder_keg") { }
+
+    bool OnGossipHello(Player* player, GameObject* keg) override
+    {
+        if (keg->GetMapId() != 1 || !keg->IsWithinDist3d(-8946.5f, -1543.0f, 94.5f, 5.0f))
+            return false;
+
+        if (player->GetQuestStatus(27141) != QUEST_STATUS_INCOMPLETE || player->HasAura(84299) ||
+            player->IsInCombat() || player->GetVehicle() || !player->IsWithinDistInMap(keg, 8.0f))
+            return true;
+
+        if (Aura* fuse = player->AddAura(84299, player)) // Lit Fuse
+            fuse->SetDuration(3500);
+        player->m_Events.AddLambdaEventAtOffset([player]()
+        {
+            if (!player->IsInWorld() || !player->IsAlive() || player->GetMapId() != 1)
+                return;
+
+            player->RemoveAurasDueToSpell(84299);
+            if (player->GetQuestStatus(27141) != QUEST_STATUS_INCOMPLETE || player->GetVehicle() ||
+                !player->IsWithinDist3d(-8946.5f, -1543.0f, 94.5f, 12.0f))
+                return;
+
+            player->CastSpell(player, 84277, true); // Dust explosion
+            player->CastSpell(player, 84345, true); // Harrison Jones credit
+            player->CastSpell(player, 84338, true); // Escape to the Obelisk of the Stars
+        }, 3000);
+        return true;
+    }
+};
+
 void AddSC_uldum()
 {
+    new go_khartut_powder_keg();
     new boss_akmahat();
     new npc_akmahat_fury_of_the_sands();
     new npc_addarah();
