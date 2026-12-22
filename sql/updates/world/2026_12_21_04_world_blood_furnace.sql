@@ -32,6 +32,24 @@ INSERT INTO `creature` (`guid`,`id`,`map`,`zoneId`,`areaId`,`spawnMask`,`phaseMa
 (5420010, 17626, 542, 3713, 3713, 6, 1, 250.47, -24.78, 6.96, 4.232, 7200, 0, 0), -- Laughing Skull Legionnaire (AC 138170)
 (5420011, 17370, 542, 3713, 3713, 6, 1, 258.51, -30.40, 6.95, 4.073, 7200, 0, 0); -- Laughing Skull Enforcer    (AC 138171)
 
+-- AC links each Adept/Adept/Imp group and the ramp pair (acore_ref.creature_formations, groupAI 5 and 3),
+-- so they pull together. This core has no evade-together flag (AC 0x4), and its MemberEngagingTarget treats
+-- any groupAI other than exactly 1 as "everyone assists", so AC's 5 behaves as 3 here: use 3 for all four.
+-- Stationary packs: dist/angle 0 as on AC, no follow flag.
+DELETE FROM `creature_formations` WHERE `memberGUID` BETWEEN 5420001 AND 5420011;
+INSERT INTO `creature_formations` (`leaderGUID`,`memberGUID`,`dist`,`angle`,`groupAI`,`point_1`,`point_2`) VALUES
+(5420005, 5420005, 0, 0, 3, 0, 0), -- AC 138160
+(5420005, 5420004, 0, 0, 3, 0, 0), -- AC 138161
+(5420005, 5420006, 0, 0, 3, 0, 0), -- AC 138162
+(5420007, 5420007, 0, 0, 3, 0, 0), -- AC 138163
+(5420007, 5420008, 0, 0, 3, 0, 0), -- AC 138164
+(5420007, 5420009, 0, 0, 3, 0, 0), -- AC 138165
+(5420001, 5420001, 0, 0, 3, 0, 0), -- AC 138166
+(5420001, 5420002, 0, 0, 3, 0, 0), -- AC 138167
+(5420001, 5420003, 0, 0, 3, 0, 0), -- AC 138168
+(5420010, 5420010, 0, 0, 3, 0, 0), -- AC 138170
+(5420010, 5420011, 0, 0, 3, 0, 0); -- AC 138171
+
 -- =======================================================================================
 -- Trash loot
 -- =======================================================================================
@@ -156,12 +174,13 @@ WHERE `entry` IN (17377,17380,17381) AND `lootmode` = @HEROIC AND `mincountOrRef
 
 -- Keli'dan: Primal Nether is heroic only on Wowhead (72.6%, was 100%; normal 5% removed),
 -- no greys on normal (ref 24576 10% removed), Imbued Crystal 3.3% (was 0.5%), and the heroic
--- epic group weighted as Wowhead shows it (Talisman of the Breaker about half as common).
+-- epic group weighted as Wowhead shows it: Talisman of the Breaker 14%, about half as common, and the
+-- other three at chance 0 so they split the remaining 86% (28.7% each). One epic is always dropped, as on AC.
 DELETE FROM `creature_loot_template` WHERE `entry` = 17377 AND `lootmode` = @NORMAL AND `item` IN (23572,24576);
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 72.6
 WHERE `entry` = 17377 AND `lootmode` = @HEROIC AND `item` = 23572 AND `mincountOrRef` > 0;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 3.3
 WHERE `entry` = 17377 AND `lootmode` = @NORMAL AND `item` = 71635 AND `mincountOrRef` > 0;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = CASE `item`
-    WHEN 29239 THEN 27 WHEN 32080 THEN 27 WHEN 29245 THEN 27 WHEN 29347 THEN 13 END
+    WHEN 29239 THEN 0 WHEN 32080 THEN 0 WHEN 29245 THEN 0 WHEN 29347 THEN 14 END
 WHERE `entry` = 17377 AND `lootmode` = @HEROIC AND `groupid` = 3 AND `item` IN (29239,32080,29245,29347);
