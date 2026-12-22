@@ -109,6 +109,12 @@ enum Spells
     // Volcanus
     SPELL_FLAMEWAKE                             = 100191,
 
+    // Unbound Pyrelord / Unbound Smoldering Elemental
+    SPELL_IGNITE                                = 101166,
+    SPELL_IGNITE_ELEMENTAL                      = 99916, // transforms the elemental into Unbound Blazing Elemental
+    SPELL_UNBREAKABLE_SHELL                     = 99913,
+    SPELL_BLAZING_FLAME                         = 99918,
+
     // Achievement
     SPELL_ONLY_THE_PENITENT                     = 99763,
     SPELL_ORB_EVENT_2                           = 99759,
@@ -175,6 +181,10 @@ enum Events
 
     // Volcanus
     EVENT_FLAMEWAKE                     = 18,
+
+    // Unbound Pyrelord / Unbound Smoldering Elemental
+    EVENT_IGNITE                        = 19,
+    EVENT_CHECK_SHELL                   = 20,
 };
 
 enum MiscData
@@ -1030,10 +1040,13 @@ class MoltenEggCheck
         Creature* _eggPile;
 };
 
+// The Alysrazor event trash spans under 100 yd; other Harbingers of Flame in Firelands are about 1000 yd away.
+static constexpr float ALYSRAZOR_TRASH_RANGE = 150.0f;
+
 class TrashRespawnWorker
 {
     public:
-        void operator()(Creature* creature) const
+        void operator()(Creature* creature)
         {
             switch (creature->GetEntry())
             {
@@ -1043,20 +1056,105 @@ class TrashRespawnWorker
                 case NPC_HARBINGER_OF_FLAME:
                 case NPC_MOLTEN_EGG_TRASH:
                     if (!creature->IsAlive())
+                    {
                         creature->Respawn(true);
+                        ++Respawned;
+                    }
                     break;
                 case NPC_SMOULDERING_HATCHLING:
                     creature->DespawnOrUnsummon();
+                    ++Despawned;
                     break;
             }
         }
+
+        uint32 Respawned = 0;
+        uint32 Despawned = 0;
+};
+
+// Is any Harbinger, Monstrosity or Egg Pile of the event still fighting?
+class TrashFightingCheck
+{
+    public:
+        void operator()(Creature* creature)
+        {
+            switch (creature->GetEntry())
+            {
+                case NPC_BLAZING_MONSTROSITY_LEFT:
+                case NPC_BLAZING_MONSTROSITY_RIGHT:
+                case NPC_EGG_PILE:
+                case NPC_HARBINGER_OF_FLAME:
+                    if (creature->IsAlive() && creature->IsInCombat())
+                        Fighting = creature;
+                    break;
+            }
+        }
+
+        Creature* Fighting = nullptr;
 };
 
 static void AlysrazorTrashEvaded(Creature* creature)
 {
+    // Hatchlings are summons: despawn the ones around.
     TrashRespawnWorker check;
     Trinity::CreatureWorker<TrashRespawnWorker> worker(creature, check);
     creature->VisitNearbyGridObject(SIZE_OF_GRIDS, worker);
+
+    // The dead event trash is respawned from the map's spawn list: in game the grid search above never returned the
+    // killed Blazing Monstrosity, so it stayed dead after the wipe. Harbingers of Flame are also spawned elsewhere in
+    // Firelands: only the trash whose home is at this event (the arena is under 100 yd across) is respawned.
+    uint32 found = 0, respawned = 0;
+    for (auto const& itr : creature->GetMap()->GetCreatureBySpawnIdStore())
+    {
+        Creature* trash = itr.second;
+        switch (trash->GetEntry())
+        {
+            case NPC_BLAZING_MONSTROSITY_LEFT:
+            case NPC_BLAZING_MONSTROSITY_RIGHT:
+            case NPC_EGG_PILE:
+            case NPC_HARBINGER_OF_FLAME:
+            case NPC_MOLTEN_EGG_TRASH:
+                if (creature->GetHomePosition().GetExactDist2d(&trash->GetHomePosition()) > ALYSRAZOR_TRASH_RANGE)
+                    break;
+                ++found;
+                if (!trash->IsAlive())
+                {
+                    trash->Respawn(true);
+                    ++respawned;
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    TC_LOG_DEBUG("scripts.firelands", "Alysrazor trash: %u (%u) reset the event: %u of %u respawned (grid: %u), %u hatchlings despawned",
+        creature->GetEntry(), creature->GetGUID().GetCounter(), respawned, found, check.Respawned, check.Despawned);
+}
+
+// TCPP resets the event from JustReachedHome only, which never fired here after a wipe: the hatchlings stayed and dead
+// trash stayed dead. Each Harbinger, Monstrosity and Egg Pile remembers that it fought; when it evades, and on its
+// first update out of combat, it resets the event, but only once none of the others is still fighting (one Harbinger
+// can drop out mid-fight, and the last one out cleans up).
+static void CheckAlysrazorTrashReset(Creature* creature, bool& inTrashFight, char const* from)
+{
+    if (!inTrashFight || creature->IsInCombat())
+        return;
+
+    TrashFightingCheck fighting;
+    Trinity::CreatureWorker<TrashFightingCheck> worker(creature, fighting);
+    creature->VisitNearbyGridObject(SIZE_OF_GRIDS, worker);
+
+    inTrashFight = false;
+    if (fighting.Fighting)
+    {
+        TC_LOG_DEBUG("scripts.firelands", "Alysrazor trash: %u (%u) out of combat (%s), %u (%u) still fighting",
+            creature->GetEntry(), creature->GetGUID().GetCounter(), from, fighting.Fighting->GetEntry(), fighting.Fighting->GetGUID().GetCounter());
+        return;
+    }
+
+    TC_LOG_DEBUG("scripts.firelands", "Alysrazor trash: %u (%u) out of combat (%s)", creature->GetEntry(), creature->GetGUID().GetCounter(), from);
+    AlysrazorTrashEvaded(creature);
 }
 
 class npc_harbinger_of_flame : public CreatureScript
@@ -1077,11 +1175,24 @@ class npc_harbinger_of_flame : public CreatureScript
                 _events.Reset();
                 _events.ScheduleEvent(EVENT_FIEROBLAST, 1);
                 _events.ScheduleEvent(EVENT_FIEROCLAST_BARRAGE, 6000);
+                _inTrashFight = true;
+                TC_LOG_DEBUG("scripts.firelands", "Alysrazor trash: %u (%u) engaged", me->GetEntry(), me->GetGUID().GetCounter());
+            }
+
+            void JustDied(Unit* /*killer*/) override
+            {
+                _inTrashFight = false;
+            }
+
+            void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
+            {
+                ScriptedAI::EnterEvadeMode(why);
+                CheckAlysrazorTrashReset(me, _inTrashFight, "evade");
             }
 
             void JustReachedHome() override
             {
-                AlysrazorTrashEvaded(me);
+                CheckAlysrazorTrashReset(me, _inTrashFight, "home");
             }
 
             void MoveInLineOfSight(Unit* who) override
@@ -1097,6 +1208,8 @@ class npc_harbinger_of_flame : public CreatureScript
 
             void UpdateAI(uint32 diff) override
             {
+                CheckAlysrazorTrashReset(me, _inTrashFight, "update");
+
                 if (!me->IsInCombat())
                     if (!me->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
                         if (Creature* fireBird = me->FindNearestCreature((me->GetHomePosition().GetPositionY() > -275.0f ? NPC_BLAZING_MONSTROSITY_LEFT : NPC_BLAZING_MONSTROSITY_RIGHT), 100.0f))
@@ -1131,6 +1244,7 @@ class npc_harbinger_of_flame : public CreatureScript
 
         private:
             EventMap _events;
+            bool _inTrashFight = false;
         };
 
         CreatureAI* GetAI(Creature* creature) const override
@@ -1148,22 +1262,32 @@ class npc_blazing_monstrosity : public CreatureScript
         {
             npc_blazing_monstrosityAI(Creature* creature) : PassiveAI(creature), _summons(creature) { }
 
+            // A respawn (Creature::Respawn -> InitializeReactState) makes it aggressive again and PassiveAI only goes
+            // passive in its constructor. Not passive, the Harbinger's DoZoneInCombat on it bails out ("empty threat
+            // list") and the bird never wakes, so restore it on every reset.
+            void Reset() override
+            {
+                me->SetReactState(REACT_PASSIVE);
+            }
+
             void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
             {
                 _summons.DespawnAll();
                 _events.Reset();
                 PassiveAI::EnterEvadeMode();
+                CheckAlysrazorTrashReset(me, _inTrashFight, "evade");
             }
 
             void JustDied(Unit* /*killer*/) override
             {
+                _inTrashFight = false;
                 _summons.DespawnAll();
                 _events.Reset();
             }
 
             void JustReachedHome() override
             {
-                AlysrazorTrashEvaded(me);
+                CheckAlysrazorTrashReset(me, _inTrashFight, "home");
             }
 
             void JustEngagedWith(Unit* /*who*/) override
@@ -1174,6 +1298,8 @@ class npc_blazing_monstrosity : public CreatureScript
                 _events.Reset();
                 _events.ScheduleEvent(EVENT_START_SPITTING, 6000);
                 _events.ScheduleEvent(EVENT_CONTINUE_SPITTING, 9000);
+                _inTrashFight = true;
+                TC_LOG_DEBUG("scripts.firelands", "Alysrazor trash: %u (%u) engaged", me->GetEntry(), me->GetGUID().GetCounter());
             }
 
             void PassengerBoarded(Unit* who, int8 /*seat*/, bool apply) override
@@ -1206,6 +1332,8 @@ class npc_blazing_monstrosity : public CreatureScript
 
             void UpdateAI(uint32 diff) override
             {
+                CheckAlysrazorTrashReset(me, _inTrashFight, "update");
+
                 if (!UpdateVictim())
                     return;
 
@@ -1231,6 +1359,7 @@ class npc_blazing_monstrosity : public CreatureScript
         private:
             SummonList _summons;
             EventMap _events;
+            bool _inTrashFight = false;
         };
 
         CreatureAI* GetAI(Creature* creature) const override
@@ -1288,6 +1417,12 @@ class npc_egg_pile : public CreatureScript
 
             void AttackStart(Unit* /*target*/) override { }
 
+            void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
+            {
+                ScriptedAI::EnterEvadeMode(why);
+                CheckAlysrazorTrashReset(me, _inTrashFight, "evade");
+            }
+
             void Reset() override
             {
                 me->SetReactState(REACT_PASSIVE);
@@ -1297,6 +1432,7 @@ class npc_egg_pile : public CreatureScript
 
             void JustDied(Unit* /*killer*/) override
             {
+                _inTrashFight = false;
                 _events.Reset();
                 std::list<Creature*> eggs;
                 GetCreatureListWithEntryInGrid(eggs, me, NPC_MOLTEN_EGG_TRASH, 20.0f);
@@ -1308,7 +1444,7 @@ class npc_egg_pile : public CreatureScript
 
             void JustReachedHome() override
             {
-                AlysrazorTrashEvaded(me);
+                CheckAlysrazorTrashReset(me, _inTrashFight, "home");
             }
 
             void DoAction(int32 action) override
@@ -1324,10 +1460,14 @@ class npc_egg_pile : public CreatureScript
                 DoZoneInCombat();
                 _events.Reset();
                 _events.ScheduleEvent(EVENT_SUMMON_SMOULDERING_HATCHLING, 1);
+                _inTrashFight = true;
+                TC_LOG_DEBUG("scripts.firelands", "Alysrazor trash: %u (%u) engaged", me->GetEntry(), me->GetGUID().GetCounter());
             }
 
             void UpdateAI(uint32 diff) override
             {
+                CheckAlysrazorTrashReset(me, _inTrashFight, "update");
+
                 if (!UpdateVictim())
                     return;
 
@@ -1370,6 +1510,7 @@ class npc_egg_pile : public CreatureScript
         private:
             EventMap _events;
             uint32 _callHatchlingSpell;
+            bool _inTrashFight = false;
         };
 
         CreatureAI* GetAI(Creature* creature) const override
@@ -1904,6 +2045,300 @@ class spell_firelands_object_channel : public AuraScript
     }
 };
 
+// Unbound Pyrelord (53167) and his Unbound Smoldering Elementals (53732), the packs on the way to Lord Rhyolith.
+// From Wowhead (MoP Classic) abilities and comments: the Pyrelord casts Ignite Elemental on one of his elementals
+// every 20% of his health, but not while stunned or silenced (it is instant and cannot be interrupted, and since the
+// 4.2 hotfix it also reaches banished/cycloned elementals). An ignited elemental turns into an Unbound Blazing
+// Elemental and burns everything around it with Blazing Flame; until then it sits behind Unbreakable Shell.
+// Pyrelord and elementals are pulled as one pack.
+enum UnboundPyrelordMisc
+{
+    NPC_UNBOUND_PYRELORD                = 53167,
+    NPC_UNBOUND_SMOLDERING_ELEMENTAL    = 53732,
+};
+
+static float const UnboundPackRange = 30.0f; // every elemental of a pack is within 21 yd of its Pyrelord, packs are 55+ yd apart
+
+static void PullUnboundPack(Creature* me, Unit* who)
+{
+    if (!who)
+        return;
+
+    for (uint32 entry : { NPC_UNBOUND_PYRELORD, NPC_UNBOUND_SMOLDERING_ELEMENTAL })
+    {
+        std::list<Creature*> pack;
+        me->GetCreatureListWithEntryInGrid(pack, entry, UnboundPackRange);
+        for (Creature* member : pack)
+            if (member != me && member->IsAlive() && !member->IsInCombat() && member->IsAIEnabled)
+                member->AI()->AttackStart(who);
+    }
+}
+
+class npc_firelands_unbound_pyrelord : public CreatureScript
+{
+    public:
+        npc_firelands_unbound_pyrelord() : CreatureScript("npc_firelands_unbound_pyrelord") { }
+
+        struct npc_firelands_unbound_pyrelordAI : public ScriptedAI
+        {
+            npc_firelands_unbound_pyrelordAI(Creature* creature) : ScriptedAI(creature) { }
+
+            EventMap events;
+            int32 nextIgnitePct = 80;
+
+            void Reset() override
+            {
+                events.Reset();
+                nextIgnitePct = 80;
+            }
+
+            void JustEngagedWith(Unit* who) override
+            {
+                PullUnboundPack(me, who);
+                events.ScheduleEvent(EVENT_IGNITE, urand(5000, 8000));
+            }
+
+            void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+            {
+                while (nextIgnitePct > 0 && me->HealthBelowPctDamaged(nextIgnitePct, damage))
+                {
+                    nextIgnitePct -= 20;
+
+                    std::list<Creature*> elementals;
+                    me->GetCreatureListWithEntryInGrid(elementals, NPC_UNBOUND_SMOLDERING_ELEMENTAL, UnboundPackRange);
+                    elementals.remove_if([](Creature* elemental)
+                    {
+                        return !elemental->IsAlive() || elemental->HasAura(SPELL_IGNITE_ELEMENTAL);
+                    });
+
+                    // A stunned or silenced Pyrelord fails the cast and that ignite is lost.
+                    if (!elementals.empty())
+                        DoCast(Trinity::Containers::SelectRandomContainerElement(elementals), SPELL_IGNITE_ELEMENTAL);
+                }
+            }
+
+            void UpdateAI(uint32 diff) override
+            {
+                if (!UpdateVictim())
+                    return;
+
+                events.Update(diff);
+
+                if (me->HasUnitState(UNIT_STATE_CASTING))
+                    return;
+
+                while (uint32 eventId = events.ExecuteEvent())
+                {
+                    switch (eventId)
+                    {
+                        case EVENT_IGNITE:
+                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 9.0f, true))
+                                DoCast(target, SPELL_IGNITE);
+                            events.ScheduleEvent(EVENT_IGNITE, urand(10000, 15000));
+                            break;
+                    }
+                }
+
+                DoMeleeAttackIfReady();
+            }
+        };
+
+        CreatureAI* GetAI(Creature* creature) const override
+        {
+            return GetInstanceAI<npc_firelands_unbound_pyrelordAI>(creature);
+        }
+};
+
+class npc_firelands_unbound_smoldering_elemental : public CreatureScript
+{
+    public:
+        npc_firelands_unbound_smoldering_elemental() : CreatureScript("npc_firelands_unbound_smoldering_elemental") { }
+
+        struct npc_firelands_unbound_smoldering_elementalAI : public ScriptedAI
+        {
+            npc_firelands_unbound_smoldering_elementalAI(Creature* creature) : ScriptedAI(creature) { }
+
+            EventMap events;
+            bool ignited = false;
+
+            void Reset() override
+            {
+                events.Reset();
+                ignited = false;
+                me->RemoveAurasDueToSpell(SPELL_BLAZING_FLAME);
+                if (!me->HasAura(SPELL_UNBREAKABLE_SHELL))
+                    DoCast(me, SPELL_UNBREAKABLE_SHELL, true);
+            }
+
+            void JustEngagedWith(Unit* who) override
+            {
+                PullUnboundPack(me, who);
+                events.ScheduleEvent(EVENT_CHECK_SHELL, 2000);
+            }
+
+            void SpellHit(Unit* /*caster*/, SpellInfo const* spell) override
+            {
+                if (spell->Id != SPELL_IGNITE_ELEMENTAL || ignited)
+                    return;
+
+                ignited = true;
+                me->RemoveAurasDueToSpell(SPELL_UNBREAKABLE_SHELL);
+                DoCast(me, SPELL_BLAZING_FLAME, true);
+            }
+
+            void UpdateAI(uint32 diff) override
+            {
+                if (!UpdateVictim())
+                    return;
+
+                events.Update(diff);
+
+                while (uint32 eventId = events.ExecuteEvent())
+                {
+                    switch (eventId)
+                    {
+                        case EVENT_CHECK_SHELL: // keep whichever aura belongs to the current state up
+                            if (ignited)
+                            {
+                                if (!me->HasAura(SPELL_BLAZING_FLAME))
+                                    DoCast(me, SPELL_BLAZING_FLAME, true);
+                            }
+                            else if (!me->HasAura(SPELL_UNBREAKABLE_SHELL))
+                                DoCast(me, SPELL_UNBREAKABLE_SHELL, true);
+                            events.ScheduleEvent(EVENT_CHECK_SHELL, 2000);
+                            break;
+                    }
+                }
+
+                DoMeleeAttackIfReady();
+            }
+        };
+
+        CreatureAI* GetAI(Creature* creature) const override
+        {
+            return GetInstanceAI<npc_firelands_unbound_smoldering_elementalAI>(creature);
+        }
+};
+
+// Unstable Magma (53901), held by the Flamewaker Animators' Animate Magma. Best guess from Wowhead: its abilities
+// (Consuming Flames, Lava Surge, Pyroclasm, which also kills nearby Animators), its auras (Stabilized stuns it and
+// makes it immune; Superheated: "as the energy increases, damage increases") and the comments ("he comes out very
+// fast and just explodes", "two explosions and that's it"). Here it heats up while an Animator is fighting, breaks
+// out after a minute with a Pyroclasm, and keeps fighting. Killing the Animators first keeps it contained.
+enum UnstableMagma
+{
+    NPC_FLAMEWAKER_ANIMATOR         = 53187,
+
+    SPELL_STABILIZED                = 100410,
+    SPELL_CONSUMING_FLAMES          = 100505,
+    SPELL_LAVA_SURGE                = 100549,
+    SPELL_PYROCLASM                 = 100515,
+
+    EVENT_MAGMA_LAVA_SURGE          = 21,
+    EVENT_MAGMA_PYROCLASM           = 22,
+
+    SAY_MAGMA_BREAK_OUT             = 0,
+};
+
+static uint32 const UnstableMagmaBreakOutSeconds = 60;
+
+struct npc_firelands_unstable_magma : public ScriptedAI
+{
+    npc_firelands_unstable_magma(Creature* creature) : ScriptedAI(creature) { }
+
+    EventMap events;
+    bool contained = true;
+    uint32 heat = 0;
+    uint32 heatTimer = 1000;
+
+    void Reset() override
+    {
+        events.Reset();
+        contained = true;
+        heat = 0;
+        heatTimer = 1000;
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_STUNNED);
+        if (!me->HasAura(SPELL_STABILIZED))
+            DoCast(me, SPELL_STABILIZED, true);
+    }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (!contained)
+            ScriptedAI::MoveInLineOfSight(who);
+    }
+
+    void AttackStart(Unit* who) override
+    {
+        if (!contained)
+            ScriptedAI::AttackStart(who);
+    }
+
+    void BreakOut()
+    {
+        contained = false;
+        me->RemoveAurasDueToSpell(SPELL_STABILIZED);
+        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_STUNNED);
+        Talk(SAY_MAGMA_BREAK_OUT);
+        me->SetInCombatWithZone();
+        DoCastAOE(SPELL_PYROCLASM, true);
+        DoCast(me, SPELL_CONSUMING_FLAMES, true);
+        events.ScheduleEvent(EVENT_MAGMA_LAVA_SURGE, urand(8000, 12000));
+        events.ScheduleEvent(EVENT_MAGMA_PYROCLASM, 30000);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (contained)
+        {
+            if (heatTimer > diff)
+            {
+                heatTimer -= diff;
+                return;
+            }
+            heatTimer = 1000;
+
+            std::list<Creature*> animators;
+            me->GetCreatureListWithEntryInGrid(animators, NPC_FLAMEWAKER_ANIMATOR, 40.0f);
+            bool fighting = false;
+            for (Creature* animator : animators)
+                if (animator->IsAlive() && animator->IsInCombat())
+                    fighting = true;
+
+            if (!fighting)
+                heat = 0; // not pulled yet, or the group wiped / killed every Animator
+            else if (++heat >= UnstableMagmaBreakOutSeconds)
+                BreakOut();
+            return;
+        }
+
+        if (!UpdateVictim())
+            return;
+
+        events.Update(diff);
+
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        while (uint32 eventId = events.ExecuteEvent())
+        {
+            switch (eventId)
+            {
+                case EVENT_MAGMA_LAVA_SURGE:
+                    DoCastAOE(SPELL_LAVA_SURGE);
+                    events.ScheduleEvent(EVENT_MAGMA_LAVA_SURGE, urand(12000, 16000));
+                    break;
+                case EVENT_MAGMA_PYROCLASM:
+                    DoCastAOE(SPELL_PYROCLASM);
+                    events.ScheduleEvent(EVENT_MAGMA_PYROCLASM, 30000);
+                    break;
+            }
+        }
+
+        DoMeleeAttackIfReady();
+    }
+};
+
 void AddSC_firelands()
 {
     new npc_firelands_ancient_core_hound();
@@ -1915,6 +2350,9 @@ void AddSC_firelands()
     new npc_firelands_molten_flamefather();
     new npc_firelands_magma_conduit();
     new npc_firelands_magmakin();
+    new npc_firelands_unbound_pyrelord();
+    new npc_firelands_unbound_smoldering_elemental();
+    new creature_script<npc_firelands_unstable_magma>("npc_firelands_unstable_magma");
 
     new spell_firelands_ancient_core_hound_dinner_time();
     new spell_firelands_ancient_core_hound_flame_breath();
@@ -1923,14 +2361,16 @@ void AddSC_firelands()
     new spell_firelands_flame_archon_fiery_torment();
     new spell_firelands_molten_lord_summon_lava_jets();
 
-    // alysrazor event
-    /*new npc_harbinger_of_flame();
+    // alysrazor event (trash before Alysrazor: Harbingers of Flame channel into two sleeping Blazing Monstrosities, which
+    // spit Molten Barrage and make the Egg Piles hatch Smouldering Hatchlings). Registered like TCPP 4.3.4 does
+    // (boss_alysrazor.cpp there); the DB rows are in 2026_12_20_00_world_cata_instance_scripts.sql.
+    new npc_harbinger_of_flame();
     new npc_blazing_monstrosity();
     new npc_molten_barrage();
     new npc_egg_pile();
     new spell_alysrazor_cosmetic_egg_xplosion();
     new spell_alysrazor_turn_monstrosity();
-    new spell_alysrazor_aggro_closest();*/
+    new spell_alysrazor_aggro_closest();
 
     new npc_firelands_dull_focus();
     new npc_firelands_circle_of_thorns_portal();
