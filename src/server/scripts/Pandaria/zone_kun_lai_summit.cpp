@@ -20,6 +20,7 @@
 #include "ScriptedGossip.h"
 #include "ScriptedEscortAI.h"
 #include "Vehicle.h"
+#include "GameObjectAI.h"
 #include "CombatAI.h"
 #include "Random.h"
 
@@ -2588,8 +2589,91 @@ struct npc_broketooth_leaper : public hozen_grind_baseAI
     }
 };
 
+// Unmasking the Yaungol (30690). The trap belongs to the player who placed it.
+namespace UnmaskingTheYaungol
+{
+    enum : uint32
+    {
+        QuestUnmasking = 30690,
+        Kobai = 61303,
+        BlindedByRage = 118937,
+        AddStealMask = 118985,
+        PossessedByRage = 118987
+    };
+
+    struct go_blinding_rage_trap : GameObjectAI
+    {
+        explicit go_blinding_rage_trap(GameObject* go) : GameObjectAI(go) { }
+
+        void UpdateAI(uint32 diff) override
+        {
+            if (_timer > diff)
+            {
+                _timer -= diff;
+                return;
+            }
+            _timer = 250;
+
+            Unit* owner = me->GetOwner();
+            Player* player = owner ? owner->ToPlayer() : nullptr;
+            if (!player || !player->IsAlive() || player->GetQuestStatus(QuestUnmasking) != QUEST_STATUS_INCOMPLETE)
+                return;
+
+            Creature* kobai = me->FindNearestCreature(Kobai, 4.0f);
+            if (!kobai || !kobai->IsInCombatWith(player) || kobai->HasAura(BlindedByRage))
+                return;
+
+            // Only the trap owner receives the extra action button for this Kobai.
+            if (player->AddAura(BlindedByRage, kobai))
+            {
+                player->CastSpell(player, AddStealMask, true);
+                me->SetLootState(GO_JUST_DEACTIVATED);
+            }
+        }
+
+    private:
+        uint32 _timer = 500;
+    };
+
+    class spell_kunlai_steal_mask : public SpellScript
+    {
+        PrepareSpellScript(spell_kunlai_steal_mask);
+
+        SpellCastResult CheckTarget()
+        {
+            Player* player = GetCaster()->ToPlayer();
+            Unit* kobai = GetExplTargetUnit();
+            if (!player || player->GetQuestStatus(QuestUnmasking) != QUEST_STATUS_INCOMPLETE ||
+                !player->HasAura(AddStealMask) || !kobai || kobai->GetEntry() != Kobai ||
+                !kobai->HasAura(BlindedByRage, player->GetGUID()))
+                return SPELL_FAILED_BAD_TARGETS;
+            return SPELL_CAST_OK;
+        }
+
+        void StealMask(SpellEffIndex /*index*/)
+        {
+            Creature* kobai = GetHitCreature();
+            if (!kobai || !kobai->HasAura(BlindedByRage, GetCaster()->GetGUID()))
+                return;
+
+            // 118987 grants 61336, removes the extra button and summons Malevolent Fury.
+            GetCaster()->CastSpell(GetCaster(), PossessedByRage, true);
+            kobai->DespawnOrUnsummon(3 * IN_MILLISECONDS);
+        }
+
+        void Register() override
+        {
+            OnCheckCast += SpellCheckCastFn(spell_kunlai_steal_mask::CheckTarget);
+            OnEffectHitTarget += SpellEffectFn(spell_kunlai_steal_mask::StealMask, EFFECT_0, SPELL_EFFECT_DUMMY);
+        }
+    };
+}
+
 void AddSC_kun_lai_summit()
 {
+    using namespace UnmaskingTheYaungol;
+    RegisterGameObjectAI(go_blinding_rage_trap);
+    new spell_script<spell_kunlai_steal_mask>("spell_kunlai_steal_mask");
     new creature_script<npc_nessos_the_oracle>("npc_nessos_the_oracle");
     new creature_script<npc_ski_thik>("npc_ski_thik");
     new creature_script<npc_mogujia_soul_caller>("npc_mogujia_soul_caller");
