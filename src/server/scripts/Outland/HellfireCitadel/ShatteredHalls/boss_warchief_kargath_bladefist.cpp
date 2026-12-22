@@ -86,7 +86,8 @@ class boss_warchief_kargath_bladefist : public CreatureScript
                 // A new instance starts every boss slot as TO_BE_DECIDED, and the core swallows the first
                 // SetBossState after that (InstanceScript.cpp, "loading"). With only the DONE call below, the
                 // kill was never recorded: the end quest giver stayed hidden and the boss wasn't saved.
-                if (instance)
+                // Guarded like BossAI::_Reset: a dead Kargath recreated with his grid must not undo DONE.
+                if (instance && me->IsAlive() && instance->GetBossState(DATA_KARGATH) != DONE)
                     instance->SetBossState(DATA_KARGATH, NOT_STARTED);
             }
 
