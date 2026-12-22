@@ -2177,6 +2177,55 @@ struct npc_vfw_unbarreled_pandaren : public customCreatureAI
     }
 };
 
+struct npc_li_li_day_off : public ScriptedAI
+{
+    explicit npc_li_li_day_off(Creature* creature) : ScriptedAI(creature) { }
+
+    uint32 timer = 0;
+
+    void IsSummonedBy(Unit* owner) override
+    {
+        me->SetReactState(REACT_PASSIVE);
+        me->GetMotionMaster()->MoveFollow(owner, 2.0f, PET_FOLLOW_ANGLE);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!me->IsSummon())
+            return;
+        if (timer > diff)
+        {
+            timer -= diff;
+            return;
+        }
+        timer = 1000;
+
+        Unit* owner = me->ToTempSummon()->GetSummoner();
+        Player* player = owner ? owner->ToPlayer() : nullptr;
+        if (!player || player->GetQuestStatus(29950) != QUEST_STATUS_INCOMPLETE ||
+            !me->IsWithinDistInMap(player, 80.0f))
+        {
+            me->DespawnOrUnsummon();
+            return;
+        }
+
+        if (!player->IsAlive() || !me->IsWithinDistInMap(player, 15.0f))
+            return;
+
+        uint32 credit;
+        switch (player->GetAreaId())
+        {
+            case 5986: credit = 56546; break; // Silken Fields
+            case 5973: credit = 56547; break; // New Cifera
+            case 6021: credit = 56548; break; // Huangtze Falls
+            default: return;
+        }
+
+        if (!player->GetReqKillOrCastCurrentCount(29950, credit))
+            player->KilledMonsterCredit(credit);
+    }
+};
+
 // Prey Pounce 129496
 class spell_vfw_prey_pounce : public SpellScript
 {
@@ -2480,6 +2529,7 @@ void AddSC_valley_of_the_four_winds()
     new creature_script<npc_vfw_wildscale_herbalist>("npc_vfw_wildscale_herbalist");
     new creature_script<npc_vfw_ikthik_vanguard>("npc_vfw_ikthik_vanguard");
     new creature_script<npc_vfw_darkhide>("npc_vfw_darkhide");
+    new creature_script<npc_li_li_day_off>("npc_li_li_day_off");
     new creature_script<npc_vfw_barrel_of_fireworks>("npc_vfw_barrel_of_fireworks");
     new creature_script<npc_vfw_ik_thik_wing_commander>("npc_vfw_ik_thik_wing_commander");
     new creature_script<npc_vfw_manifestation_of_fear>("npc_vfw_manifestation_of_fear");
