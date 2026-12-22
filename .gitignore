@@ -21,3 +21,11 @@ testserver/confs/*.bak-*
 
 # private local defaults for the headless client (credentials; never commit)
 headless.local.json
+
+# local Docker setup (docker/README.md): passwords, configs, game data, dumps - never commit
+/.env
+/client/
+/config/
+/data/
+/dumps/
+/logs/

@@ -1,0 +1,10 @@
+.env
+.claude
+bin
+build
+client
+data
+dumps
+logs
+config
+*.zip
