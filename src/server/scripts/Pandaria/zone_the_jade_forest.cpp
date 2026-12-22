@@ -4459,7 +4459,7 @@ namespace JadeReport
         bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) override
         {
             player->CLOSE_GOSSIP_MENU();
-            if (sender == GOSSIP_SENDER_MAIN && action == GOSSIP_ACTION_INFO_DEF && !player->GetVehicle() && !player->IsInCombat())
+            if (sender == GOSSIP_SENDER_MAIN && action == GOSSIP_ACTION_INFO_DEF && !player->IsInCombat())
                 for (Report const& report : Reports)
                     if (report.giver == creature->GetEntry() && player->GetQuestStatus(report.quest) == QUEST_STATUS_INCOMPLETE)
                         player->CastSpell(player, report.teleport, true);
@@ -4483,7 +4483,7 @@ namespace JadeReport
                 uint32 const spell = report.teleport;
                 player->m_Events.AddLambdaEventAtOffset([player, spell]()
                 {
-                    if (!player->IsInWorld() || !player->IsAlive() || player->GetVehicle() || player->GetMapId() != 870)
+                    if (!player->IsInWorld() || !player->IsAlive() || player->GetMapId() != 870)
                         return;
                     SpellTargetPosition const* dest = sSpellMgr->GetSpellTargetPosition(spell, EFFECT_0);
                     if (!dest || !player->IsWithinDist3d(dest->target_X, dest->target_Y, dest->target_Z, 25.0f))
@@ -4491,6 +4491,18 @@ namespace JadeReport
                     for (Report const& scene : Reports)
                         if (scene.teleport == spell && player->GetQuestStatus(scene.quest) == QUEST_STATUS_INCOMPLETE)
                         {
+                            if (Unit* vehicle = player->GetVehicleBase())
+                            {
+                                // A second callback must not end an active report.
+                                for (Report const& active : Reports)
+                                    if (vehicle->GetEntry() == active.actor)
+                                        return;
+
+                                player->ExitVehicle();
+                                if (player->GetVehicle())
+                                    return;
+                            }
+
                             player->RemoveAurasDueToSpell(spell);
                             player->RemoveAurasByType(SPELL_AURA_MOUNTED);
                             if (TempSummon* actor = player->SummonCreature(scene.actor, player->GetPosition(),
