@@ -986,7 +986,7 @@ void WorldSession::SendLfgPlayerReward(lfg::LfgPlayerRewardData const& rewardDat
     WorldPacket data(SMSG_LFG_PLAYER_REWARD);
     data << uint32(rewardData.quest ? rewardData.quest->GetRewOrReqMoney(GetPlayer()) : 0);
     data << uint32(rewardData.rdungeonEntry);                               // Random Dungeon Finished
-    data << rewardData.earnedXP;
+    data << uint32(rewardData.quest ? rewardData.quest->XPValue(GetPlayer()) : 0);
     data << uint32(rewardData.sdungeonEntry);                               // Dungeon Finished
     data.WriteBits(itemNum + CTAitemNum, 20);
     if (rewardData.quest && itemNum)

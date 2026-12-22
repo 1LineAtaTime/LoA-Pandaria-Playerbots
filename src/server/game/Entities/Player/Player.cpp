@@ -16816,8 +16816,9 @@ void Player::RewardQuest(Quest const* quest, uint32 reward, Object* questGiver, 
     if (log_slot < MAX_QUEST_LOG_SIZE)
         SetQuestSlot(log_slot, 0);
 
-    // Dungeon Finder reuses the same reward quests for successive eligible runs.
-    uint32 XP = !quest->IsDFQuest() && IsQuestRewarded(quest_id) ? 0 : uint32(quest->XPValue(this) * sWorld->getRate(RATE_XP_QUEST, this));
+    // Dungeon Finder and period-reset quests grant XP on each eligible completion.
+    bool const rewarded = IsQuestRewarded(quest_id) && !quest->IsDFQuest() && !(quest->IsDaily() || quest->IsWeekly() || quest->IsMonthly());
+    uint32 XP = rewarded ? 0 : uint32(quest->XPValue(this) * sWorld->getRate(RATE_XP_QUEST, this));
 
     // handle SPELL_AURA_MOD_XP_QUEST_PCT auras
     Unit::AuraEffectList const& ModXPPctAuras = GetAuraEffectsByType(SPELL_AURA_MOD_XP_QUEST_PCT);
