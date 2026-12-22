@@ -94,7 +94,9 @@ class boss_mekgineer_steamrigger : public CreatureScript
                 events.Reset();
                 enginerPhase = 75;
 
-                if (instance)
+                // Reset() also runs from the constructor and when the boss is recreated dead with his grid: keep a
+                // finished state (DONE, or SPECIAL once his access panel is used), as BossAI::_Reset does.
+                if (instance && me->IsAlive() && instance->GetBossState(DATA_MEKGINEER_STEAMRIGGER) != DONE && instance->GetBossState(DATA_MEKGINEER_STEAMRIGGER) != SPECIAL)
                     instance->SetBossState(DATA_MEKGINEER_STEAMRIGGER, NOT_STARTED);
             }
 
