@@ -5285,8 +5285,53 @@ class spell_reverse_cast_ride_seat_1 : public SpellScript
     }
 };
 
+class spell_jade_cho_fireworks : public SpellScript
+{
+    PrepareSpellScript(spell_jade_cho_fireworks);
+
+    Creature* GetSurvivor(Player* player) const
+    {
+        if (player && player->GetMapId() == 870 && player->GetQuestStatus(31319) == QUEST_STATUS_INCOMPLETE)
+            for (uint32 entry : { 64491, 64493, 64494 })
+                if (!player->GetReqKillOrCastCurrentCount(31319, entry))
+                    if (Creature* survivor = player->FindNearestCreature(entry, 15.0f))
+                        return survivor;
+
+        return nullptr;
+    }
+
+    SpellCastResult CheckCast()
+    {
+        return GetSurvivor(GetCaster()->ToPlayer()) ? SPELL_CAST_OK : SPELL_FAILED_REQUIRES_SPELL_FOCUS;
+    }
+
+    void Signal()
+    {
+        Player* player = GetCaster()->ToPlayer();
+        if (Creature* survivor = GetSurvivor(player))
+        {
+            // Keep the shared survivor available to other rescuers.
+            uint32 mishi = survivor->GetEntry() == 64491 ? 64499 : survivor->GetEntry() == 64493 ? 64503 : 64510;
+            if (Creature* mount = player->SummonCreature(mishi, survivor->GetPosition(), TEMPSUMMON_TIMED_DESPAWN, 8s, 0, player->GetGUID()))
+            {
+                mount->SetReactState(REACT_PASSIVE);
+                mount->SetCanFly(true);
+                mount->GetMotionMaster()->MovePoint(1, mount->GetPositionX(), mount->GetPositionY(), mount->GetPositionZ() + 20.0f);
+            }
+            player->KilledMonsterCredit(survivor->GetEntry());
+        }
+    }
+
+    void Register() override
+    {
+        OnCheckCast += SpellCheckCastFn(spell_jade_cho_fireworks::CheckCast);
+        AfterCast += SpellCastFn(spell_jade_cho_fireworks::Signal);
+    }
+};
+
 void AddSC_jade_forest()
 {
+    new spell_script<spell_jade_cho_fireworks>("spell_jade_cho_fireworks");
     new JadeReport::npc_report_giver();
     new JadeReport::npc_report_vehicle();
     new JadeReport::npc_report_interaction();
