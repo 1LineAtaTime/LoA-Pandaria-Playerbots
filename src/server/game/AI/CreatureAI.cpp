@@ -503,10 +503,28 @@ int32 CreatureAI::VisualizeBoundary(Seconds duration, Unit* owner /*= nullptr*/,
 // home after its first fight. Narrow the AC path to the stuck state itself: engaged, out of combat, no victim and the chase
 // generator still on top (ChaseMovementGenerator::Update StopMoving()s every tick while GetVictim() != target, HasLostTarget).
 // Charmed units are left to their charmer (AC CreatureAI.cpp:361-363); passengers never evade (AC Unit.cpp:11248 GetVehicle).
+//
+// The chase generator is gone as soon as its target has left the map, and some bosses never chase. A boss whose encounter is
+// still in progress with nobody alive left in the instance is stuck just the same, and InstanceMap::CanEnter keeps the raid
+// locked until he evades (Molten Core: pull Gehennas, then everybody leaves).
 static bool CombatDroppedWithoutEvade(Creature const* me, bool engaged)
 {
-    return engaged && me->IsAlive() && !me->IsInCombat() && !me->IsInEvadeMode() && !me->IsCharmed() && !me->GetVehicle()
-        && !me->GetVictim() && me->GetMotionMaster()->GetCurrentMovementGeneratorType() == CHASE_MOTION_TYPE;
+    if (!engaged || !me->IsAlive() || me->IsInCombat() || me->IsInEvadeMode() || me->IsCharmed() || me->GetVehicle() || me->GetVictim())
+        return false;
+
+    if (me->GetMotionMaster()->GetCurrentMovementGeneratorType() == CHASE_MOTION_TYPE)
+        return true;
+
+    CreatureAI const* ai = me->AI();
+    if (!ai || !ai->IsOwnEncounterInProgress())
+        return false;
+
+    for (MapReference const& ref : me->GetMap()->GetPlayers())
+        if (Player const* player = ref.GetSource())
+            if (player->IsAlive() && !player->IsGameMaster())
+                return false;
+
+    return true;
 }
 
 bool CreatureAI::UpdateVictimWithGaze()

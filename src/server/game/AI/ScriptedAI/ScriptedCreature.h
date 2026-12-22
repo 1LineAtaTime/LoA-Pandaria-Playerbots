@@ -444,6 +444,8 @@ class BossAI : public ScriptedAI
 
         InstanceScript* const instance;
 
+        bool IsOwnEncounterInProgress() const override;
+
         BossBoundaryMap const* GetBoundary() const
         {
             return _boundary;
