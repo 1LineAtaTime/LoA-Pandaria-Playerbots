@@ -15,6 +15,7 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include "Config.h"
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "temple_of_ahnqiraj.h"
@@ -62,7 +63,7 @@ enum Emotes
     EMOTE_EXPLODE               = 5
 };
 
-// for a raid of 40, see HitsNeeded
+// see HitsNeeded
 enum HitCounter
 {
     HITCOUNTER_SLOW             = 100,
@@ -88,7 +89,7 @@ static Position const ResetPoint = { -7992.0f, 1041.0f, -23.84f, 0.0f };
 // health. Each glob that makes it to the middle of the room gives him 5% back. He only dies if he bursts at 5% or less.
 struct boss_viscidus : public BossAI
 {
-    boss_viscidus(Creature* creature) : BossAI(creature, DATA_VISCIDUS), _hits(0), _phase(PHASE_FROST), _globs(0) { }
+    boss_viscidus(Creature* creature) : BossAI(creature, DATA_VISCIDUS), _hits(0), _phase(PHASE_FROST), _globs(0), _meleeSwing(false), _scaleHits(false) { }
 
     void Reset() override
     {
@@ -100,16 +101,27 @@ struct boss_viscidus : public BossAI
     void JustEngagedWith(Unit* who) override
     {
         BossAI::JustEngagedWith(who);
+        _scaleHits = sConfigMgr->GetBoolDefault("TempleOfAhnQiraj.Viscidus.ScaleHitsToRaidSize", false);
         ScheduleSpells();
+    }
+
+    // comes right before the DamageTaken of the same swing
+    void MeleeDamageTaken(Unit* /*attacker*/) override
+    {
+        _meleeSwing = true;
     }
 
     void DamageTaken(Unit* attacker, uint32& damage) override
     {
+        bool const meleeSwing = _meleeSwing;
+        _meleeSwing = false;
+
         // only the burst below can kill him
         if (me->HealthBelowPct(5) || damage >= me->GetHealth())
             damage = 0;
 
-        if (_phase != PHASE_MELEE || !attacker || !attacker->HasUnitState(UNIT_STATE_MELEE_ATTACKING) || !me->IsWithinMeleeRange(attacker))
+        // only plain melee swings crack him, no spells or abilities
+        if (_phase != PHASE_MELEE || !attacker || !meleeSwing)
             return;
 
         ++_hits;
@@ -314,10 +326,13 @@ private:
         me->SetReactState(REACT_AGGRESSIVE);
     }
 
-    // The numbers are made for 40 players: 150 melee hits within the 15 seconds of the freeze. A smaller raid needs
-    // proportionally fewer, down to a quarter.
+    // The numbers are made for 40 players: 150 melee hits within the 15 seconds of the freeze. With
+    // TempleOfAhnQiraj.Viscidus.ScaleHitsToRaidSize a smaller raid needs proportionally fewer, down to a quarter.
     uint32 HitsNeeded(uint32 base) const
     {
+        if (!_scaleHits)
+            return base;
+
         uint32 players = 0;
         Map::PlayerList const& list = me->GetMap()->GetPlayers();
         for (Map::PlayerList::const_iterator itr = list.begin(); itr != list.end(); ++itr)
@@ -342,6 +357,8 @@ private:
     uint32 _hits;
     uint8 _phase;
     uint32 _globs;
+    bool _meleeSwing;
+    bool _scaleHits;
     float _fullScale = 0.0f;
 };
 

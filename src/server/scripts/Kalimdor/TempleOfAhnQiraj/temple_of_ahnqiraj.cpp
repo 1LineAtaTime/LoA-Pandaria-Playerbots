@@ -104,11 +104,14 @@ struct npc_anubisath_defender : public temple_trashAI
         bool const meteor = urand(0, 1) != 0;
         _scheduler.Schedule(6s, 10s, [this, meteor](TaskContext context)
         {
-            Unit* target = SelectTarget(SELECT_TARGET_TOPAGGRO, meteor ? 1 : 0, 0.0f, true);
-            if (!target)
-                target = me->GetVictim();
-            if (target)
-                DoCast(target, meteor ? SPELL_METEOR : SPELL_PLAGUE, true);
+            // Meteor goes to the second on the threat list, Plague to the highest who is not the tank
+            if (meteor)
+            {
+                if (Unit* target = SelectTarget(SELECT_TARGET_TOPAGGRO, 1))
+                    DoCast(target, SPELL_METEOR, true);
+            }
+            else if (Unit* target = SelectTarget(SELECT_TARGET_TOPAGGRO, 0, NonTankTargetSelector(me, false)))
+                DoCast(target, SPELL_PLAGUE, true);
             context.Repeat(6s, 10s);
         });
 

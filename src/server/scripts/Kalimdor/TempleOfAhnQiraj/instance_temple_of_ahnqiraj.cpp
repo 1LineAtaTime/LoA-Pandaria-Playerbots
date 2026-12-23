@@ -183,6 +183,22 @@ class instance_temple_of_ahnqiraj : public InstanceMapScript
                 return itr != _guids.end() ? itr->second : ObjectGuid::Empty;
             }
 
+            bool CheckRequiredBosses(uint32 bossId, Player const* player = nullptr) const override
+            {
+                if (_SkipCheckRequiredBosses(player))
+                    return true;
+
+                switch (bossId)
+                {
+                    case DATA_TWIN_EMPERORS:
+                        return GetBossState(DATA_HUHURAN) == DONE;
+                    case DATA_CTHUN:
+                        return GetBossState(DATA_TWIN_EMPERORS) == DONE;
+                    default:
+                        return true;
+                }
+            }
+
             bool SetBossState(uint32 type, EncounterState state) override
             {
                 if (!InstanceScript::SetBossState(type, state))

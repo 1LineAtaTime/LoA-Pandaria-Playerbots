@@ -127,6 +127,11 @@ struct boss_eye_of_cthun : public BossAI
     void JustEngagedWith(Unit* who) override
     {
         BossAI::JustEngagedWith(who);
+
+        // the Twin Emperors are still alive: he has just evaded
+        if (!instance->CheckRequiredBosses(DATA_CTHUN))
+            return;
+
         _firstTarget = who->GetGUID();
         StartBeamPhase(true);
     }

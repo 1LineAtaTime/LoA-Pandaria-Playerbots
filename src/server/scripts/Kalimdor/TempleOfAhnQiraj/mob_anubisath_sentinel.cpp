@@ -48,7 +48,7 @@ static uint32 const SentinelAbilities[9] =
     SPELL_THORNS, SPELL_PERIODIC_THUNDERCLAP, SPELL_PERIODIC_MORTAL_STRIKE, SPELL_PERIODIC_SHADOW_STORM
 };
 
-static float const SentinelPackRange = 70.0f;
+static float const SentinelPackRange = 100.0f;
 
 // 15264 - Anubisath Sentinel: every sentinel of a pack has its own ability, and hands it to the others when it dies
 struct npc_anubisath_sentinel : public ScriptedAI

@@ -73,7 +73,7 @@ enum Misc
 
 static float const VeklorIntroOrientation    = 2.241519f;
 static float const VeknilashIntroOrientation = 1.144451f;
-static float const VeklorRange               = 30.0f;
+static float const VeklorRange               = 45.0f;
 
 // The Twin Emperors share their health: what one of them loses, the other loses too
 struct boss_twinemperorsAI : public BossAI
@@ -149,6 +149,10 @@ struct boss_twinemperorsAI : public BossAI
     void JustEngagedWith(Unit* who) override
     {
         BossAI::JustEngagedWith(who);
+
+        // Huhuran is still alive: he has just evaded, and must not pull his twin
+        if (!instance->CheckRequiredBosses(DATA_TWIN_EMPERORS))
+            return;
 
         DoAction(ACTION_CANCEL_INTRO);
         DoPlaySoundToSet(me, _veklor ? SOUND_VK_AGGRO : SOUND_VN_AGGRO);
