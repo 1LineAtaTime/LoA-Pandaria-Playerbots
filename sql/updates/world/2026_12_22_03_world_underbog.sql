@@ -107,10 +107,45 @@ INSERT INTO `creature_addon` (`guid`,`path_id`,`SheathState`,`emote`) VALUES
 
 -- AC's paths, under path_id = guid.
 INSERT INTO `waypoint_data` (`id`,`point`,`position_x`,`position_y`,`position_z`,`orientation`,`delay`,`move_flag`,`action`,`action_chance`,`wpguid`)
-SELECT CASE w.id WHEN 1383790 THEN 5460001 WHEN 1383680 THEN 5460004 WHEN 1384730 THEN 5460008
-                 WHEN 1384880 THEN 5460023 WHEN 1384980 THEN 5460024 END,
-       w.point, w.position_x, w.position_y, w.position_z, w.orientation, w.delay, 0, 0, 100, 0
-FROM `acore_ref`.`waypoint_data` w WHERE w.id IN (1383790, 1383680, 1384730, 1384880, 1384980);
+VALUES
+(5460001, 1, -151.459, -286.001, -5.02522, NULL, 0, 0, 0, 100, 0),
+(5460001, 2, -147.453, -265.937, -4.46075, NULL, 0, 0, 0, 100, 0),
+(5460001, 3, -143.027, -227.644, -3.87601, NULL, 0, 0, 0, 100, 0),
+(5460001, 4, -129.153, -215.664, -3.894, NULL, 0, 0, 0, 100, 0),
+(5460001, 5, -143.027, -227.644, -3.87601, NULL, 0, 0, 0, 100, 0),
+(5460001, 6, -147.453, -265.937, -4.46075, NULL, 0, 0, 0, 100, 0),
+(5460004, 1, -68.2543, -270.958, -3.52772, NULL, 0, 0, 0, 100, 0),
+(5460004, 2, -89.6993, -286.33, 0.334708, NULL, 0, 0, 0, 100, 0),
+(5460004, 3, -102.273, -287.321, 1.95462, NULL, 0, 0, 0, 100, 0),
+(5460004, 4, -122.673, -282.798, 6.12186, NULL, 0, 0, 0, 100, 0),
+(5460004, 5, -116.922, -267.95, 12.2112, NULL, 0, 0, 0, 100, 0),
+(5460004, 6, -102.273, -287.321, 1.95462, NULL, 0, 0, 0, 100, 0),
+(5460004, 7, -89.6993, -286.33, 0.334708, NULL, 0, 0, 0, 100, 0),
+(5460008, 1, 326.826, -332.521, 22.3223, NULL, 0, 0, 0, 100, 0),
+(5460008, 2, 340.725, -345.909, 28.6518, NULL, 0, 0, 0, 100, 0),
+(5460008, 3, 342.626, -356.826, 32.39, NULL, 0, 0, 0, 100, 0),
+(5460008, 4, 326.768, -341.275, 26.2772, NULL, 0, 0, 0, 100, 0),
+(5460008, 5, 303.309, -323.571, 20.6906, NULL, 0, 0, 0, 100, 0),
+(5460008, 6, 300.455, -314.25, 19.7172, NULL, 0, 0, 0, 100, 0),
+(5460008, 7, 310.346, -320.663, 19.9079, NULL, 0, 0, 0, 100, 0),
+(5460008, 8, 326.826, -332.521, 22.3223, NULL, 0, 0, 0, 100, 0),
+(5460008, 9, 340.725, -345.909, 28.6518, NULL, 0, 0, 0, 100, 0),
+(5460008, 10, 342.626, -356.826, 32.39, NULL, 0, 0, 0, 100, 0),
+(5460008, 11, 334.964, -350.806, 29.8806, NULL, 0, 0, 0, 100, 0),
+(5460008, 12, 326.768, -341.275, 26.2772, NULL, 0, 0, 0, 100, 0),
+(5460008, 13, 303.309, -323.571, 20.6906, NULL, 0, 0, 0, 100, 0),
+(5460008, 14, 299.755, -319.457, 20.5073, NULL, 0, 0, 0, 100, 0),
+(5460008, 15, 310.346, -320.663, 19.9079, NULL, 0, 0, 0, 100, 0),
+(5460023, 1, 268.662, -230.682, 28.2369, NULL, 0, 0, 0, 100, 0),
+(5460023, 2, 265.416, -195.627, 28.488, NULL, 0, 0, 0, 100, 0),
+(5460023, 3, 251.651, -161.903, 28.6169, NULL, 0, 0, 0, 100, 0),
+(5460023, 4, 265.416, -195.627, 28.488, NULL, 0, 0, 0, 100, 0),
+(5460024, 1, 217.055, -131.515, 26.7531, NULL, 0, 0, 0, 100, 0),
+(5460024, 2, 193.615, -133.565, 28.5253, NULL, 0, 0, 0, 100, 0),
+(5460024, 3, 169.546, -135.79, 28.336, NULL, 0, 0, 0, 100, 0),
+(5460024, 4, 158.53, -167.419, 32.2827, NULL, 0, 0, 0, 100, 0),
+(5460024, 5, 169.546, -135.79, 28.336, NULL, 0, 0, 0, 100, 0),
+(5460024, 6, 193.615, -133.565, 28.5253, NULL, 0, 0, 0, 100, 0);
 
 -- AC's formations (138379, 138473, 138492, 138480, 138464 with the members that are added).
 INSERT INTO `creature_formations` (`leaderGUID`,`memberGUID`,`dist`,`angle`,`groupAI`,`point_1`,`point_2`) VALUES
@@ -144,12 +179,16 @@ WHERE `id` = 17731 AND `guid` IN (80217, 80218, 80219, 80220, 80221, 80224, 8022
 -- =======================================================================================
 -- Claw (quest Rescuing the Expedition, credit for Windcaller Claw 17894)
 -- =======================================================================================
--- Claw turns back into Windcaller Claw at 20% health once Swamplord Musel'ek is dead (event phase 1, set
--- by Musel'ek's death). AC also gives him invincibility at 1 HP so a burst can't kill him first; here a
--- kill after Musel'ek's death left him dead and the quest credit (his gossip) gone. Set it with the phase.
-DELETE FROM `smart_scripts` WHERE `entryorguid` = 17827 AND `source_type` = 0 AND `id` = 8;
+-- As on AC: Claw can't drop below 1 HP (set on every reset) and turns back into Windcaller Claw at 20% health,
+-- whichever of the two is fought down first. Here he only turned once Swamplord Musel'ek was dead (event phase 1,
+-- set by Musel'ek's death), and could be killed: before that Musel'ek brought him back, after it he stayed dead and
+-- the quest credit (his gossip) was gone. The phase and Musel'ek's respawn rows are not needed any more.
+UPDATE `smart_scripts` SET `event_phase_mask` = 0 WHERE `entryorguid` = 17827 AND `source_type` = 0 AND `id` = 4;
+UPDATE `smart_scripts` SET `link` = 0 WHERE `entryorguid` = 17826 AND `source_type` = 0 AND `id` = 11;
+DELETE FROM `smart_scripts` WHERE `entryorguid` = 17826 AND `source_type` = 0 AND `id` IN (12, 13, 14);
+DELETE FROM `smart_scripts` WHERE `entryorguid` = 17827 AND `source_type` = 0 AND `id` IN (6, 7, 8);
 INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type`,`event_phase_mask`,`event_chance`,`event_flags`,`event_param1`,`event_param2`,`event_param3`,`event_param4`,`event_param5`,`action_type`,`action_param1`,`action_param2`,`action_param3`,`action_param4`,`action_param5`,`action_param6`,`target_type`,`target_param1`,`target_param2`,`target_param3`,`target_param4`,`target_x`,`target_y`,`target_z`,`target_o`,`comment`) VALUES
-(17827, 0, 8, 0, 38, 0, 100, 6, 0, 1, 0, 0, 0, 42, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Claw - On Data Set 0 1 - Set Invincibility HP 1 (Dungeon)');
+(17827, 0, 7, 0, 25, 0, 100, 6, 0, 0, 0, 0, 0, 42, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Claw - On Reset - Set Invincibility HP 1 (Dungeon)');
 
 -- =======================================================================================
 -- Melee damage
