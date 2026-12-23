@@ -26,6 +26,8 @@ enum eData
     DATA_ROKMAR             = 1,
     DATA_QUAGMIRRAN         = 2,
     MAX_DATA,
+
+    DATA_QUAGMIRRAN_CALLED  = 10,   // areatrigger 4295 sent Quagmirran up the ramp
 };
 
 enum eCreatures

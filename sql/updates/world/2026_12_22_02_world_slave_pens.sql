@@ -32,9 +32,23 @@ INSERT INTO `creature_addon` (`guid`,`path_id`,`SheathState`) VALUES
 
 -- AC's paths 863710 and 794180, under path_id = guid.
 INSERT INTO `waypoint_data` (`id`,`point`,`position_x`,`position_y`,`position_z`,`orientation`,`delay`,`move_flag`,`action`,`action_chance`,`wpguid`)
-SELECT CASE w.id WHEN 863710 THEN 5470001 WHEN 794180 THEN 5470004 END,
-       w.point, w.position_x, w.position_y, w.position_z, w.orientation, w.delay, 0, 0, 100, 0
-FROM `acore_ref`.`waypoint_data` w WHERE w.id IN (863710, 794180);
+VALUES
+(5470001, 1, -80.7483, -254.373, -0.951493, NULL, 500, 0, 0, 100, 0),
+(5470001, 2, -91.3644, -248.064, -1.11265, NULL, 500, 0, 0, 100, 0),
+(5470001, 3, -125.473, -266.435, -1.59129, NULL, 500, 0, 0, 100, 0),
+(5470001, 4, -124.713, -266.35, -1.59129, NULL, 500, 0, 0, 100, 0),
+(5470001, 5, -91.4517, -249.253, -1.11244, NULL, 500, 0, 0, 100, 0),
+(5470001, 6, -78.2007, -254.893, -1.22793, NULL, 500, 0, 0, 100, 0),
+(5470001, 7, -58.4755, -262.993, -1.84359, NULL, 500, 0, 0, 100, 0),
+(5470001, 8, -46.3965, -261.866, -0.801915, NULL, 500, 0, 0, 100, 0),
+(5470004, 1, -99.0572, -625.184, 16.9247, NULL, 0, 0, 0, 100, 0),
+(5470004, 2, -97.613, -672.666, 30.0764, NULL, 0, 0, 0, 100, 0),
+(5470004, 3, -89.5301, -701.027, 36.5527, NULL, 0, 0, 0, 100, 0),
+(5470004, 4, -83.4974, -735.865, 36.5418, NULL, 0, 0, 0, 100, 0),
+(5470004, 5, -112.219, -751.795, 37.0913, NULL, 0, 0, 0, 100, 0),
+(5470004, 6, -83.4974, -735.865, 36.5418, NULL, 0, 0, 0, 100, 0),
+(5470004, 7, -89.5301, -701.027, 36.5527, NULL, 0, 0, 0, 100, 0),
+(5470004, 8, -97.613, -672.666, 30.0764, NULL, 0, 0, 0, 100, 0);
 
 INSERT INTO `creature_formations` (`leaderGUID`,`memberGUID`,`dist`,`angle`,`groupAI`,`point_1`,`point_2`) VALUES
 (5470001, 5470001, 0,     0,   3, 0, 0),
@@ -63,8 +77,15 @@ UPDATE `creature` SET `position_x` = -281.054, `position_y` = -667.104, `positio
 WHERE `guid` = 53889 AND `id` = 17942;
 DELETE FROM `waypoint_data` WHERE `id` = 1794200;
 INSERT INTO `waypoint_data` (`id`,`point`,`position_x`,`position_y`,`position_z`,`orientation`,`delay`,`move_flag`,`action`,`action_chance`,`wpguid`)
-SELECT w.id, w.point, w.position_x, w.position_y, w.position_z, w.orientation, w.delay, 0, 0, 100, 0
-FROM `acore_ref`.`waypoint_data` w WHERE w.id = 1794200;
+VALUES
+(1794200, 1, -272.13, -671.506, 8.97024, NULL, 0, 0, 0, 100, 0),
+(1794200, 2, -261.614, -675.772, 10.5416, NULL, 0, 0, 0, 100, 0),
+(1794200, 3, -246.732, -683.163, 15.529, NULL, 0, 0, 0, 100, 0),
+(1794200, 4, -238.079, -686.423, 18.4731, NULL, 0, 0, 0, 100, 0),
+(1794200, 5, -227.735, -690.909, 22.0258, NULL, 0, 0, 0, 100, 0),
+(1794200, 6, -217.953, -695.75, 26.7694, NULL, 0, 0, 0, 100, 0),
+(1794200, 7, -204.013, -702.269, 37.2309, NULL, 0, 0, 0, 100, 0),
+(1794200, 8, -199.494, -705.598, 37.8027, NULL, 0, 0, 0, 100, 0);
 DELETE FROM `areatrigger_scripts` WHERE `entry` = 4295;
 INSERT INTO `areatrigger_scripts` (`entry`,`ScriptName`) VALUES (4295, 'at_quagmirran_lair');
 

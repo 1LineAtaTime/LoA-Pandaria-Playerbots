@@ -38,6 +38,7 @@ class instance_the_slave_pens : public InstanceMapScript
             // Boss states are saved by InstanceScript's own GetSaveData/Load (GetBossSaveData/LoadBossState).
             // The old m_auiEncounter copy was never written, so every save stored "0 0 0".
             ObjectGuid mennuGUID, RokmarGUID, QuagmirranGUID;
+            bool quagmirranCalled;
 
             void Initialize() override
             {
@@ -46,6 +47,7 @@ class instance_the_slave_pens : public InstanceMapScript
                 mennuGUID = ObjectGuid::Empty;
                 RokmarGUID = ObjectGuid::Empty;
                 QuagmirranGUID = ObjectGuid::Empty;
+                quagmirranCalled = false;
             }
 
             void OnCreatureCreate(Creature* creature) override
@@ -70,6 +72,17 @@ class instance_the_slave_pens : public InstanceMapScript
                     return false;
 
                 return true;
+            }
+
+            void SetData(uint32 type, uint32 data) override
+            {
+                if (type == DATA_QUAGMIRRAN_CALLED)
+                    quagmirranCalled = data != 0;
+            }
+
+            uint32 GetData(uint32 type) const override
+            {
+                return type == DATA_QUAGMIRRAN_CALLED && quagmirranCalled ? 1 : 0;
             }
 
             ObjectGuid GetGuidData(uint32 type) const override

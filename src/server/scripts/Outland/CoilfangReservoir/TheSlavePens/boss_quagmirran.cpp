@@ -179,11 +179,12 @@ class at_quagmirran_lair : public AreaTriggerScript
             if (!quagmirran || !quagmirran->IsAlive() || quagmirran->IsInCombat() || quagmirran->IsInEvadeMode())
                 return true;
 
-            // Only start from his spot in the lair, so walking over the trigger again doesn't restart the path.
-            if (quagmirran->GetDistance(quagmirran->GetHomePosition()) > 5.0f)
+            // Once only: walking over the trigger again must not restart the path
+            if (instance->GetData(DATA_QUAGMIRRAN_CALLED))
                 return true;
 
-            quagmirran->GetMotionMaster()->MovePath(PATH_QUAGMIRRAN_RAMP, false);
+            instance->SetData(DATA_QUAGMIRRAN_CALLED, 1);
+            quagmirran->GetMotionMaster()->MovePath(PATH_QUAGMIRRAN_RAMP, true);
             return true;
         }
 };
