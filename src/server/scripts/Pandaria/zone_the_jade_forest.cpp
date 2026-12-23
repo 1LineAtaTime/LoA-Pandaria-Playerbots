@@ -5341,8 +5341,175 @@ class spell_jade_cho_fireworks : public SpellScript
     }
 };
 
+// Finding Your Center (29890)
+struct npc_finding_your_center : public ScriptedAI
+{
+    npc_finding_your_center(Creature* creature) : ScriptedAI(creature) { }
+
+    void Guide(Player* player)
+    {
+        if (me->GetEntry() != 56287 || player->GetQuestStatus(29890) != QUEST_STATUS_INCOMPLETE)
+            return;
+
+        std::list<Creature*> guides;
+        me->GetCreatureListWithEntryInGrid(guides, 56269, 120.0f);
+        for (Creature* guide : guides)
+            if (guide->GetPrivateObjectOwner() == player->GetGUID())
+                return;
+
+        if (Creature* guide = me->SummonCreature(56269, me->GetPosition(), TEMPSUMMON_TIMED_DESPAWN, 4min, 0, player->GetGUID()))
+        {
+            guide->SetReactState(REACT_PASSIVE);
+            guide->SetWalk(false);
+            guide->GetMotionMaster()->MovePoint(1, -626.0f, -2361.0f, 22.97f);
+        }
+    }
+
+    void OnQuestAccept(Player* player, Quest const* quest) override
+    {
+        if (quest->GetQuestId() == 29890)
+            Guide(player);
+    }
+
+    bool OnGossipHello(Player* player) override
+    {
+        if (player->GetQuestStatus(29890) != QUEST_STATUS_INCOMPLETE)
+            return false;
+
+        // Players returning after logout or a failed attempt can restart the walk.
+        player->PrepareQuestMenu(me->GetGUID());
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Lead me to the pagoda.", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
+        SendGossipMenuFor(player, player->GetGossipTextId(me), me->GetGUID());
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, uint32 /*menuId*/, uint32 gossipListId) override
+    {
+        if (player->PlayerTalkClass->GetGossipOptionAction(gossipListId) != GOSSIP_ACTION_INFO_DEF)
+            return false;
+
+        CloseGossipMenuFor(player);
+        Guide(player);
+        return true;
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (me->GetEntry() != 56269 || !me->GetPrivateObjectOwner() || !timer)
+            return;
+
+        if (timer > diff)
+        {
+            timer -= diff;
+            return;
+        }
+
+        timer = 500;
+        Player* player = ObjectAccessor::GetPlayer(*me, me->GetPrivateObjectOwner());
+        if (!player || player->GetQuestStatus(29890) != QUEST_STATUS_INCOMPLETE)
+        {
+            me->DespawnOrUnsummon();
+            return;
+        }
+
+        if (me->GetDistance2d(-626.0f, -2361.0f) > 4.0f || !me->IsWithinDistInMap(player, 8.0f) ||
+            !player->IsAlive() || player->IsInCombat() || player->GetVehicle() || player->IsFlying())
+            return;
+
+        if (Creature* seat = player->SummonCreature(56268, -629.0f, -2363.0f, 22.97f, 0.78f,
+            TEMPSUMMON_TIMED_DESPAWN, 1min, player->GetGUID()))
+        {
+            timer = 0;
+            player->EnterVehicle(seat, 1);
+            me->DespawnOrUnsummon(35000);
+        }
+    }
+
+    uint32 timer = 500;
+};
+
+struct npc_pagoda_meditation : public ScriptedAI
+{
+    npc_pagoda_meditation(Creature* creature) : ScriptedAI(creature) { }
+
+    // Keep this AI while the player controls the two meditation buttons.
+    void OnCharmed(bool /*apply*/) override { }
+
+    void PassengerBoarded(Unit* passenger, int8 seat, bool apply) override
+    {
+        if (seat != 1 || passenger->GetGUID() != me->GetPrivateObjectOwner())
+            return;
+
+        if (apply)
+        {
+            passenger->CastSpell(passenger, 105113, true); // Meditation: Power Bar
+            passenger->SetPower(POWER_ALTERNATE_POWER, 50);
+            me->CastSpell(me, 105112, true); // Meditation Mist
+            active = true;
+        }
+        else
+        {
+            active = false;
+            passenger->RemoveAurasDueToSpell(105113);
+            me->DespawnOrUnsummon(100);
+        }
+    }
+
+    void SpellHitTarget(Unit* target, SpellInfo const* spell) override
+    {
+        // Focus energizes normally. EffectEnergize ignores the negative value on Relax.
+        if (active && spell->Id == 105114 && target->GetGUID() == me->GetPrivateObjectOwner())
+            target->ModifyPower(POWER_ALTERNATE_POWER, -21);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!active)
+            return;
+
+        if (timer > diff)
+        {
+            timer -= diff;
+            return;
+        }
+
+        timer = 1000;
+        Player* player = ObjectAccessor::GetPlayer(*me, me->GetPrivateObjectOwner());
+        if (!player || player->GetVehicleBase() != me)
+        {
+            active = false;
+            me->DespawnOrUnsummon(100);
+            return;
+        }
+
+        int32 power = player->GetPower(POWER_ALTERNATE_POWER);
+        if (!player->IsAlive() || player->GetQuestStatus(29890) != QUEST_STATUS_INCOMPLETE ||
+            !player->HasAura(105113) || power <= 0 || power >= 100)
+        {
+            player->ExitVehicle();
+            return;
+        }
+
+        // Keep the marker away from either edge through successive distractions.
+        if (++elapsed == 30)
+        {
+            player->KilledMonsterCredit(56269);
+            player->ExitVehicle();
+            return;
+        }
+
+        player->ModifyPower(POWER_ALTERNATE_POWER, (elapsed / 10) % 2 ? 7 : -6);
+    }
+
+    bool active = false;
+    uint32 timer = 1000;
+    uint32 elapsed = 0;
+};
+
 void AddSC_jade_forest()
 {
+    new creature_script<npc_finding_your_center>("npc_finding_your_center");
+    new creature_script<npc_pagoda_meditation>("npc_pagoda_meditation");
     new spell_script<spell_jade_cho_fireworks>("spell_jade_cho_fireworks");
     new JadeReport::npc_report_giver();
     new JadeReport::npc_report_vehicle();
