@@ -16895,6 +16895,8 @@ void Player::RewardQuest(Quest const* quest, uint32 reward, Object* questGiver, 
     RemoveActiveQuest(quest_id, false);
     m_RewardedQuests.insert(quest_id);
     m_RewardedQuestsSave[quest_id] = true;
+    if (quest->HasFlagEx(QUEST_FLAGS_EX_ACCOUNT) && !quest->IsRepeatable() && !GetSession()->IsBot())
+        m_AccountRewardedQuests.insert(quest_id);
 
     PhaseUpdateData phaseUpdateData;
     phaseUpdateData.AddQuestUpdate(quest_id);
@@ -17320,7 +17322,7 @@ bool Player::SatisfyQuestExclusiveGroup(Quest const* qInfo, bool msg)
         }
 
         // alternative quest already started or completed - but don't check rewarded states if both are repeatable
-        if (GetQuestStatus(exclude_Id) != QUEST_STATUS_NONE || (!(qInfo->IsRepeatable() && Nquest->IsRepeatable()) && (m_RewardedQuests.find(exclude_Id) != m_RewardedQuests.end())))
+        if (GetQuestStatus(exclude_Id) != QUEST_STATUS_NONE || (!(qInfo->IsRepeatable() && Nquest->IsRepeatable()) && (m_RewardedQuests.find(exclude_Id) != m_RewardedQuests.end() || m_AccountRewardedQuests.count(exclude_Id))))
         {
             if (msg)
             {
@@ -17543,6 +17545,8 @@ void Player::RemoveActiveQuest(uint32 quest_id, bool update /*= true*/, bool /*r
 
 void Player::RemoveRewardedQuest(uint32 quest_id, bool update /*= true*/)
 {
+    m_AccountRewardedQuests.erase(quest_id);
+
     RewardedQuestSet::iterator rewItr = m_RewardedQuests.find(quest_id);
     if (rewItr != m_RewardedQuests.end())
     {
@@ -19328,6 +19332,9 @@ bool Player::LoadFromDB(ObjectGuid guid, CharacterDatabaseQueryHolder const& hol
     if (HasFlag(PLAYER_FIELD_PLAYER_FLAGS, PLAYER_FLAGS_GHOST))
         m_deathState = DEAD;
 
+    // must precede _LoadQuestStatus, which leaves out quests the account has finished
+    _LoadAccountQuestRewarded(holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_ACCOUNT_QUEST_REWARDED));
+
     // after spell load, learn rewarded spell if need also
     _LoadQuestStatus(holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_QUEST_STATUS));
     _LoadQuestObjectiveStatus(holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_QUEST_OBJECTIVE_STATUS));
@@ -20289,7 +20296,7 @@ void Player::_LoadQuestStatus(PreparedQueryResult result)
             uint32 quest_id = fields[0].GetUInt32();
                                                             // used to be new, no delete?
             Quest const* quest = sObjectMgr->GetQuestTemplate(quest_id);
-            if (quest)
+            if (quest && !IsQuestClosedByAccount(quest))
             {
                 // find or create
                 QuestStatusData& questStatusData = m_QuestStatus[quest_id];
@@ -20426,6 +20433,45 @@ void Player::_LoadQuestStatusRewarded(PreparedQueryResult result)
         }
         while (result->NextRow());
     }
+}
+
+void Player::_LoadAccountQuestRewarded(PreparedQueryResult result)
+{
+    m_AccountRewardedQuests.clear();
+    if (!result)
+        return;
+
+    do
+    {
+        uint32 questId = (*result)[0].GetUInt32();
+        Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+        if (!quest || !quest->HasFlagEx(QUEST_FLAGS_EX_ACCOUNT) || quest->IsRepeatable())
+            continue;
+
+        m_AccountRewardedQuests.insert(questId);
+
+        // the client needs the completed bit too
+        if (uint32 questBit = GetQuestUniqueBitFlag(questId))
+            _completedQuestBits.set(questBit - 1);
+    }
+    while (result->NextRow());
+}
+
+bool Player::IsQuestClosedByAccount(Quest const* quest) const
+{
+    if (m_AccountRewardedQuests.count(quest->GetQuestId()))
+        return true;
+
+    // another quest of the same "one of" group also closes it
+    if (quest->GetExclusiveGroup() <= 0)
+        return false;
+
+    auto bounds = sObjectMgr->GetExclusiveQuestGroupBounds(quest->GetExclusiveGroup());
+    for (auto itr = bounds.first; itr != bounds.second; ++itr)
+        if (m_AccountRewardedQuests.count(itr->second))
+            return true;
+
+    return false;
 }
 
 void Player::_LoadDailyQuestStatus(PreparedQueryResult result)
@@ -25336,11 +25382,14 @@ void Player::SetMoney(uint64 value)
 
 bool Player::IsQuestRewarded(uint32 quest_id) const
 {
-    if (m_RewardedQuests.find(quest_id) == m_RewardedQuests.end())
-        return false;
-
     Quest const* qInfo = sObjectMgr->GetQuestTemplate(quest_id);
     if (!qInfo)
+        return false;
+
+    if (m_AccountRewardedQuests.count(quest_id))
+        return true;
+
+    if (m_RewardedQuests.find(quest_id) == m_RewardedQuests.end())
         return false;
 
     return !qInfo->IsSeasonal() || !const_cast<Player*>(this)->SatisfyQuestSeasonal(qInfo, false);

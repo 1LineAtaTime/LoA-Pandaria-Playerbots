@@ -77,7 +77,7 @@ private:
 
 public:
     PlayerbotLoginQueryHolder(PlayerbotHolder* playerbotHolder, uint32 masterAccount, uint32 accountId, ObjectGuid guid)
-        : LoginQueryHolder(accountId, guid)
+        : LoginQueryHolder(accountId, guid, true)
         , masterAccountId(masterAccount)
         , playerbotHolder(playerbotHolder)
     {
