@@ -27,6 +27,12 @@ enum MainChambersAccessPanelSays
     SAY_LOUD_RUMBLE = 1
 };
 
+// SPECIAL: dead, and his access panel was used
+static bool IsSteamVaultBossDead(InstanceScript const* instance, uint32 boss)
+{
+    return instance->GetBossState(boss) == DONE || instance->GetBossState(boss) == SPECIAL;
+}
+
 class go_main_chambers_access_panel : public GameObjectScript
 {
     public:
@@ -46,12 +52,24 @@ class go_main_chambers_access_panel : public GameObjectScript
             go->SetGoState(GO_STATE_ACTIVE);
             go->SetFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
 
-            // AC: the Coilfang Door Controller tells the group what the panel did.
+            // AC: the Coilfang Door Controller says a faint echo at each panel, and with both bosses dead also a loud
+            // rumble, 4 seconds before the main door opens.
             Creature* controller = ObjectAccessor::GetCreature(*go, instance->GetGuidData(DATA_DOOR_CONTROLLER));
-            bool bothUsed = instance->GetBossState(DATA_HYDROMANCER_THESPIA) == SPECIAL
-                && instance->GetBossState(DATA_MEKGINEER_STEAMRIGGER) == SPECIAL;
             if (controller && controller->IsAIEnabled)
-                controller->AI()->Talk(bothUsed ? SAY_LOUD_RUMBLE : SAY_FAINT_ECHO);
+                controller->AI()->Talk(SAY_FAINT_ECHO);
+
+            if (!IsSteamVaultBossDead(instance, DATA_HYDROMANCER_THESPIA) || !IsSteamVaultBossDead(instance, DATA_MEKGINEER_STEAMRIGGER))
+                return true;
+
+            ObjectGuid door = instance->GetGuidData(GO_MAIN_CHAMBERS_DOOR);
+            if (controller)
+            {
+                if (controller->IsAIEnabled)
+                    controller->AI()->Talk(SAY_LOUD_RUMBLE);
+                controller->m_Events.AddLambdaEventAtOffset([instance, door]() { instance->HandleGameObject(door, true); }, 4 * IN_MILLISECONDS);
+            }
+            else
+                instance->HandleGameObject(door, true);
 
             return true;
         }
@@ -101,7 +119,7 @@ class instance_steam_vault : public InstanceMapScript
 
             // A saved instance loads its boss states before the objects exist, so set the panels and the main
             // door from the saved states here (as AC does): a panel whose boss is dead is clickable, a used
-            // panel stays pressed, and the door is open once both panels were used.
+            // panel stays pressed, and the door is open once both bosses are dead.
             void SetupAccessPanel(GameObject* go, uint32 boss)
             {
                 switch (GetBossState(boss))
@@ -123,7 +141,7 @@ class instance_steam_vault : public InstanceMapScript
                 {
                     case GO_MAIN_CHAMBERS_DOOR:
                         MainChambersDoorGUID = go->GetGUID();
-                        if (GetBossState(DATA_HYDROMANCER_THESPIA) == SPECIAL && GetBossState(DATA_MEKGINEER_STEAMRIGGER) == SPECIAL)
+                        if (IsSteamVaultBossDead(this, DATA_HYDROMANCER_THESPIA) && IsSteamVaultBossDead(this, DATA_MEKGINEER_STEAMRIGGER))
                             HandleGameObject(ObjectGuid::Empty, true, go);
                         break;
                     case GO_ACCESS_PANEL_HYDRO:
@@ -147,6 +165,8 @@ class instance_steam_vault : public InstanceMapScript
                         return MekgineerGUID;
                     case DATA_WARLORD_KALITHRESH:
                         return KalithreshGUID;
+                    case GO_MAIN_CHAMBERS_DOOR:
+                        return MainChambersDoorGUID;
                     case GO_ACCESS_PANEL_HYDRO:
                         return HydroDoor;
                     case GO_ACCESS_PANEL_MEK:
@@ -168,38 +188,6 @@ class instance_steam_vault : public InstanceMapScript
                 if (type == DATA_DISTILLER)
                     return DistillerState;
                 return 0;
-            }
-
-            bool SetBossState(uint32 type, EncounterState state) override
-            {
-                if (!InstanceScript::SetBossState(type, state))
-                    return false;
-
-                switch (type)
-                {
-                    case DATA_HYDROMANCER_THESPIA:
-                        if (state == SPECIAL)
-                        {
-                            if (GetBossState(DATA_MEKGINEER_STEAMRIGGER) == SPECIAL)
-                                HandleGameObject(MainChambersDoorGUID, true);
-
-                            TC_LOG_DEBUG("scripts", "Instance Steamvault: Access panel used.");
-                        }
-                        break;
-                    case DATA_MEKGINEER_STEAMRIGGER:
-                        if (state == SPECIAL)
-                        {
-                            if (GetBossState(DATA_HYDROMANCER_THESPIA) == SPECIAL)
-                                HandleGameObject(MainChambersDoorGUID, true);
-
-                            TC_LOG_DEBUG("scripts", "Instance Steamvault: Access panel used.");
-                        }
-                        break;
-                    default:
-                        break;
-                }
-
-                return true;
             }
 
             std::string GetSaveData() override

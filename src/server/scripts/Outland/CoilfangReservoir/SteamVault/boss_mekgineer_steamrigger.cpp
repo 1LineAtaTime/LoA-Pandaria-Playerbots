@@ -122,9 +122,10 @@ class boss_mekgineer_steamrigger : public CreatureScript
             void JustEngagedWith(Unit* /*who*/) override
             {
                 Talk(SAY_AGGRO);
-                events.ScheduleEvent(EVENT_SHRINK, 20 * IN_MILLISECONDS);
-                events.ScheduleEvent(EVENT_SAWBLADE, 15 * IN_MILLISECONDS);
-                events.ScheduleEvent(EVENT_NET, 10 * IN_MILLISECONDS);
+                // AC's timers
+                events.ScheduleEvent(EVENT_SHRINK, 26550);
+                events.ScheduleEvent(EVENT_SAWBLADE, urand(6050, 17650));
+                events.ScheduleEvent(EVENT_NET, 14400);
                 events.ScheduleEvent(EVENT_BERSERK, 5 * MINUTE * IN_MILLISECONDS);
                 // AC: on heroic the mechanics come one at a time every 15.6-25.4 s instead of at 75/50/25%.
                 if (IsHeroic())
@@ -176,7 +177,7 @@ class boss_mekgineer_steamrigger : public CreatureScript
                         case EVENT_SHRINK:
                             // was cast on himself; AC casts it on his target
                             DoCastVictim(SPELL_SUPER_SHRINK_RAY);
-                            events.ScheduleEvent(EVENT_SHRINK, 20 * IN_MILLISECONDS);
+                            events.ScheduleEvent(EVENT_SHRINK, urand(35100, 54100));
                             break;
                         case EVENT_SAWBLADE:
                             if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, NonTankTargetSelector(me)))
@@ -184,13 +185,13 @@ class boss_mekgineer_steamrigger : public CreatureScript
                             else if (Unit* target = me->GetVictim())
                                 DoCast(target, SPELL_SAW_BLADE);
 
-                            events.ScheduleEvent(EVENT_SAWBLADE, 15 * IN_MILLISECONDS);
+                            events.ScheduleEvent(EVENT_SAWBLADE, urand(6050, 17650));
                             break;
                         case EVENT_NET:
-                            if (Unit* vict = me->GetVictim())
-                                DoCast(vict, SPELL_ELECTRIFIED_NET);
+                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
+                                DoCast(target, SPELL_ELECTRIFIED_NET);
 
-                            events.ScheduleEvent(EVENT_NET, urand(11.5 * IN_MILLISECONDS, 14 * IN_MILLISECONDS));
+                            events.ScheduleEvent(EVENT_NET, urand(21800, 34200));
                             break;
                         case EVENT_MECHANIC:
                             if (roll_chance_i(15))

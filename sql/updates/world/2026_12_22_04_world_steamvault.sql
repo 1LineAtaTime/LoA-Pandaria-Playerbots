@@ -50,11 +50,11 @@ INSERT INTO `creature` (`guid`,`id`,`map`,`zoneId`,`areaId`,`spawnMask`,`phaseMa
 INSERT INTO `creature_addon` (`guid`,`path_id`,`SheathState`,`emote`) VALUES
 (5450001, 0, 1, 173), -- AC 142028
 (5450002, 0, 1, 173), -- AC 142029
-(5450003, 1421000, 1, 0), -- AC 142100
+(5450003, 5450003, 1, 0), -- AC 142100
 (5450005, 0, 1, 173), -- AC 142023
 (5450006, 0, 1, 173), -- AC 142024
 (5450007, 0, 1, 173), -- AC 142022
-(5450008, 1420990, 1, 0), -- AC 142099
+(5450008, 5450008, 1, 0), -- AC 142099
 (5450009, 0, 1, 375), -- AC 142072
 (5450010, 0, 1, 375), -- AC 142116
 (5450012, 0, 1, 173), -- AC 142056
@@ -68,9 +68,15 @@ INSERT INTO `creature_addon` (`guid`,`path_id`,`SheathState`,`emote`) VALUES
 
 -- AC's paths 1421000 and 1420990, under path_id = guid.
 INSERT INTO `waypoint_data` (`id`,`point`,`position_x`,`position_y`,`position_z`,`orientation`,`delay`,`move_flag`,`action`,`action_chance`,`wpguid`)
-SELECT CASE w.id WHEN 1421000 THEN 5450003 WHEN 1420990 THEN 5450008 END,
-       w.point, w.position_x, w.position_y, w.position_z, w.orientation, w.delay, 0, 0, 100, 0
-FROM `acore_ref`.`waypoint_data` w WHERE w.id IN (1421000, 1420990);
+VALUES
+(5450003, 1, 18.9684, -212.379, -22.4753, NULL, 0, 0, 0, 100, 0),
+(5450003, 2, 16.1021, -201.6, -22.4224, NULL, 0, 0, 0, 100, 0),
+(5450003, 3, 6.90818, -199.481, -22.4455, NULL, 0, 0, 0, 100, 0),
+(5450003, 4, 16.1021, -201.6, -22.4224, NULL, 0, 0, 0, 100, 0),
+(5450008, 1, 60.8447, -121.465, -22.6329, NULL, 0, 0, 0, 100, 0),
+(5450008, 2, 56.4251, -125.991, -22.7169, NULL, 0, 0, 0, 100, 0),
+(5450008, 3, 56.0804, -133.796, -22.797, NULL, 0, 0, 0, 100, 0),
+(5450008, 4, 56.4251, -125.991, -22.7169, NULL, 0, 0, 0, 100, 0);
 
 -- AC's linked groups (groupAI 3: they pull together) 142028, 142023, 142022, 142072.
 INSERT INTO `creature_formations` (`leaderGUID`,`memberGUID`,`dist`,`angle`,`groupAI`,`point_1`,`point_2`) VALUES
