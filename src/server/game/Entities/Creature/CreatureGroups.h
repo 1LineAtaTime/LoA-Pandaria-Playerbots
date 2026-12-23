@@ -80,6 +80,8 @@ class TC_GAME_API CreatureGroup
         bool isEmpty() const { return m_members.empty(); }
         bool IsFormed() const { return m_Formed; }
         bool IsLeader(Creature const* creature) const { return m_leader == creature; }
+        // Only these wait for the leader's orders, the others keep their own patrol or wander
+        bool FollowsLeader(Creature* member) const;
 
         void AddMember(Creature* member);
         void RemoveMember(Creature* member);
