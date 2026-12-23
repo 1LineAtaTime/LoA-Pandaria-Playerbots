@@ -20,41 +20,46 @@ INSERT INTO `creature_template_difficulty` (`id`, `difficulty`, `health_mod`, `D
 (15802, 'RAID_40MAN', 8, 3.75, 60, 60, NULL, NULL),
 (15962, 'RAID_40MAN', 3, 7.95, 60, 60, NULL, NULL);
 
--- 3. Values that do not fit the NPC's place in the raid. Raised to about two thirds of WotLK,
---    the level of the other raids here; the ones far above WotLK go back to its value.
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 5.5 WHERE `id` = 15229 AND `difficulty` = 'RAID_40MAN'; -- Vekniss Soldier: was 2.5, WotLK 8
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 8 WHERE `id` = 15230 AND `difficulty` = 'RAID_40MAN'; -- Vekniss Warrior: was 3.3, WotLK 12
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 10 WHERE `id` = 15233 AND `difficulty` = 'RAID_40MAN'; -- Vekniss Guardian: was 3.3, WotLK 15
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 8 WHERE `id` = 15235 AND `difficulty` = 'RAID_40MAN'; -- Vekniss Stinger: was 3.1, WotLK 12
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 5.5 WHERE `id` = 15236 AND `difficulty` = 'RAID_40MAN'; -- Vekniss Wasp: was 3.5, WotLK 8
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 14 WHERE `id` = 15240 AND `difficulty` = 'RAID_40MAN'; -- Vekniss Hive Crawler: was 3.1, WotLK 20
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 14 WHERE `id` = 15246 AND `difficulty` = 'RAID_40MAN'; -- Qiraji Mindslayer: was 3.3, WotLK 20
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 8 WHERE `id` = 15247 AND `difficulty` = 'RAID_40MAN'; -- Qiraji Brainwasher: was 3.3, WotLK 12
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 10 WHERE `id` = 15249 AND `difficulty` = 'RAID_40MAN'; -- Qiraji Lasher: was 4.1, WotLK 14.4
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 14 WHERE `id` = 15250 AND `difficulty` = 'RAID_40MAN'; -- Qiraji Slayer: was 3.5, WotLK 20
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 17 WHERE `id` = 15252 AND `difficulty` = 'RAID_40MAN'; -- Qiraji Champion: was 2.9, WotLK 25
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 15 WHERE `id` = 15262 AND `difficulty` = 'RAID_40MAN'; -- Obsidian Eradicator: was 10.5, WotLK 22.5
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 14 WHERE `id` = 15263 AND `difficulty` = 'RAID_40MAN'; -- The Prophet Skeram: was 6.4, WotLK 20.05
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 12 WHERE `id` = 15264 AND `difficulty` = 'RAID_40MAN'; -- Anubisath Sentinel: was 4.9, WotLK 17
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 20 WHERE `id` = 15275 AND `difficulty` = 'RAID_40MAN'; -- Emperor Vek'nilash: was 7.3, WotLK 30
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 20 WHERE `id` = 15276 AND `difficulty` = 'RAID_40MAN'; -- Emperor Vek'lor: was 16.3, WotLK 30.05
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 20 WHERE `id` = 15277 AND `difficulty` = 'RAID_40MAN'; -- Anubisath Defender: was 3.1, WotLK 30.05
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 19 WHERE `id` = 15311 AND `difficulty` = 'RAID_40MAN'; -- Anubisath Warder: was 2.9, WotLK 28
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 16 WHERE `id` = 15312 AND `difficulty` = 'RAID_40MAN'; -- Obsidian Nullifier: was 3.4, WotLK 23.2
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 9.95 WHERE `id` = 15334 AND `difficulty` = 'RAID_40MAN'; -- Giant Eye Tentacle: was 23.6, WotLK 9.95
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 14 WHERE `id` = 15510 AND `difficulty` = 'RAID_40MAN'; -- Fankriss the Unyielding: was 11.2, WotLK 20.05
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 21 WHERE `id` = 15511 AND `difficulty` = 'RAID_40MAN'; -- Lord Kri: was 10.8, WotLK 31.25
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 18 WHERE `id` = 15516 AND `difficulty` = 'RAID_40MAN'; -- Battleguard Sartura: was 23.2, WotLK 18
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 32 WHERE `id` = 15517 AND `difficulty` = 'RAID_40MAN'; -- Ouro: was 9.6, WotLK 47.3
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 3 WHERE `id` = 15537 AND `difficulty` = 'RAID_40MAN'; -- Anubisath Warrior: was 7.8, WotLK 3
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 9.75 WHERE `id` = 15538 AND `difficulty` = 'RAID_40MAN'; -- Anubisath Swarmguard: was 12, WotLK 9.75
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 14 WHERE `id` = 15543 AND `difficulty` = 'RAID_40MAN'; -- Princess Yauj: was 7.1, WotLK 20.05
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 15 WHERE `id` = 15544 AND `difficulty` = 'RAID_40MAN'; -- Vem: was 9.5, WotLK 22.5
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 10 WHERE `id` = 15589 AND `difficulty` = 'RAID_40MAN'; -- Eye of C'Thun: was 7.4, WotLK 14.85
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 5 WHERE `id` = 15622 AND `difficulty` = 'RAID_40MAN'; -- Vekniss Borer: was 3.5, WotLK 7.05
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 18 WHERE `id` = 15630 AND `difficulty` = 'RAID_40MAN'; -- Spawn of Fankriss: was 13.3, WotLK 26.05
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 3.2 WHERE `id` = 15667 AND `difficulty` = 'RAID_40MAN'; -- Glob of Viscidus: was 1.4, WotLK 4.65
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 2.25 WHERE `id` = 15718 AND `difficulty` = 'RAID_40MAN'; -- Ouro Scarab: was 5.4, WotLK 2.25
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 1.05 WHERE `id` = 15727 AND `difficulty` = 'RAID_40MAN'; -- C'Thun: was 15.2, WotLK 1.05
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 27 WHERE `id` = 15728 AND `difficulty` = 'RAID_40MAN'; -- Giant Claw Tentacle: was 4.1, WotLK 39.55
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 10 WHERE `id` = 15984 AND `difficulty` = 'RAID_40MAN'; -- Sartura's Royal Guard: was 3.1, WotLK 14.4
+-- 3. Every NPC gets the WotLK (AzerothCore) value, both the ones below it and the ones above it.
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 8 WHERE `id` = 15229 AND `difficulty` = 'RAID_40MAN'; -- Vekniss Soldier: was 2.5
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 12 WHERE `id` = 15230 AND `difficulty` = 'RAID_40MAN'; -- Vekniss Warrior: was 3.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 15 WHERE `id` = 15233 AND `difficulty` = 'RAID_40MAN'; -- Vekniss Guardian: was 3.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 12 WHERE `id` = 15235 AND `difficulty` = 'RAID_40MAN'; -- Vekniss Stinger: was 3.1
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 8 WHERE `id` = 15236 AND `difficulty` = 'RAID_40MAN'; -- Vekniss Wasp: was 3.5
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 20 WHERE `id` = 15240 AND `difficulty` = 'RAID_40MAN'; -- Vekniss Hive Crawler: was 3.1
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 20 WHERE `id` = 15246 AND `difficulty` = 'RAID_40MAN'; -- Qiraji Mindslayer: was 3.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 12 WHERE `id` = 15247 AND `difficulty` = 'RAID_40MAN'; -- Qiraji Brainwasher: was 3.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 14.4 WHERE `id` = 15249 AND `difficulty` = 'RAID_40MAN'; -- Qiraji Lasher: was 4.1
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 20 WHERE `id` = 15250 AND `difficulty` = 'RAID_40MAN'; -- Qiraji Slayer: was 3.5
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 25 WHERE `id` = 15252 AND `difficulty` = 'RAID_40MAN'; -- Qiraji Champion: was 2.9
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 22.5 WHERE `id` = 15262 AND `difficulty` = 'RAID_40MAN'; -- Obsidian Eradicator: was 10.5
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 20.05 WHERE `id` = 15263 AND `difficulty` = 'RAID_40MAN'; -- The Prophet Skeram: was 6.4
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 17 WHERE `id` = 15264 AND `difficulty` = 'RAID_40MAN'; -- Anubisath Sentinel: was 4.9
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 30 WHERE `id` = 15275 AND `difficulty` = 'RAID_40MAN'; -- Emperor Vek'nilash: was 7.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 30.05 WHERE `id` = 15276 AND `difficulty` = 'RAID_40MAN'; -- Emperor Vek'lor: was 16.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 30.05 WHERE `id` = 15277 AND `difficulty` = 'RAID_40MAN'; -- Anubisath Defender: was 3.1
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 21.45 WHERE `id` = 15299 AND `difficulty` = 'RAID_40MAN'; -- Viscidus: was 16.7
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 28 WHERE `id` = 15311 AND `difficulty` = 'RAID_40MAN'; -- Anubisath Warder: was 2.9
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 23.2 WHERE `id` = 15312 AND `difficulty` = 'RAID_40MAN'; -- Obsidian Nullifier: was 3.4
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 1.05 WHERE `id` = 15316 AND `difficulty` = 'RAID_40MAN'; -- Qiraji Scarab: was 0.8
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 1 WHERE `id` = 15317 AND `difficulty` = 'RAID_40MAN'; -- Qiraji Scorpion: was 0.8
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 9.95 WHERE `id` = 15334 AND `difficulty` = 'RAID_40MAN'; -- Giant Eye Tentacle: was 23.6
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 25 WHERE `id` = 15509 AND `difficulty` = 'RAID_40MAN'; -- Princess Huhuran: was 18.8
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 20.05 WHERE `id` = 15510 AND `difficulty` = 'RAID_40MAN'; -- Fankriss the Unyielding: was 11.2
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 31.25 WHERE `id` = 15511 AND `difficulty` = 'RAID_40MAN'; -- Lord Kri: was 10.8
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 18 WHERE `id` = 15516 AND `difficulty` = 'RAID_40MAN'; -- Battleguard Sartura: was 23.2
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 47.3 WHERE `id` = 15517 AND `difficulty` = 'RAID_40MAN'; -- Ouro: was 9.6
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 3 WHERE `id` = 15537 AND `difficulty` = 'RAID_40MAN'; -- Anubisath Warrior: was 7.8
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 9.75 WHERE `id` = 15538 AND `difficulty` = 'RAID_40MAN'; -- Anubisath Swarmguard: was 12
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 20.05 WHERE `id` = 15543 AND `difficulty` = 'RAID_40MAN'; -- Princess Yauj: was 7.1
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 22.5 WHERE `id` = 15544 AND `difficulty` = 'RAID_40MAN'; -- Vem: was 9.5
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 14.85 WHERE `id` = 15589 AND `difficulty` = 'RAID_40MAN'; -- Eye of C'Thun: was 7.4
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 7.05 WHERE `id` = 15622 AND `difficulty` = 'RAID_40MAN'; -- Vekniss Borer: was 3.5
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 26.05 WHERE `id` = 15630 AND `difficulty` = 'RAID_40MAN'; -- Spawn of Fankriss: was 13.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 4.65 WHERE `id` = 15667 AND `difficulty` = 'RAID_40MAN'; -- Glob of Viscidus: was 1.4
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 2.25 WHERE `id` = 15718 AND `difficulty` = 'RAID_40MAN'; -- Ouro Scarab: was 5.4
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 2 WHERE `id` = 15725 AND `difficulty` = 'RAID_40MAN'; -- Claw Tentacle: was 1.4
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 2 WHERE `id` = 15726 AND `difficulty` = 'RAID_40MAN'; -- Eye Tentacle: was 1.4
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 1.05 WHERE `id` = 15727 AND `difficulty` = 'RAID_40MAN'; -- C'Thun: was 15.2
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 39.55 WHERE `id` = 15728 AND `difficulty` = 'RAID_40MAN'; -- Giant Claw Tentacle: was 4.1
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 14.4 WHERE `id` = 15984 AND `difficulty` = 'RAID_40MAN'; -- Sartura's Royal Guard: was 3.1
