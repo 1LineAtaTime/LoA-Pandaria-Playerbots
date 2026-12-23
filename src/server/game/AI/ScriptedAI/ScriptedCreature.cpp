@@ -382,13 +382,6 @@ void ScriptedAI::ForceCombatStopForCreatureEntry(std::vector<uint32> creatureEnt
 
 void ScriptedAI::DoTeleportTo(float x, float y, float z, uint32 time)
 {
-    // without a travel time the speed below is 0 / 0, the move is refused and no client sees him arrive
-    if (!time)
-    {
-        me->NearTeleportTo(x, y, z, me->GetOrientation());
-        return;
-    }
-
     me->Relocate(x, y, z);
     float speed = me->GetDistance(x, y, z) / ((float)time * 0.001f);
     me->MonsterMoveWithSpeed(x, y, z, speed);

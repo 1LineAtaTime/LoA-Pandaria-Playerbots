@@ -233,7 +233,7 @@ class TC_GAME_API UnitAI
 
             std::list<Unit*> targetList;
             for (ThreatReference const* ref : threatlist)
-                if (predicate(ref->GetVictim()))
+                if (!ref->IsOffline() && predicate(ref->GetVictim()))
                     targetList.push_back(ref->GetVictim());
 
             if (position >= targetList.size())
@@ -294,7 +294,7 @@ class TC_GAME_API UnitAI
                 return;
 
             for (ThreatReference const* ref : threatlist)
-                if (predicate(ref->GetVictim()))
+                if (!ref->IsOffline() && predicate(ref->GetVictim()))
                     targetList.push_back(ref->GetVictim());
 
             if (targetList.size() < maxTargets)
