@@ -20,18 +20,36 @@ INSERT INTO `creature_template_difficulty` (`id`, `difficulty`, `health_mod`, `D
 (15476, 'RAID_10MAN_NORMAL', 0.2, 1, 1, 1, NULL, NULL),
 (15555, 'RAID_10MAN_NORMAL', 1, 1, 60, 60, NULL, NULL);
 
--- 3. Values that do not fit the NPC's place in the raid. Most of the raid sits at roughly 0.6 to 0.8 of WotLK: the
---    NPCs below 0.63 are raised to that, and the ones at two to three times WotLK go back to its value.
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 14 WHERE `id` = 15320 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Soldier: was 8.5, WotLK 20.3
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 6.5 WHERE `id` = 15323 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Sandstalker: was 21.1, WotLK 6.5
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 17 WHERE `id` = 15324 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Qiraji Gladiator: was 5.8, WotLK 24.7
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 9 WHERE `id` = 15325 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Wasp: was 4.7, WotLK 12.6
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 11 WHERE `id` = 15335 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Flesh Hunter: was 7.8, WotLK 15.95
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 22 WHERE `id` = 15339 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Ossirian the Unscarred: was 6.6, WotLK 33.35
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 7 WHERE `id` = 15340 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Moam: was 6.4, WotLK 10.25
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 12 WHERE `id` = 15343 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Qiraji Swarmguard: was 3.5, WotLK 17.65
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 10 WHERE `id` = 15392 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Captain Tuubid: was 7.3, WotLK 14.9
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 2.9 WHERE `id` = 15461 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Shrieker Scarab: was 9.3, WotLK 2.9
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 4.2 WHERE `id` = 15462 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Spitting Scarab: was 9.3, WotLK 4.15
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 7.5 WHERE `id` = 15505 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Canal Frenzy: was 15.5, WotLK 7.5
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 7 WHERE `id` = 15934 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Hornet: was 3.3, WotLK 10
+-- 3. Every NPC below WotLK (AzerothCore) gets its value, and the ones at two to three times AzerothCore go back to it.
+--    A few that are a little above it, and the summoned Anubisath Warriors, Swarmguards and Mana Fiends, keep their own.
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 12.3 WHERE `id` = 15319 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Collector: was 9.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 20.3 WHERE `id` = 15320 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Soldier: was 8.5
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 6.5 WHERE `id` = 15323 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Sandstalker: was 21.1
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 24.7 WHERE `id` = 15324 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Qiraji Gladiator: was 5.8
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 12.6 WHERE `id` = 15325 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Wasp: was 4.7
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 12.6 WHERE `id` = 15327 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Stinger: was 8.5
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 15.95 WHERE `id` = 15335 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Flesh Hunter: was 7.8
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 12.1 WHERE `id` = 15336 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Tail Lasher: was 8.5
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 4.95 WHERE `id` = 15338 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Obsidian Destroyer: was 3.5
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 33.35 WHERE `id` = 15339 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Ossirian the Unscarred: was 6.6
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 10.25 WHERE `id` = 15340 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Moam: was 6.4
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 15.3 WHERE `id` = 15341 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- General Rajaxx: was 12.7
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 17.65 WHERE `id` = 15343 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Qiraji Swarmguard: was 3.5
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 18.05 WHERE `id` = 15348 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Kurinnaxx: was 13.6
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 11.85 WHERE `id` = 15355 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Anubisath Guardian: was 7.8
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 11.75 WHERE `id` = 15369 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Ayamiss the Hunter: was 8.1
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 7.35 WHERE `id` = 15370 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Buru the Gorger: was 7.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 11.65 WHERE `id` = 15385 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Colonel Zerran: was 7.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 11.65 WHERE `id` = 15386 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Major Yeggeth: was 7.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 11.65 WHERE `id` = 15388 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Major Pakkon: was 7.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 11.65 WHERE `id` = 15389 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Captain Drenn: was 7.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 11.65 WHERE `id` = 15390 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Captain Xurrem: was 7.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 11.65 WHERE `id` = 15391 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Captain Qeez: was 7.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 14.9 WHERE `id` = 15392 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Captain Tuubid: was 7.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 1 WHERE `id` = 15428 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Sand Vortex: was 0.5
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 2.9 WHERE `id` = 15461 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Shrieker Scarab: was 9.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 4.2 WHERE `id` = 15462 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Spitting Scarab: was 9.3, AzerothCore 4.15
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 7.5 WHERE `id` = 15473 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Kaldorei Elite: was 6.9
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 7.5 WHERE `id` = 15505 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Canal Frenzy: was 15.5
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 12.3 WHERE `id` = 15521 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Hatchling: was 9.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 10 WHERE `id` = 15934 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Hornet: was 3.3
