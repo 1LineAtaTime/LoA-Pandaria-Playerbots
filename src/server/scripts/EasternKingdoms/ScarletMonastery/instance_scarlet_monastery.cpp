@@ -24,6 +24,20 @@
 #include "LFGMgr.h"
 #include "Group.h"
 
+enum HorsemanMisc
+{
+    NPC_HEADLESS_HORSEMAN               = 23682,
+    NPC_HORSEMANS_HEAD                  = 23775,
+    NPC_PULSING_PUMPKIN                 = 23694,
+    NPC_PUMPKIN_FIEND                   = 23545,
+    NPC_SIR_THOMAS                      = 23904,
+    NPC_HORSEMAN_WISP_INVIS             = 24034,
+    NPC_HORSEMAN_EARTH_EXPLOSION_BUNNY  = 23758,
+    NPC_HORSEMAN_FLAME_BUNNY            = 23686,
+
+    SPELL_SUMMON_ZOMBIFIED_CORPSE       = 114951
+};
+
 static std::vector<DoorData> const doorData =
 {
     { GO_THALNOS_EXIT,       BOSS_THALNOS_THE_SOULRENDER, DOOR_TYPE_PASSAGE,    BOUNDARY_NONE},
@@ -64,6 +78,43 @@ class instance_scarlet_monastery : public InstanceMapScript
             {
                 if (instance->IsChallengeDungeon())
                     SendChallengeInfo(player, SCENARIO_ID);
+
+                // Creatures that were loaded before the first player was in have not been checked yet
+                if (!lfgDungeon && instance->ToInstanceMap()->IsLFGMap())
+                {
+                    lfgDungeon = sLFGMgr->GetDungeon(player->GetGroup() ? player->GetGroup()->GetGUID() : player->GetGUID());
+                    if (lfgDungeon == LFG_DUNGEON_HEADLESS_HORSEMAN)
+                        for (auto const& pair : instance->GetCreatureBySpawnIdStore())
+                            HideForHorseman(pair.second);
+                }
+            }
+
+            // The Headless Horseman version of the dungeon has none of its normal inhabitants
+            void HideForHorseman(Creature* creature)
+            {
+                switch (creature->GetEntry())
+                {
+                    case NPC_HEADLESS_HORSEMAN:
+                    case NPC_HORSEMANS_HEAD:
+                    case NPC_PULSING_PUMPKIN:
+                    case NPC_PUMPKIN_FIEND:
+                    case NPC_SIR_THOMAS:
+                    case NPC_HORSEMAN_WISP_INVIS:
+                    case NPC_HORSEMAN_EARTH_EXPLOSION_BUNNY:
+                    case NPC_HORSEMAN_FLAME_BUNNY:
+                        return;
+                }
+
+                if (creature->IsSummon())
+                    return;
+
+                creature->SetVisible(false);
+                creature->SetReactState(REACT_PASSIVE);
+                creature->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_PACIFIED | UNIT_FLAG_IMMUNE_TO_PC);
+
+                // The aura of a Pile of Corpses keeps raising Zombified Corpses
+                if (creature->GetEntry() == NPC_PILE_OF_CORPSES)
+                    creature->RemoveAurasDueToSpell(SPELL_SUMMON_ZOMBIFIED_CORPSE);
             }
 
             void OnCreatureCreate(Creature* creature) override
@@ -74,6 +125,9 @@ class instance_scarlet_monastery : public InstanceMapScript
 
                 if (instance->IsChallengeDungeon() && creature->isDead())
                     creature->Respawn();
+
+                if (lfgDungeon == LFG_DUNGEON_HEADLESS_HORSEMAN)
+                    HideForHorseman(creature);
 
                 switch (creature->GetEntry())
                 {
