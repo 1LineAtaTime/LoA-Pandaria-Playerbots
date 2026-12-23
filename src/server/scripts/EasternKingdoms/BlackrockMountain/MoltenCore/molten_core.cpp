@@ -22,9 +22,10 @@
  * Behaviour follows the AzerothCore script (npc_mc_core_hound + spell_mc_play_dead_aura).
  * The Play Dead aura is not used: in this core the feign death aura stops the creature's combat
  * and drops it from threat lists, which would make the hound reset, so the state is kept here.
- * A smoldering hound can't be attacked: it takes no damage, and bots would keep hitting it instead of the
- * hounds still standing, which gives the pack time to reignite. */
+ * A smoldering hound takes no damage, but bots keep hitting it instead of the hounds still standing. The option
+ * MoltenCore.CoreHound.UnattackableWhileSmoldering (off by default) makes it unattackable until it reignites. */
 
+#include "Config.h"
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "molten_core.h"
@@ -114,11 +115,16 @@ private:
         me->StopMoving();
         me->SetReactState(REACT_PASSIVE);
         me->SetControlled(true, UNIT_STATE_ROOT);
-        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_PACIFIED | UNIT_FLAG_UNK_29);
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PACIFIED | UNIT_FLAG_UNK_29);
         me->SetFlag(UNIT_FIELD_FLAGS_2, UNIT_FLAG2_FEIGN_DEATH);
         me->SetFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_DEAD);
         me->SetStandState(UNIT_STAND_STATE_DEAD);
-        me->RemoveAllAttackers(); // the flag blocks new attacks only, swings in progress go on
+
+        if (sConfigMgr->GetBoolDefault("MoltenCore.CoreHound.UnattackableWhileSmoldering", false))
+        {
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
+            me->RemoveAllAttackers(); // the flag blocks new attacks only, swings in progress go on
+        }
     }
 
     void StopPlayingDead()

@@ -88,7 +88,8 @@ enum Events
     EVENT_INTRO_4               = 11,
     EVENT_INTRO_5               = 12,
 
-    EVENT_MIGHT_OF_RAGNAROS     = 13
+    EVENT_MIGHT_OF_RAGNAROS     = 13,
+    EVENT_MELEE_SCAN            = 14
 };
 
 class boss_ragnaros : public CreatureScript
@@ -110,6 +111,7 @@ class boss_ragnaros : public CreatureScript
                 BossAI::Reset();
                 _emergeTimer = 90000;
                 _hasYelledMagmaBurst = false;
+                _magmaBlastPending = false;
                 _hasSubmergedOnce = false;
                 if (_introState == 2)
                 {
@@ -145,7 +147,7 @@ class boss_ragnaros : public CreatureScript
                 events.ScheduleEvent(EVENT_HAND_OF_RAGNAROS, 25000);
                 events.ScheduleEvent(EVENT_LAVA_BURST, 10000);
                 events.ScheduleEvent(EVENT_ELEMENTAL_FIRE, 3000);
-                events.ScheduleEvent(EVENT_MAGMA_BLAST, 2000);
+                events.ScheduleEvent(EVENT_MELEE_SCAN, 500);
                 events.ScheduleEvent(EVENT_SUBMERGE, 180000);
                 events.ScheduleEvent(EVENT_MIGHT_OF_RAGNAROS, 11000);
             }
@@ -263,19 +265,34 @@ class boss_ragnaros : public CreatureScript
                                 DoCastVictim(SPELL_ELEMENTAL_FIRE);
                                 events.ScheduleEvent(EVENT_ELEMENTAL_FIRE, urand(10000, 14000));
                                 break;
-                            case EVENT_MAGMA_BLAST:
-                                // only when nobody stands in melee range
-                                if (!SelectTarget(SELECT_TARGET_TOPAGGRO, 0, [this](Unit const* unit) { return me->IsWithinMeleeRange(unit); }))
+                            case EVENT_MELEE_SCAN:
+                                // Magma Blast needs four seconds with nobody in melee range
+                                if (IsAnyoneInMeleeRange())
                                 {
-                                    DoCastVictim(SPELL_MAGMA_BLAST);
-                                    if (!_hasYelledMagmaBurst)
-                                    {
-                                        //Say our dialog
-                                        Talk(SAY_MAGMABURST);
-                                        _hasYelledMagmaBurst = true;
-                                    }
+                                    events.CancelEvent(EVENT_MAGMA_BLAST);
+                                    _magmaBlastPending = false;
                                 }
-                                events.ScheduleEvent(EVENT_MAGMA_BLAST, 2500);
+                                else if (!_magmaBlastPending)
+                                {
+                                    events.ScheduleEvent(EVENT_MAGMA_BLAST, 4000);
+                                    _magmaBlastPending = true;
+                                }
+                                events.ScheduleEvent(EVENT_MELEE_SCAN, 500);
+                                break;
+                            case EVENT_MAGMA_BLAST:
+                                _magmaBlastPending = false;
+                                if (IsAnyoneInMeleeRange())
+                                    break;
+
+                                DoCastVictim(SPELL_MAGMA_BLAST);
+                                if (!_hasYelledMagmaBurst)
+                                {
+                                    //Say our dialog
+                                    Talk(SAY_MAGMABURST);
+                                    _hasYelledMagmaBurst = true;
+                                }
+                                events.ScheduleEvent(EVENT_MAGMA_BLAST, 4000);
+                                _magmaBlastPending = true;
                                 break;
                             case EVENT_MIGHT_OF_RAGNAROS:
                                 if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, [](Unit const* unit)
@@ -293,6 +310,8 @@ class boss_ragnaros : public CreatureScript
                                     //is not very well supported in the core //no it really isnt
                                     //so added normaly spawning and banish workaround and attack again after 90 secs.
                                     me->AttackStop();
+                                    events.CancelEvent(EVENT_MAGMA_BLAST);
+                                    _magmaBlastPending = false;
                                     DoResetThreat();
                                     me->SetReactState(REACT_PASSIVE);
                                     me->InterruptNonMeleeSpells(false);
@@ -347,9 +366,15 @@ class boss_ragnaros : public CreatureScript
             }
 
         private:
+            bool IsAnyoneInMeleeRange()
+            {
+                return SelectTarget(SELECT_TARGET_TOPAGGRO, 0, [this](Unit const* unit) { return me->IsWithinMeleeRange(unit); }) != nullptr;
+            }
+
             uint32 _emergeTimer;
             uint8 _introState;
             bool _hasYelledMagmaBurst;
+            bool _magmaBlastPending;
             bool _hasSubmergedOnce;
             bool _isBanished;
         };

@@ -84,6 +84,7 @@ class boss_baron_geddon : public CreatureScript
                 _armageddon = true;
                 me->InterruptNonMeleeSpells(true);
                 me->RemoveAurasDueToSpell(SPELL_INFERNO);
+                me->StopMoving();
                 DoCastSelf(SPELL_ARMAGEDDON, true);
                 Talk(EMOTE_SERVICE);
             }
@@ -141,10 +142,32 @@ class boss_baron_geddon : public CreatureScript
         }
 };
 
+// He attacks nobody while he burns (Inferno) or blows up (Armageddon)
+static void SetGeddonBusy(Unit* geddon, bool busy)
+{
+    Creature* creature = geddon->ToCreature();
+    if (!creature)
+        return;
+
+    creature->SetReactState(busy ? REACT_PASSIVE : REACT_AGGRESSIVE);
+    if (busy)
+        creature->AttackStop();
+}
+
 // 19695 - Inferno. The spell it triggers does nothing by itself: the damage starts at 500 a second and grows.
 class spell_mc_geddon_inferno : public AuraScript
 {
     PrepareAuraScript(spell_mc_geddon_inferno);
+
+    void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        SetGeddonBusy(GetTarget(), true);
+    }
+
+    void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        SetGeddonBusy(GetTarget(), false);
+    }
 
     void PeriodicTick(AuraEffect const* aurEff)
     {
@@ -159,7 +182,31 @@ class spell_mc_geddon_inferno : public AuraScript
 
     void Register() override
     {
+        AfterEffectApply += AuraEffectApplyFn(spell_mc_geddon_inferno::HandleApply, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL, AURA_EFFECT_HANDLE_REAL);
+        AfterEffectRemove += AuraEffectRemoveFn(spell_mc_geddon_inferno::HandleRemove, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL, AURA_EFFECT_HANDLE_REAL);
         OnEffectPeriodic += AuraEffectPeriodicFn(spell_mc_geddon_inferno::PeriodicTick, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+    }
+};
+
+// 20478 - Armageddon
+class spell_mc_geddon_armageddon : public AuraScript
+{
+    PrepareAuraScript(spell_mc_geddon_armageddon);
+
+    void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        SetGeddonBusy(GetTarget(), true);
+    }
+
+    void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        SetGeddonBusy(GetTarget(), false);
+    }
+
+    void Register() override
+    {
+        AfterEffectApply += AuraEffectApplyFn(spell_mc_geddon_armageddon::HandleApply, EFFECT_1, SPELL_AURA_MOD_PACIFY, AURA_EFFECT_HANDLE_REAL);
+        AfterEffectRemove += AuraEffectRemoveFn(spell_mc_geddon_armageddon::HandleRemove, EFFECT_1, SPELL_AURA_MOD_PACIFY, AURA_EFFECT_HANDLE_REAL);
     }
 };
 
@@ -167,4 +214,5 @@ void AddSC_boss_baron_geddon()
 {
     new boss_baron_geddon();
     RegisterSpellScript(spell_mc_geddon_inferno);
+    RegisterSpellScript(spell_mc_geddon_armageddon);
 }

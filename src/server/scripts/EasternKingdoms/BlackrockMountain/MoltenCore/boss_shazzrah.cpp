@@ -97,17 +97,21 @@ class boss_shazzrah : public CreatureScript
                             events.ScheduleEvent(EVENT_COUNTERSPELL, urand(15000, 18000));
                             break;
                         case EVENT_BLINK:
-                            // Teleporting him to a random player and casting Arcane Explosion after that.
+                            // Gate of Shazzrah (23138): he appears next to a random player, not his victim and nobody in melee range.
                             // Blink is not working cause of LoS System we need to do this hardcoded.
-                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1, 100.0f, true))
+                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, [this](Unit const* unit)
+                            {
+                                return unit->GetTypeId() == TYPEID_PLAYER && unit != me->GetVictim() && !me->IsWithinMeleeRange(unit) && me->IsWithinCombatRange(unit, 100.0f);
+                            }))
                             {
                                 me->NearTeleportTo(target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), me->GetOrientation());
                                 DoCast(target, SPELL_ARCANE_EXPLOSION);
                                 DoResetThreat();
                                 // everyone is at 0 now: without this he goes straight back to his old target
-                                me->GetThreatManager().AddThreat(target, 100.0f, nullptr, true, true);
+                                me->GetThreatManager().AddThreat(target, 1.0f, nullptr, true, true);
                                 AttackStart(target);
                             }
+                            events.RescheduleEvent(EVENT_ARCANE_EXPLOSION, urand(3000, 6000));
                             events.ScheduleEvent(EVENT_BLINK, 45000);
                             break;
                         default:

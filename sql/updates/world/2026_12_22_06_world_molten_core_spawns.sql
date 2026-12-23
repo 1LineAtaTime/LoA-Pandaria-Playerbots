@@ -97,9 +97,10 @@ UPDATE `gameobject` SET `spawntimesecs` = -604800 WHERE `map` = 409 AND `id` = 1
 UPDATE `gameobject` SET `spawntimesecs` = -900 WHERE `map` = 409 AND `id` IN (178107,178108);
 
 -- 9. Spell scripts
-DELETE FROM `spell_script_names` WHERE `ScriptName` IN ('spell_mc_geddon_inferno','spell_magmadar_lava_bomb');
+DELETE FROM `spell_script_names` WHERE `ScriptName` IN ('spell_mc_geddon_inferno','spell_mc_geddon_armageddon','spell_magmadar_lava_bomb');
 INSERT INTO `spell_script_names` (`spell_id`,`ScriptName`) VALUES
 (19695,'spell_mc_geddon_inferno'),
+(20478,'spell_mc_geddon_armageddon'),
 (19411,'spell_magmadar_lava_bomb'),
 (20474,'spell_magmadar_lava_bomb');
 
