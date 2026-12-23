@@ -15,1299 +15,750 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_Cthun
-SD%Complete: 95
-SDComment: Darkglare tracking issue
-SDCategory: Temple of Ahn'Qiraj
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
-#include "temple_of_ahnqiraj.h"
 #include "Player.h"
+#include "SpellScript.h"
+#include "temple_of_ahnqiraj.h"
 
 /*
- * This is a 2 phases events. Here follows an explanation of the main events and transition between phases and sub-phases.
+ * Phase 1: the Eye of C'Thun. For 46 seconds it casts Eye Beam and calls claw tentacles, then it sweeps the room with
+ * Dark Glare for 35 seconds. Eye tentacles rise every 45 seconds.
  *
- * The first phase is the EYE phase: the Eye of C'Thun is active and C'thun is not active.
- *     During this phase, the "Eye of C'Thun" alternates between 2 sub-phases:
- *         - PHASE_EYE_GREEN_BEAM:
- *             50 sec phase during which the Eye mainly casts its Green Beam every 3 sec.
- *         - PHASE_EYE_RED_BEAM:
- *             35 sec phase during which the Eye casts its red beam every sec.
- *     This EYE phase ends when the "Eye of C'Thun" is killed. Then starts the CTHUN phase.
- *
- * The second phase is the CTHUN phase. The Eye of C'Thun is not active and C'Thun is active.
- *     This phase starts with the transformation of the Eye into C'Thun (PHASE_CTHUN_TRANSITION).
- *     After the transformation, C'Thun alternates between 2 sub-phases:
- *         - PHASE_CTHUN_STOMACH:
- *             - C'Thun is almost insensible to all damage (99% damage reduction).
- *             - It spawns 2 tentacles in its stomach.
- *             - C'Thun swallows players.
- *             - This sub-phase ends when the 2 tentacles are killed. Swallowed players are regurgitate.
- *
- *         - PHASE_CTHUN_WEAK:
- *             - weakened C'Thun takes normal damage.
- *             - This sub-phase ends after 45 secs.
- *
- *     This CTHUN phase ends when C'Thun is killed
- *
- * Note:
- * - the current phase is stored in the instance data to be easily shared between the eye and cthun.
+ * Phase 2: C'Thun himself. He takes 1% of the damage, swallows players and calls giant tentacles. Killing the two flesh
+ * tentacles in his stomach weakens him for 45 seconds.
  */
-
-enum Phases
-{
-    PHASE_NOT_STARTED                           = 0,
-
-    // Main Phase 1 - EYE
-    PHASE_EYE_GREEN_BEAM                        = 1,
-    PHASE_EYE_RED_BEAM                          = 2,
-
-    // Main Phase 2 - CTHUN
-    PHASE_CTHUN_TRANSITION                      = 3,
-    PHASE_CTHUN_STOMACH                         = 4,
-    PHASE_CTHUN_WEAK                            = 5,
-
-    PHASE_CTHUN_DONE                            = 6,
-};
 
 enum Spells
 {
-    // ***** Main Phase 1 ********
-    //Eye Spells
+    // Eye of C'Thun
     SPELL_FREEZE_ANIM                           = 16245,
     SPELL_GREEN_BEAM                            = 26134,
     SPELL_DARK_GLARE                            = 26029,
-    SPELL_RED_COLORATION                        = 22518,        //Probably not the right spell but looks similar
+    SPELL_RED_COLORATION                        = 22518,
 
-    //Eye Tentacles Spells
-    SPELL_MIND_FLAY                             = 26143,
-
-    //Claw Tentacles Spells
-    SPELL_GROUND_RUPTURE                        = 26139,
-    SPELL_HAMSTRING                             = 26141,
-
-    // ***** Main Phase 2 ******
-    //Body spells
-    //SPELL_CARAPACE_CTHUN                        = 26156   //Was removed from client dbcs
+    // C'Thun
     SPELL_TRANSFORM                             = 26232,
-    SPELL_PURPLE_COLORATION                     = 22581,     //Probably not the right spell but looks similar
-
-    //Eye Tentacles Spells
-    //SAME AS PHASE1
-
-    //Giant Claw Tentacles
-    SPELL_MASSIVE_GROUND_RUPTURE                = 26100,
-
-    //Also casts Hamstring
-    SPELL_THRASH                                = 3391,
-
-    //Giant Eye Tentacles
-    //CHAIN CASTS "SPELL_GREEN_BEAM"
-
-    //Stomach Spells
+    SPELL_PURPLE_COLORATION                     = 22581,
     SPELL_MOUTH_TENTACLE                        = 26332,
-    SPELL_EXIT_STOMACH_KNOCKBACK                = 25383,
     SPELL_DIGESTIVE_ACID                        = 26476,
+    SPELL_SPIT_OUT                              = 25383,
+
+    // Tentacles
+    SPELL_MIND_FLAY                             = 26143,
+    SPELL_GROUND_RUPTURE                        = 26139,
+    SPELL_MASSIVE_GROUND_RUPTURE                = 26478,
+    SPELL_HAMSTRING                             = 26141,
+    SPELL_THRASH                                = 3391,
+    SPELL_SUBMERGE_VISUAL                       = 26234,
+    SPELL_BIRTH                                 = 26262,
+    SPELL_ROCKY_GROUND_IMPACT                   = 26271
 };
 
 enum Actions
 {
-    ACTION_FLESH_TENTACLE_KILLED                = 1,
+    ACTION_SPAWN_EYE_TENTACLES                  = 1,
+    ACTION_START_PHASE_TWO                      = 2,
+    ACTION_RESET_EYE                            = 3
 };
 
-enum Yells
+enum Misc
 {
-    //Text emote
+    MAX_TENTACLE_GROUPS                         = 6,
+    MAX_DARK_GLARE_TICKS                        = 35,
+
     EMOTE_WEAKENED                              = 0,
-
-    // ****** Out of Combat ******
-    // Random Wispers - No txt only sound
-    // The random sound is chosen by the client.
-    RANDOM_SOUND_WHISPER                        = 8663,
+    RANDOM_SOUND_WHISPER                        = 8663
 };
 
-//Stomach Teleport positions
-#define STOMACH_X                           -8562.0f
-#define STOMACH_Y                           2037.0f
-#define STOMACH_Z                           -70.0f
-#define STOMACH_O                           5.05f
-
-//Flesh tentacle positions
-const Position FleshTentaclePos[2] =
+static Position const StomachPosition = { -8562.0f, 2037.0f, -70.0f, 5.05f };
+static Position const StomachExit     = { -8545.0f, 1984.0f, -96.0f, 0.0f };
+static Position const FleshTentaclePos[2] =
 {
-    { -8571.0f, 1990.0f, -98.0f, 1.22f},
-    { -8525.0f, 1994.0f, -98.0f, 2.12f},
+    { -8571.0f, 1990.0f, -98.0f, 1.22f },
+    { -8525.0f, 1994.0f, -98.0f, 2.12f }
 };
 
-//Kick out position
-const Position KickPos = { -8545.0f, 1984.0f, -96.0f, 0.0f};
-
-class boss_eye_of_cthun : public CreatureScript
+static bool IsInStomach(Unit const* unit)
 {
-    public:
-        boss_eye_of_cthun() : CreatureScript("boss_eye_of_cthun") { }
-    
-        CreatureAI* GetAI(Creature* creature) const override
+    return unit->GetPositionZ() < 0.0f;
+}
+
+static bool IsTargetOutside(Unit* unit)
+{
+    return unit && unit->GetTypeId() == TYPEID_PLAYER && !unit->HasAura(SPELL_DIGESTIVE_ACID) && !IsInStomach(unit);
+}
+
+// 15589 - Eye of C'Thun
+struct boss_eye_of_cthun : public BossAI
+{
+    boss_eye_of_cthun(Creature* creature) : BossAI(creature, DATA_CTHUN), _dead(false)
+    {
+        SetCombatMovement(false);
+    }
+
+    void Reset() override
+    {
+        _Reset();
+        _dead = false;
+        _glareAngle = 0.0f;
+        _glareClockwise = false;
+        _tentacleGroup = 0;
+        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE);
+        me->SetReactState(REACT_AGGRESSIVE);
+        me->SetVisible(true);
+        me->SetFullHealth();
+
+        // to avoid having a following void zone
+        if (Creature* portal = me->FindNearestCreature(NPC_CTHUN_PORTAL, 10.0f))
+            portal->SetReactState(REACT_PASSIVE);
+    }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        // the stomach lies right below: check the height
+        if (me->IsInCombat() || _dead || who->GetTypeId() != TYPEID_PLAYER || who->GetPositionZ() < 90.0f)
+            return;
+
+        if (me->IsWithinDist2d(who, 90.0f) && !who->ToPlayer()->IsGameMaster() && me->CanCreatureAttack(who) && me->IsWithinLOSInMap(who))
+            AttackStart(who);
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        BossAI::JustEngagedWith(who);
+        _firstTarget = who->GetGUID();
+        StartBeamPhase(true);
+    }
+
+    // while C'Thun fights, the eye only waits for the end
+    void EnterEvadeMode(EvadeReason why) override
+    {
+        if (_dead)
+            return;
+
+        BossAI::EnterEvadeMode(why);
+    }
+
+    void DoAction(int32 action) override
+    {
+        if (action == ACTION_SPAWN_EYE_TENTACLES)
         {
-            return new eye_of_cthunAI(creature);
+            me->SummonCreatureGroup(_tentacleGroup);
+            _tentacleGroup = (_tentacleGroup + 1) % MAX_TENTACLE_GROUPS;
         }
-    
-        struct eye_of_cthunAI : public ScriptedAI
+        else if (action == ACTION_RESET_EYE && _dead)
         {
-            eye_of_cthunAI(Creature* creature) : ScriptedAI(creature)
-            {
-                instance = creature->GetInstanceScript();
-                if (!instance)
-                    TC_LOG_ERROR("scripts", "No Instance eye_of_cthunAI");
-    
-                SetCombatMovement(false);
-            }
-    
-            InstanceScript* instance;
-    
-            //Global variables
-            uint32 PhaseTimer;
-    
-            //Eye beam phase
-            uint32 BeamTimer;
-            uint32 EyeTentacleTimer;
-            uint32 ClawTentacleTimer;
-    
-            //Dark Glare phase
-            uint32 DarkGlareTick;
-            uint32 DarkGlareTickTimer;
-            float DarkGlareAngle;
-            bool ClockWise;
-    
-            void Reset() override
-            {
-                //Phase information
-                PhaseTimer = 50000;                                 //First dark glare in 50 seconds
-    
-                //Eye beam phase 50 seconds
-                BeamTimer = 3000;
-                EyeTentacleTimer = 45000;                           //Always spawns 5 seconds before Dark Beam
-                ClawTentacleTimer = 12500;                          //4 per Eye beam phase (unsure if they spawn during Dark beam)
-    
-                //Dark Beam phase 35 seconds (each tick = 1 second, 35 ticks)
-                DarkGlareTick = 0;
-                DarkGlareTickTimer = 1000;
-                DarkGlareAngle = 0;
-                ClockWise = false;
-    
-                //Reset flags
-                me->RemoveAurasDueToSpell(SPELL_RED_COLORATION);
-                me->RemoveAurasDueToSpell(SPELL_FREEZE_ANIM);
-                me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE);
-                me->SetVisible(true);
-    
-                //Reset Phase
-                if (instance)
-                    instance->SetData(DATA_CTHUN_PHASE, PHASE_NOT_STARTED);
-    
-                //to avoid having a following void zone
-                Creature* pPortal= me->FindNearestCreature(NPC_CTHUN_PORTAL, 10);
-                if (pPortal)
-                    pPortal->SetReactState(REACT_PASSIVE);
-            }
-    
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                DoZoneInCombat();
-                if (instance)
-                    instance->SetData(DATA_CTHUN_PHASE, PHASE_EYE_GREEN_BEAM);
-            }
-    
-            void SpawnEyeTentacle(float x, float y)
-            {
-                if (Creature* Spawned = DoSpawnCreature(NPC_EYE_TENTACLE, x, y, 0, 0, TEMPSUMMON_CORPSE_DESPAWN, 500ms))
-                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                        if (Spawned->AI())
-                            Spawned->AI()->AttackStart(target);
-            }
-    
-            void UpdateAI(uint32 diff) override
-            {
-                //Check if we have a target
-                if (!UpdateVictim())
-                    return;
-    
-                //No instance
-                if (!instance)
-                    return;
-    
-                uint32 currentPhase = instance->GetData(DATA_CTHUN_PHASE);
-                if (currentPhase == PHASE_EYE_GREEN_BEAM || currentPhase == PHASE_EYE_RED_BEAM)
-                {
-                    // EyeTentacleTimer
-                    if (EyeTentacleTimer <= diff)
-                    {
-                        //Spawn the 8 Eye Tentacles in the corret spots
-                        SpawnEyeTentacle(0, 20);                //south
-                        SpawnEyeTentacle(10, 10);               //south west
-                        SpawnEyeTentacle(20, 0);                //west
-                        SpawnEyeTentacle(10, -10);              //north west
-    
-                        SpawnEyeTentacle(0, -20);               //north
-                        SpawnEyeTentacle(-10, -10);             //north east
-                        SpawnEyeTentacle(-20, 0);               // east
-                        SpawnEyeTentacle(-10, 10);              // south east
-    
-                        EyeTentacleTimer = 45000;
-                    } else EyeTentacleTimer -= diff;
-                }
-    
-                switch (currentPhase)
-                {
-                    case PHASE_EYE_GREEN_BEAM:
-                        //BeamTimer
-                        if (BeamTimer <= diff)
-                        {
-                            //SPELL_GREEN_BEAM
-                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                            {
-                                me->InterruptNonMeleeSpells(false);
-                                DoCast(target, SPELL_GREEN_BEAM);
-    
-                                //Correctly update our target
-                                me->SetTarget(target->GetGUID());
-                            }
-    
-                            //Beam every 3 seconds
-                            BeamTimer = 3000;
-                        } else BeamTimer -= diff;
-    
-                        //ClawTentacleTimer
-                        if (ClawTentacleTimer <= diff)
-                        {
-                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                            {
-                                Creature* Spawned = NULL;
-    
-                                //Spawn claw tentacle on the random target
-                                Spawned = me->SummonCreature(NPC_CLAW_TENTACLE, *target, TEMPSUMMON_CORPSE_DESPAWN, 500ms);
-    
-                                if (Spawned && Spawned->AI())
-                                    Spawned->AI()->AttackStart(target);
-                            }
-    
-                            //One claw tentacle every 12.5 seconds
-                            ClawTentacleTimer = 12500;
-                        } else ClawTentacleTimer -= diff;
-    
-                        //PhaseTimer
-                        if (PhaseTimer <= diff)
-                        {
-                            //Switch to Dark Beam
-                            instance->SetData(DATA_CTHUN_PHASE, PHASE_EYE_RED_BEAM);
-    
-                            me->InterruptNonMeleeSpells(false);
-                            me->SetReactState(REACT_PASSIVE);
-    
-                            //Remove any target
-                            me->SetTarget(ObjectGuid::Empty);
-    
-                            //Select random target for dark beam to start on
-                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                            {
-                                //Face our target
-                                DarkGlareAngle = me->GetAngle(target);
-                                DarkGlareTickTimer = 1000;
-                                DarkGlareTick = 0;
-                                ClockWise = RAND(true, false);
-                            }
-    
-                            //Add red coloration to C'thun
-                            DoCast(me, SPELL_RED_COLORATION, true);
-    
-                            //Freeze animation
-                            DoCast(me, SPELL_FREEZE_ANIM);
-                            me->SetOrientation(DarkGlareAngle);
-                            me->StopMoving();
-    
-                            //Darkbeam for 35 seconds
-                            PhaseTimer = 35000;
-                        } else PhaseTimer -= diff;
-    
-                        break;
-    
-                    case PHASE_EYE_RED_BEAM:
-                        if (DarkGlareTick < 35)
-                        {
-                            if (DarkGlareTickTimer <= diff)
-                            {
-                                //Set angle and cast
-                                if (ClockWise)
-                                    me->SetOrientation(DarkGlareAngle + DarkGlareTick * M_PI / 35);
-                                else
-                                    me->SetOrientation(DarkGlareAngle - DarkGlareTick * M_PI / 35);
-    
-                                me->StopMoving();
-    
-                                //Actual dark glare cast, maybe something missing here?
-                                DoCast(me, SPELL_DARK_GLARE, false);
-    
-                                //Increase tick
-                                ++DarkGlareTick;
-    
-                                //1 second per tick
-                                DarkGlareTickTimer = 1000;
-                            } else DarkGlareTickTimer -= diff;
-                        }
-    
-                        //PhaseTimer
-                        if (PhaseTimer <= diff)
-                        {
-                            //Switch to Eye Beam
-                            instance->SetData(DATA_CTHUN_PHASE, PHASE_EYE_GREEN_BEAM);
-    
-                            BeamTimer = 3000;
-                            ClawTentacleTimer = 12500;              //4 per Eye beam phase (unsure if they spawn during Dark beam)
-    
-                            me->InterruptNonMeleeSpells(false);
-    
-                            //Remove Red coloration from c'thun
-                            me->RemoveAurasDueToSpell(SPELL_RED_COLORATION);
-                            me->RemoveAurasDueToSpell(SPELL_FREEZE_ANIM);
-    
-                            //set it back to aggressive
-                            me->SetReactState(REACT_AGGRESSIVE);
-    
-                            //Eye Beam for 50 seconds
-                            PhaseTimer = 50000;
-                        } else PhaseTimer -= diff;
-    
-                        break;
-    
-                    //Transition phase
-                    case PHASE_CTHUN_TRANSITION:
-                        //Remove any target
-                        me->SetTarget(ObjectGuid::Empty);
-                        me->SetHealth(0);
-                        me->SetVisible(false);
-                        break;
-    
-                    //Dead phase
-                    case PHASE_CTHUN_DONE:
-                        Creature* pPortal= me->FindNearestCreature(NPC_CTHUN_PORTAL, 10);
-                        if (pPortal)
-                            pPortal->DespawnOrUnsummon();
-    
-                        me->DespawnOrUnsummon();
-                        break;
-                }
-            }
-    
-            void DamageTaken(Unit* /*done_by*/, uint32 &damage) override
-            {
-                //No instance
-                if (!instance)
-                    return;
-    
-                switch (instance->GetData(DATA_CTHUN_PHASE))
-                {
-                    case PHASE_EYE_GREEN_BEAM:
-                    case PHASE_EYE_RED_BEAM:
-                        //Only if it will kill
-                        if (damage < me->GetHealth())
-                            return;
-    
-                        //Fake death in phase 0 or 1 (green beam or dark glare phase)
-                        me->InterruptNonMeleeSpells(false);
-    
-                        //Remove Red coloration from c'thun
-                        me->RemoveAurasDueToSpell(SPELL_RED_COLORATION);
-    
-                        //Reset to normal emote state and prevent select and attack
-                        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE);
-    
-                        //Remove Target field
-                        me->SetTarget(ObjectGuid::Empty);
-    
-                        //Death animation/respawning;
-                        instance->SetData(DATA_CTHUN_PHASE, PHASE_CTHUN_TRANSITION);
-    
-                        me->SetHealth(0);
-                        damage = 0;
-    
-                        me->InterruptNonMeleeSpells(true);
-                        me->RemoveAllAuras();
-                        break;
-    
-                    case PHASE_CTHUN_DONE:
-                        //Allow death here
-                        return;
-    
-                    default:
-                        //Prevent death in these phases
-                        damage = 0;
-                        return;
-                }
-            }
-        };
-};
-
-class boss_cthun : public CreatureScript
-{
-    public:
-        boss_cthun() : CreatureScript("boss_cthun") { }
-    
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new cthunAI(creature);
+            _dead = false;
+            BossAI::EnterEvadeMode(EVADE_REASON_OTHER);
         }
-    
-        struct cthunAI : public BossAI
-        {
-            cthunAI(Creature* creature) : BossAI(creature, DATA_CTHUN)
-            {
-                SetCombatMovement(false);
-    
-                instance = creature->GetInstanceScript();
-                if (!instance)
-                    TC_LOG_ERROR("scripts", "No Instance eye_of_cthunAI");
-            }
-    
-            InstanceScript* instance;
-    
-            //Out of combat whisper timer
-            uint32 WisperTimer;
-    
-            //Global variables
-            uint32 PhaseTimer;
-    
-            //-------------------
-    
-            //Phase transition
-            uint64 HoldPlayer;
-    
-            //Body Phase
-            uint32 EyeTentacleTimer;
-            uint8 FleshTentaclesKilled;
-            uint32 GiantClawTentacleTimer;
-            uint32 GiantEyeTentacleTimer;
-            uint32 StomachAcidTimer;
-            uint32 StomachEnterTimer;
-            uint32 StomachEnterVisTimer;
-            ObjectGuid StomachEnterTarget;
-    
-            //Stomach map, bool = true then in stomach
-            std::unordered_map<ObjectGuid, bool> Stomach_Map;
-    
-            void Reset() override
-            {
-                //One random wisper every 90 - 300 seconds
-                WisperTimer = 90000;
-    
-                //Phase information
-                PhaseTimer = 10000;                                 //Emerge in 10 seconds
-    
-                //No hold player for transition
-                HoldPlayer = 0;
-    
-                //Body Phase
-                EyeTentacleTimer = 30000;
-                FleshTentaclesKilled = 0;
-                GiantClawTentacleTimer = 15000;                     //15 seconds into body phase (1 min repeat)
-                GiantEyeTentacleTimer = 45000;                      //15 seconds into body phase (1 min repeat)
-                StomachAcidTimer = 4000;                            //Every 4 seconds
-                StomachEnterTimer = 10000;                          //Every 10 seconds
-                StomachEnterVisTimer = 0;                           //Always 3.5 seconds after Stomach Enter Timer
-                StomachEnterTarget = ObjectGuid::Empty;             //Target to be teleported to stomach
-    
-                //Clear players in stomach and outside
-                Stomach_Map.clear();
-    
-                //Reset flags
-                me->RemoveAurasDueToSpell(SPELL_TRANSFORM);
-                me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE);
-                me->SetVisible(false);
-    
-                if (instance)
-                    instance->SetData(DATA_CTHUN_PHASE, PHASE_NOT_STARTED);
-            }
-    
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                DoZoneInCombat();
-                _JustEngagedWith();
-            }
-    
-            void SpawnEyeTentacle(float x, float y)
-            {
-                Creature* Spawned;
-                Spawned = DoSpawnCreature(NPC_EYE_TENTACLE, x, y, 0, 0, TEMPSUMMON_CORPSE_DESPAWN, 500ms);
-                if (Spawned && Spawned->AI())
-                    if (Unit* target = SelectRandomNotStomach())
-                        Spawned->AI()->AttackStart(target);
-            }
-    
-            Unit* SelectRandomNotStomach()
-            {
-                if (Stomach_Map.empty())
-                    return NULL;
-    
-                std::unordered_map<ObjectGuid, bool>::const_iterator i = Stomach_Map.begin();
-    
-                std::list<Unit*> temp;
-                std::list<Unit*>::const_iterator j;
-    
-                //Get all players in map
-                while (i != Stomach_Map.end())
-                {
-                    //Check for valid player
-                    Unit* unit = Unit::GetUnit(*me, i->first);
-    
-                    //Only units out of stomach
-                    if (unit && i->second == false)
-                        temp.push_back(unit);
-    
-                    ++i;
-                }
-    
-                if (temp.empty())
-                    return NULL;
-    
-                j = temp.begin();
-    
-                //Get random but only if we have more than one unit on threat list
-                if (temp.size() > 1)
-                    advance (j, rand() % (temp.size() - 1));
-    
-                return (*j);
-            }
-    
-            void UpdateAI(uint32 diff) override
-            {
-                //Check if we have a target
-                if (!UpdateVictim())
-                {
-                    //No target so we'll use this section to do our random wispers instance wide
-                    //WisperTimer
-                    if (WisperTimer <= diff)
-                    {
-                        Map* map = me->GetMap();
-                        if (!map->IsDungeon())
-                            return;
-    
-                        //Play random sound to the zone
-                        Map::PlayerList const &PlayerList = map->GetPlayers();
-    
-                        if (!PlayerList.isEmpty())
-                        {
-                            for (Map::PlayerList::const_iterator itr = PlayerList.begin(); itr != PlayerList.end(); ++itr)
-                            {
-                                if (Player* pPlr = itr->GetSource())
-                                    pPlr->PlayDirectSound(RANDOM_SOUND_WHISPER, pPlr);
-                            }
-                        }
-    
-                        //One random wisper every 90 - 300 seconds
-                        WisperTimer = urand(90000, 300000);
-                    } else WisperTimer -= diff;
-    
-                    return;
-                }
-    
-                me->SetTarget(ObjectGuid::Empty);
-    
-                //No instance
-                if (!instance)
-                    return;
-    
-                uint32 currentPhase = instance->GetData(DATA_CTHUN_PHASE);
-                if (currentPhase == PHASE_CTHUN_STOMACH || currentPhase == PHASE_CTHUN_WEAK)
-                {
-                    // EyeTentacleTimer
-                    if (EyeTentacleTimer <= diff)
-                    {
-                        //Spawn the 8 Eye Tentacles in the corret spots
-                        SpawnEyeTentacle(0, 20);                //south
-                        SpawnEyeTentacle(10, 10);               //south west
-                        SpawnEyeTentacle(20, 0);                //west
-                        SpawnEyeTentacle(10, -10);              //north west
-    
-                        SpawnEyeTentacle(0, -20);               //north
-                        SpawnEyeTentacle(-10, -10);             //north east
-                        SpawnEyeTentacle(-20, 0);               // east
-                        SpawnEyeTentacle(-10, 10);              // south east
-    
-                        EyeTentacleTimer = 30000; // every 30sec in phase 2
-                    } else EyeTentacleTimer -= diff;
-                }
-    
-                switch (currentPhase)
-                {
-                    //Transition phase
-                    case PHASE_CTHUN_TRANSITION:
-                        //PhaseTimer
-                        if (PhaseTimer <= diff)
-                        {
-                            //Switch
-                            instance->SetData(DATA_CTHUN_PHASE, PHASE_CTHUN_STOMACH);
-    
-                            //Switch to c'thun model
-                            me->InterruptNonMeleeSpells(false);
-                            DoCast(me, SPELL_TRANSFORM, false);
-                            me->SetFullHealth();
-    
-                            me->SetVisible(true);
-                            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE);
-    
-                            //Emerging phase
-                            //AttackStart(Unit::GetUnit(*me, HoldpPlayer));
-                            DoZoneInCombat();
-    
-                            //Place all units in threat list on outside of stomach
-                            Stomach_Map.clear();
-    
-                            for (ThreatReference const* ref : me->GetThreatManager().GetUnsortedThreatList())
-                                Stomach_Map[ref->GetVictim()->GetGUID()] = false;   //Outside stomach
-    
-                            //Spawn 2 flesh tentacles
-                            FleshTentaclesKilled = 0;
-    
-                            //Spawn flesh tentacle
-                            for (uint8 i = 0; i < 2; i++)
-                            {
-                                Creature* spawned = me->SummonCreature(NPC_FLESH_TENTACLE, FleshTentaclePos[i], TEMPSUMMON_CORPSE_DESPAWN);
-                                if (!spawned)
-                                    ++FleshTentaclesKilled;
-                            }
-    
-                            PhaseTimer = 0;
-                        } else PhaseTimer -= diff;
-    
-                        break;
-    
-                    //Body Phase
-                    case PHASE_CTHUN_STOMACH:
-                        //Remove Target field
-                        me->SetTarget(ObjectGuid::Empty);
-    
-                        //Weaken
-                        if (FleshTentaclesKilled > 1)
-                        {
-                            instance->SetData(DATA_CTHUN_PHASE, PHASE_CTHUN_WEAK);
-    
-                            Talk(EMOTE_WEAKENED);
-                            PhaseTimer = 45000;
-    
-                            DoCast(me, SPELL_PURPLE_COLORATION, true);
-    
-                            std::unordered_map<ObjectGuid, bool>::iterator i = Stomach_Map.begin();
-    
-                            //Kick all players out of stomach
-                            while (i != Stomach_Map.end())
-                            {
-                                //Check for valid player
-                                Unit* unit = Unit::GetUnit(*me, i->first);
-    
-                                //Only move units in stomach
-                                if (unit && i->second == true)
-                                {
-                                    //Teleport each player out
-                                    DoTeleportPlayer(unit, me->GetPositionX(), me->GetPositionY(), me->GetPositionZ()+10, float(rand()%6));
-    
-                                    //Cast knockback on them
-                                    DoCast(unit, SPELL_EXIT_STOMACH_KNOCKBACK, true);
-    
-                                    //Remove the acid debuff
-                                    unit->RemoveAurasDueToSpell(SPELL_DIGESTIVE_ACID);
-    
-                                    i->second = false;
-                                }
-                                ++i;
-                            }
-    
-                            return;
-                        }
-    
-                        //Stomach acid
-                        if (StomachAcidTimer <= diff)
-                        {
-                            //Apply aura to all players in stomach
-                            std::unordered_map<ObjectGuid, bool>::iterator i = Stomach_Map.begin();
-    
-                            while (i != Stomach_Map.end())
-                            {
-                                //Check for valid player
-                                Unit* unit = Unit::GetUnit(*me, i->first);
-    
-                                //Only apply to units in stomach
-                                if (unit && i->second == true)
-                                {
-                                    //Cast digestive acid on them
-                                    DoCast(unit, SPELL_DIGESTIVE_ACID, true);
-    
-                                    //Check if player should be kicked from stomach
-                                    if (unit->IsWithinDist3d(&KickPos, 15.0f))
-                                    {
-                                        //Teleport each player out
-                                        DoTeleportPlayer(unit, me->GetPositionX(), me->GetPositionY(), me->GetPositionZ()+10, float(rand()%6));
-    
-                                        //Cast knockback on them
-                                        DoCast(unit, SPELL_EXIT_STOMACH_KNOCKBACK, true);
-    
-                                        //Remove the acid debuff
-                                        unit->RemoveAurasDueToSpell(SPELL_DIGESTIVE_ACID);
-    
-                                        i->second = false;
-                                    }
-                                }
-                                ++i;
-                            }
-    
-                            StomachAcidTimer = 4000;
-                        } else StomachAcidTimer -= diff;
-    
-                        //Stomach Enter Timer
-                        if (StomachEnterTimer <= diff)
-                        {
-                            if (Unit* target = SelectRandomNotStomach())
-                            {
-                                //Set target in stomach
-                                Stomach_Map[target->GetGUID()] = true;
-                                target->InterruptNonMeleeSpells(false);
-                                target->CastSpell(target, SPELL_MOUTH_TENTACLE, true, NULL, NULL, me->GetGUID());
-                                StomachEnterTarget = target->GetGUID();
-                                StomachEnterVisTimer = 3800;
-                            }
-    
-                            StomachEnterTimer = 13800;
-                        } else StomachEnterTimer -= diff;
-    
-                        if (StomachEnterVisTimer && StomachEnterTarget)
-                        {
-                            if (StomachEnterVisTimer <= diff)
-                            {
-                                //Check for valid player
-                                Unit* unit = Unit::GetUnit(*me, StomachEnterTarget);
-    
-                                if (unit)
-                                {
-                                    DoTeleportPlayer(unit, STOMACH_X, STOMACH_Y, STOMACH_Z, STOMACH_O);
-                                }
-    
-                                StomachEnterTarget = ObjectGuid::Empty;
-                                StomachEnterVisTimer = 0;
-                            } else StomachEnterVisTimer -= diff;
-                        }
-    
-                        //GientClawTentacleTimer
-                        if (GiantClawTentacleTimer <= diff)
-                        {
-                            if (Unit* target = SelectRandomNotStomach())
-                            {
-                                //Spawn claw tentacle on the random target
-                                if (Creature* spawned = me->SummonCreature(NPC_GIANT_CLAW_TENTACLE, *target, TEMPSUMMON_CORPSE_DESPAWN, 500ms))
-                                    if (spawned->AI())
-                                        spawned->AI()->AttackStart(target);
-                            }
-    
-                            //One giant claw tentacle every minute
-                            GiantClawTentacleTimer = 60000;
-                        } else GiantClawTentacleTimer -= diff;
-    
-                        //GiantEyeTentacleTimer
-                        if (GiantEyeTentacleTimer <= diff)
-                        {
-                            if (Unit* target = SelectRandomNotStomach())
-                            {
-                                //Spawn claw tentacle on the random target
-                                if (Creature* spawned = me->SummonCreature(NPC_GIANT_EYE_TENTACLE, *target, TEMPSUMMON_CORPSE_DESPAWN, 500ms))
-                                    if (spawned->AI())
-                                        spawned->AI()->AttackStart(target);
-                            }
-    
-                            //One giant eye tentacle every minute
-                            GiantEyeTentacleTimer = 60000;
-                        } else GiantEyeTentacleTimer -= diff;
-    
-                        break;
-    
-                    //Weakened state
-                    case PHASE_CTHUN_WEAK:
-                        //PhaseTimer
-                        if (PhaseTimer <= diff)
-                        {
-                            //Switch
-                            instance->SetData(DATA_CTHUN_PHASE, PHASE_CTHUN_STOMACH);
-    
-                            //Remove purple coloration
-                            me->RemoveAurasDueToSpell(SPELL_PURPLE_COLORATION);
-    
-                            //Spawn 2 flesh tentacles
-                            FleshTentaclesKilled = 0;
-    
-                            //Spawn flesh tentacle
-                            for (uint8 i = 0; i < 2; i++)
-                            {
-                                Creature* spawned = me->SummonCreature(NPC_FLESH_TENTACLE, FleshTentaclePos[i], TEMPSUMMON_CORPSE_DESPAWN);
-                                if (!spawned)
-                                    ++FleshTentaclesKilled;
-                            }
-    
-                            PhaseTimer = 0;
-                        } else PhaseTimer -= diff;
-    
-                        break;
-                }
-            }
-    
-            void JustDied(Unit* /*killer*/) override
-            {
-                if (instance)
-                    instance->SetData(DATA_CTHUN_PHASE, PHASE_CTHUN_DONE);
+    }
 
-                _JustDied();
-            }
-    
-            void DamageTaken(Unit* /*done_by*/, uint32 &damage) override
-            {
-                //No instance
-                if (!instance)
-                    return;
-    
-                switch (instance->GetData(DATA_CTHUN_PHASE))
-                {
-                    case PHASE_CTHUN_STOMACH:
-                        //Not weakened so reduce damage by 99%
-                        damage /= 100;
-                        if (damage == 0)
-                            damage = 1;
-    
-                        //Prevent death in non-weakened state
-                        if (damage >= me->GetHealth())
-                            damage = 0;
-    
-                        return;
-    
-                    case PHASE_CTHUN_WEAK:
-                        //Weakened - takes normal damage
-                        return;
-    
-                    default:
-                        damage = 0;
-                        break;
-                }
-            }
-    
-            void DoAction(int32 param) override
-            {
-                switch (param)
-                {
-                    case ACTION_FLESH_TENTACLE_KILLED:
-                        ++FleshTentaclesKilled;
-                        break;
-                }
-            }
-        };  
-};
+    void JustSummoned(Creature* summon) override
+    {
+        summons.Summon(summon);
+        if (summon->GetEntry() == NPC_EYE_TENTACLE || summon->GetEntry() == NPC_CLAW_TENTACLE)
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, IsTargetOutside))
+                summon->AI()->AttackStart(target);
+    }
 
-class npc_eye_tentacle : public CreatureScript
-{
-    public:
-        npc_eye_tentacle() : CreatureScript("npc_eye_tentacle") { }
-    
-        CreatureAI* GetAI(Creature* creature) const override
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        if (_dead)
         {
-            return new eye_tentacleAI(creature);
+            damage = 0;
+            return;
         }
-    
-        struct eye_tentacleAI : public ScriptedAI
+
+        if (damage < me->GetHealth())
+            return;
+
+        // the eye does not die, C'Thun takes over
+        damage = 0;
+        _dead = true;
+        scheduler.CancelAll();
+        me->InterruptNonMeleeSpells(false);
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE);
+        me->SetReactState(REACT_PASSIVE);
+        me->AttackStop();
+        me->SetTarget(ObjectGuid::Empty);
+        me->RemoveAllAuras();
+        me->SetHealth(1);
+
+        if (Creature* cthun = GetTempleCreature(instance, DATA_CTHUN))
+            cthun->AI()->DoAction(ACTION_START_PHASE_TWO);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_dead || !UpdateVictim())
+            return;
+
+        scheduler.Update(diff);
+    }
+
+private:
+    void StartBeamPhase(bool pull)
+    {
+        me->SetReactState(REACT_AGGRESSIVE);
+
+        // the player who came in first gets the first three beams
+        scheduler.Schedule(pull ? 3s : 5s, [this, pull](TaskContext context)
         {
-            eye_tentacleAI(Creature* creature) : ScriptedAI(creature)
+            Unit* target = nullptr;
+            if (pull && context.GetRepeatCounter() < 3)
+                target = ObjectAccessor::GetUnit(*me, _firstTarget);
+            if (!target || !target->IsAlive())
+                target = SelectTarget(SELECT_TARGET_RANDOM, 0, IsTargetOutside);
+            if (target)
             {
-                if (Creature* pPortal = me->SummonCreature(NPC_SMALL_PORTAL, *me, TEMPSUMMON_CORPSE_DESPAWN))
-                {
-                    pPortal->SetReactState(REACT_PASSIVE);
-                    Portal = pPortal->GetGUID();
-                }
-    
-                SetCombatMovement(false);
+                me->SetTarget(target->GetGUID());
+                DoCast(target, SPELL_GREEN_BEAM);
+                _glareAngle = me->GetAngle(target);
             }
-    
-            uint32 MindflayTimer;
-            uint32 KillSelfTimer;
-            ObjectGuid Portal;
-    
-            void JustDied(Unit* /*killer*/) override
+            context.Repeat(3s);
+        });
+        scheduler.Schedule(8s, [this](TaskContext context)
+        {
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, IsTargetOutside))
+                me->SummonCreature(NPC_CLAW_TENTACLE, *target, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 5s);
+            context.Repeat(8s);
+        });
+        scheduler.Schedule(45s, [this](TaskContext /*context*/)
+        {
+            DoAction(ACTION_SPAWN_EYE_TENTACLES);
+        });
+        scheduler.Schedule(46s, [this](TaskContext /*context*/)
+        {
+            StartGlarePhase();
+        });
+    }
+
+    void StartGlarePhase()
+    {
+        scheduler.CancelAll();
+        me->InterruptNonMeleeSpells(false);
+        me->SetReactState(REACT_PASSIVE);
+        me->SetTarget(ObjectGuid::Empty);
+        me->StopMoving();
+        DoCastSelf(SPELL_FREEZE_ANIM, true);
+        _glareClockwise = urand(0, 1) != 0;
+
+        scheduler.Schedule(1s, [this](TaskContext /*context*/)
+        {
+            DoCastSelf(SPELL_RED_COLORATION, true);
+            me->SetFacingTo(_glareAngle);
+        });
+        scheduler.Schedule(4s, [this](TaskContext context)
+        {
+            uint32 const tick = context.GetRepeatCounter();
+            float const angle = Position::NormalizeOrientation(_glareAngle + (_glareClockwise ? 1.0f : -1.0f) * tick * float(M_PI) / MAX_DARK_GLARE_TICKS);
+            me->SetTarget(ObjectGuid::Empty);
+            me->SetFacingTo(angle);
+            me->SetOrientation(angle);
+            DoCastSelf(SPELL_DARK_GLARE);
+
+            if (tick + 1 < MAX_DARK_GLARE_TICKS)
             {
-                if (Unit* p = Unit::GetUnit(*me, Portal))
-                    p->Kill(p);
+                context.Repeat(1s);
+                return;
             }
-    
-            void Reset() override
-            {
-                //Mind flay half a second after we spawn
-                MindflayTimer = 500;
-    
-                //This prevents eyes from overlapping
-                KillSelfTimer = 35000;
-            }
-    
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                DoZoneInCombat();
-            }
-    
-            void UpdateAI(uint32 diff) override
-            {
-                //Check if we have a target
-                if (!UpdateVictim())
-                    return;
-    
-                //KillSelfTimer
-                if (KillSelfTimer <= diff)
-                {
-                    me->Kill(me);
-                    return;
-                } else KillSelfTimer -= diff;
-    
-                //MindflayTimer
-                if (MindflayTimer <= diff)
-                {
-                    Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0);
-                    if (target && !target->HasAura(SPELL_DIGESTIVE_ACID))
-                        DoCast(target, SPELL_MIND_FLAY);
-    
-                    //Mindflay every 10 seconds
-                    MindflayTimer = 10000;
-                } else MindflayTimer -= diff;
-            }
-        };  
+
+            me->RemoveAurasDueToSpell(SPELL_RED_COLORATION);
+            me->RemoveAurasDueToSpell(SPELL_FREEZE_ANIM);
+            StartBeamPhase(false);
+        });
+    }
+
+    bool _dead;
+    float _glareAngle = 0.0f;
+    bool _glareClockwise = false;
+    uint8 _tentacleGroup = 0;
+    ObjectGuid _firstTarget;
 };
 
-class npc_claw_tentacle : public CreatureScript
+// 15727 - C'Thun
+struct boss_cthun : public BossAI
 {
-    public:
-        npc_claw_tentacle() : CreatureScript("npc_claw_tentacle") { }
-    
-        CreatureAI* GetAI(Creature* creature) const override
+    boss_cthun(Creature* creature) : BossAI(creature, DATA_CTHUN), _whisperTimer(90000), _stomachTimer(1000), _acidTimer(5000), _fleshTentaclesKilled(0), _weakened(false)
+    {
+        SetCombatMovement(false);
+    }
+
+    void Reset() override
+    {
+        _Reset();
+        _whisperTimer = 90000;
+        _fleshTentaclesKilled = 0;
+        _weakened = false;
+        me->RemoveAurasDueToSpell(SPELL_TRANSFORM);
+        me->RemoveAurasDueToSpell(SPELL_PURPLE_COLORATION);
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE);
+        me->SetVisible(false);
+    }
+
+    void EnterEvadeMode(EvadeReason why) override
+    {
+        EmptyStomach();
+        BossAI::EnterEvadeMode(why);
+        if (Creature* eye = GetTempleCreature(instance, DATA_EYE_OF_CTHUN))
+            eye->AI()->DoAction(ACTION_RESET_EYE);
+    }
+
+    void DoAction(int32 action) override
+    {
+        if (action != ACTION_START_PHASE_TWO)
+            return;
+
+        me->SetVisible(true);
+        DoCastSelf(SPELL_TRANSFORM, true);
+        DoZoneInCombat(me, 200.0f);
+        instance->SetBossState(DATA_CTHUN, IN_PROGRESS);
+
+        scheduler.CancelAll();
+        scheduler.Schedule(3s, [this](TaskContext /*context*/)
         {
-            return new claw_tentacleAI(creature);
+            if (Creature* eye = GetTempleCreature(instance, DATA_EYE_OF_CTHUN))
+                eye->SetVisible(false);
+
+            DoCastSelf(SPELL_TRANSFORM, true);
+            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE);
+            DoZoneInCombat(me, 200.0f);
+            Harden();
+        });
+    }
+
+    // the eye's fight goes on: no second pull
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        me->setActive(true, ActiveFlags::InCombat);
+    }
+
+    void JustSummoned(Creature* summon) override
+    {
+        summons.Summon(summon);
+        if (summon->GetEntry() == NPC_GIANT_CLAW_TENTACLE || summon->GetEntry() == NPC_GIANT_EYE_TENTACLE)
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, IsTargetOutside))
+                summon->AI()->AttackStart(target);
+    }
+
+    void SummonedCreatureDies(Creature* summon, Unit* /*killer*/) override
+    {
+        if (summon->GetEntry() != NPC_FLESH_TENTACLE || !me->IsInCombat())
+            return;
+
+        summon->CastSpell(summon, SPELL_ROCKY_GROUND_IMPACT, true);
+        if (++_fleshTentaclesKilled < 2)
+            return;
+
+        // weakened for 45 seconds, and he throws up
+        _weakened = true;
+        scheduler.CancelAll();
+        Talk(EMOTE_WEAKENED);
+        DoCastSelf(SPELL_PURPLE_COLORATION, true);
+        EmptyStomach();
+        scheduler.Schedule(45s, [this](TaskContext /*context*/)
+        {
+            Harden();
+        });
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        // Carapace of C'Thun (26156), a server-side spell that 5.4.8 does not have
+        if (!_weakened && damage)
+            damage = std::max<uint32>(1, damage / 100);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        EmptyStomach();
+        _JustDied();
+
+        if (Creature* portal = me->FindNearestCreature(NPC_CTHUN_PORTAL, 10.0f))
+            portal->DespawnOrUnsummon();
+        if (Creature* eye = GetTempleCreature(instance, DATA_EYE_OF_CTHUN))
+            eye->DespawnOrUnsummon();
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+        {
+            Whisper(diff);
+            return;
         }
-    
-        struct claw_tentacleAI : public ScriptedAI
+
+        me->SetTarget(ObjectGuid::Empty);
+        UpdateStomach(diff);
+        scheduler.Update(diff);
+    }
+
+private:
+    template <class T> void ForEachPlayer(T const& function)
+    {
+        Map::PlayerList const& players = me->GetMap()->GetPlayers();
+        for (Map::PlayerList::const_iterator itr = players.begin(); itr != players.end(); ++itr)
+            if (Player* player = itr->GetSource())
+                function(player);
+    }
+
+    // C'Thun whispers to everybody in the temple, every 90 to 300 seconds
+    void Whisper(uint32 diff)
+    {
+        if (_whisperTimer > diff)
         {
-            claw_tentacleAI(Creature* creature) : ScriptedAI(creature)
+            _whisperTimer -= diff;
+            return;
+        }
+
+        _whisperTimer = urand(90000, 300000);
+        ForEachPlayer([](Player* player) { player->PlayDirectSound(RANDOM_SOUND_WHISPER, player); });
+    }
+
+    void Harden()
+    {
+        _weakened = false;
+        _fleshTentaclesKilled = 0;
+        me->RemoveAurasDueToSpell(SPELL_PURPLE_COLORATION);
+        for (Position const& position : FleshTentaclePos)
+            me->SummonCreature(NPC_FLESH_TENTACLE, position, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 5s);
+
+        scheduler.Schedule(13800ms, [this](TaskContext context)
+        {
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, IsTargetOutside))
             {
-                SetCombatMovement(false);
-    
-                if (Creature* pPortal = me->SummonCreature(NPC_SMALL_PORTAL, *me, TEMPSUMMON_CORPSE_DESPAWN))
+                ObjectGuid const guid = target->GetGUID();
+                target->InterruptNonMeleeSpells(false);
+                target->CastSpell(target, SPELL_MOUTH_TENTACLE, true);
+                context.Schedule(3800ms, [this, guid](TaskContext /*swallow*/)
                 {
-                    pPortal->SetReactState(REACT_PASSIVE);
-                    Portal = pPortal->GetGUID();
-                }
-            }
-    
-            uint32 GroundRuptureTimer;
-            uint32 HamstringTimer;
-            uint32 EvadeTimer;
-            ObjectGuid Portal;
-    
-            void JustDied(Unit* /*killer*/) override
-            {
-                if (Unit* p = Unit::GetUnit(*me, Portal))
-                    p->Kill(p);
-            }
-    
-            void Reset() override
-            {
-                //First rupture should happen half a second after we spawn
-                GroundRuptureTimer = 500;
-                HamstringTimer = 2000;
-                EvadeTimer = 5000;
-            }
-    
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                DoZoneInCombat();
-            }
-    
-            void UpdateAI(uint32 diff) override
-            {
-                //Check if we have a target
-                if (!UpdateVictim())
-                    return;
-    
-                //EvadeTimer
-                if (!me->IsWithinMeleeRange(me->GetVictim()))
-                {
-                    if (EvadeTimer <= diff)
-                    {
-                        if (Unit* p = Unit::GetUnit(*me, Portal))
-                            p->Kill(p);
-    
-                        //Dissapear and reappear at new position
-                        me->SetVisible(false);
-    
-                        Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0);
-                        if (!target)
+                    if (Player* player = ObjectAccessor::GetPlayer(*me, guid))
+                        if (player->IsAlive())
                         {
-                            me->Kill(me);
-                            return;
+                            player->RemoveAurasDueToSpell(SPELL_MIND_FLAY);
+                            DoTeleportPlayer(player, StomachPosition.GetPositionX(), StomachPosition.GetPositionY(), StomachPosition.GetPositionZ(), StomachPosition.GetOrientation());
                         }
-    
-                        if (!target->HasAura(SPELL_DIGESTIVE_ACID))
-                        {
-                            me->SetPosition(target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), 0);
-                            if (Creature* pPortal = me->SummonCreature(NPC_SMALL_PORTAL, *me, TEMPSUMMON_CORPSE_DESPAWN))
-                            {
-                                pPortal->SetReactState(REACT_PASSIVE);
-                                Portal = pPortal->GetGUID();
-                            }
-    
-                            GroundRuptureTimer = 500;
-                            HamstringTimer = 2000;
-                            EvadeTimer = 5000;
-                            AttackStart(target);
-                        }
-    
-                        me->SetVisible(true);
-                    } else EvadeTimer -= diff;
-                }
-    
-                //GroundRuptureTimer
-                if (GroundRuptureTimer <= diff)
-                {
-                    DoCastVictim(SPELL_GROUND_RUPTURE);
-                    GroundRuptureTimer = 30000;
-                } else GroundRuptureTimer -= diff;
-    
-                //HamstringTimer
-                if (HamstringTimer <= diff)
-                {
-                    DoCastVictim(SPELL_HAMSTRING);
-                    HamstringTimer = 5000;
-                } else HamstringTimer -= diff;
-    
-                DoMeleeAttackIfReady();
+                });
             }
-        }; 
+            context.Repeat(13800ms);
+        });
+        scheduler.Schedule(30s, [this](TaskContext context)
+        {
+            if (Creature* eye = GetTempleCreature(instance, DATA_EYE_OF_CTHUN))
+                eye->AI()->DoAction(ACTION_SPAWN_EYE_TENTACLES);
+            context.Repeat(30s);
+        });
+        scheduler.Schedule(8s, [this](TaskContext context)
+        {
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, IsTargetOutside))
+                me->SummonCreature(NPC_GIANT_CLAW_TENTACLE, *target, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 5s);
+            context.Repeat(1min);
+        });
+        scheduler.Schedule(38s, [this](TaskContext context)
+        {
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, IsTargetOutside))
+                me->SummonCreature(NPC_GIANT_EYE_TENTACLE, *target, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 5s);
+            context.Repeat(1min);
+        });
+    }
+
+    // The acid stacks up on everybody inside; the ledge at the end of the stomach leads out
+    void UpdateStomach(uint32 diff)
+    {
+        bool const acid = _acidTimer <= diff;
+        _acidTimer = acid ? 5000 : _acidTimer - diff;
+
+        if (_stomachTimer > diff)
+            _stomachTimer -= diff;
+        else
+        {
+            _stomachTimer = 1000;
+            ForEachPlayer([this](Player* player)
+            {
+                if (player->IsAlive() && IsInStomach(player) && player->GetExactDist(&StomachExit) < 10.0f)
+                    SpitOut(player);
+            });
+        }
+
+        if (acid)
+            ForEachPlayer([this](Player* player)
+            {
+                if (player->IsAlive() && !player->IsGameMaster() && IsInStomach(player) && player->IsWithinDist2d(me, 100.0f))
+                    DoCast(player, SPELL_DIGESTIVE_ACID, true);
+            });
+    }
+
+    void SpitOut(Player* player)
+    {
+        player->RemoveAurasDueToSpell(SPELL_DIGESTIVE_ACID);
+        DoTeleportPlayer(player, me->GetPositionX(), me->GetPositionY(), me->GetPositionZ() + 10.0f, frand(0.0f, 6.28f));
+        if (me->IsAlive())
+            DoCast(player, SPELL_SPIT_OUT, true);
+    }
+
+    void EmptyStomach()
+    {
+        ForEachPlayer([this](Player* player)
+        {
+            if (player->IsAlive() && IsInStomach(player) && player->IsWithinDist2d(me, 100.0f))
+                SpitOut(player);
+        });
+    }
+
+    uint32 _whisperTimer;
+    uint32 _stomachTimer;
+    uint32 _acidTimer;
+    uint8 _fleshTentaclesKilled;
+    bool _weakened;
 };
 
-class npc_giant_claw_tentacle : public CreatureScript
+// Every tentacle breaks the ground open and stands on a portal that goes away with it
+struct cthun_tentacleAI : public ScriptedAI
 {
-    public:
-        npc_giant_claw_tentacle() : CreatureScript("npc_giant_claw_tentacle") { }
-    
-        CreatureAI* GetAI(Creature* creature) const override
+    cthun_tentacleAI(Creature* creature, uint32 portal, uint32 rupture) : ScriptedAI(creature), _portalEntry(portal)
+    {
+        SetCombatMovement(false);
+        OpenPortal();
+
+        _scheduler.Schedule(500ms, [this, rupture](TaskContext /*context*/)
         {
-            return new giant_claw_tentacleAI(creature);
-        }
-    
-        struct giant_claw_tentacleAI : public ScriptedAI
-        {
-            giant_claw_tentacleAI(Creature* creature) : ScriptedAI(creature)
-            {
-                SetCombatMovement(false);
-    
-                if (Creature* pPortal = me->SummonCreature(NPC_GIANT_PORTAL, *me, TEMPSUMMON_CORPSE_DESPAWN))
-                {
-                    pPortal->SetReactState(REACT_PASSIVE);
-                    Portal = pPortal->GetGUID();
-                }
-            }
-    
-            uint32 GroundRuptureTimer;
-            uint32 ThrashTimer;
-            uint32 HamstringTimer;
-            uint32 EvadeTimer;
-            ObjectGuid Portal;
-    
-            void JustDied(Unit* /*killer*/) override
-            {
-                if (Unit* p = Unit::GetUnit(*me, Portal))
-                    p->Kill(p);
-            }
-    
-            void Reset() override
-            {
-                //First rupture should happen half a second after we spawn
-                GroundRuptureTimer = 500;
-                HamstringTimer = 2000;
-                ThrashTimer = 5000;
-                EvadeTimer = 5000;
-            }
-    
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                DoZoneInCombat();
-            }
-    
-            void UpdateAI(uint32 diff) override
-            {
-                //Check if we have a target
-                if (!UpdateVictim())
-                    return;
-    
-                //EvadeTimer
-                if (!me->IsWithinMeleeRange(me->GetVictim()))
-                {
-                    if (EvadeTimer <= diff)
-                    {
-                        if (Unit* p = Unit::GetUnit(*me, Portal))
-                            p->Kill(p);
-    
-                        //Dissapear and reappear at new position
-                        me->SetVisible(false);
-    
-                        Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0);
-                        if (!target)
-                        {
-                            me->Kill(me);
-                            return;
-                        }
-    
-                        if (!target->HasAura(SPELL_DIGESTIVE_ACID))
-                        {
-                            me->SetPosition(target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), 0);
-                            if (Creature* pPortal = me->SummonCreature(NPC_GIANT_PORTAL, *me, TEMPSUMMON_CORPSE_DESPAWN))
-                            {
-                                pPortal->SetReactState(REACT_PASSIVE);
-                                Portal = pPortal->GetGUID();
-                            }
-    
-                            GroundRuptureTimer = 500;
-                            HamstringTimer = 2000;
-                            ThrashTimer = 5000;
-                            EvadeTimer = 5000;
-                            AttackStart(target);
-                        }
-                        me->SetVisible(true);
-                    } else EvadeTimer -= diff;
-                }
-    
-                //GroundRuptureTimer
-                if (GroundRuptureTimer <= diff)
-                {
-                    DoCastVictim(SPELL_GROUND_RUPTURE);
-                    GroundRuptureTimer = 30000;
-                } else GroundRuptureTimer -= diff;
-    
-                //ThrashTimer
-                if (ThrashTimer <= diff)
-                {
-                    DoCastVictim(SPELL_THRASH);
-                    ThrashTimer = 10000;
-                } else ThrashTimer -= diff;
-    
-                //HamstringTimer
-                if (HamstringTimer <= diff)
-                {
-                    DoCastVictim(SPELL_HAMSTRING);
-                    HamstringTimer = 10000;
-                } else HamstringTimer -= diff;
-    
-                DoMeleeAttackIfReady();
-            }
-        };  
+            DoCastAOE(rupture, true);
+        });
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        ClosePortal();
+    }
+
+    // the raid is dead or gone; C'Thun's reset removes the tentacles
+    void EnterEvadeMode(EvadeReason /*why*/) override
+    {
+        ClosePortal();
+        me->DespawnOrUnsummon();
+    }
+
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        DoZoneInCombat(me, 200.0f);
+        ScheduleTasks();
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
+
+        if (UpdateVictim() && _melee)
+            DoMeleeAttackIfReady();
+    }
+
+protected:
+    virtual void ScheduleTasks() { }
+
+    void OpenPortal()
+    {
+        Creature* portal = me->SummonCreature(_portalEntry, *me, TEMPSUMMON_CORPSE_DESPAWN);
+        if (!portal)
+            return;
+
+        portal->SetReactState(REACT_PASSIVE);
+        _portalGUID = portal->GetGUID();
+
+        // let the boss clean it up after a wipe
+        if (TempSummon* summon = me->ToTempSummon())
+            if (Unit* summoner = summon->GetSummoner())
+                if (Creature* boss = summoner->ToCreature())
+                    boss->AI()->JustSummoned(portal);
+    }
+
+    void ClosePortal()
+    {
+        if (Creature* portal = ObjectAccessor::GetCreature(*me, _portalGUID))
+            portal->DespawnOrUnsummon();
+        _portalGUID = ObjectGuid::Empty;
+    }
+
+    TaskScheduler _scheduler;
+    ObjectGuid _portalGUID;
+    uint32 _portalEntry;
+    bool _melee = false;
 };
 
-class npc_giant_eye_tentacle : public CreatureScript
+// 15726 - Eye Tentacle
+struct npc_eye_tentacle : public cthun_tentacleAI
 {
-    public:
-        npc_giant_eye_tentacle() : CreatureScript("npc_giant_eye_tentacle") { }
-    
-        CreatureAI* GetAI(Creature* creature) const override
+    npc_eye_tentacle(Creature* creature) : cthun_tentacleAI(creature, NPC_SMALL_PORTAL, SPELL_GROUND_RUPTURE) { }
+
+    void ScheduleTasks() override
+    {
+        _scheduler.Schedule(1s, 5s, [this](TaskContext context)
         {
-            return new giant_eye_tentacleAI(creature);
-        }
-    
-        struct giant_eye_tentacleAI : public ScriptedAI
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, IsTargetOutside))
+                DoCast(target, SPELL_MIND_FLAY);
+            context.Repeat(10s, 15s);
+        });
+    }
+};
+
+// 15725 - Claw Tentacle
+struct npc_claw_tentacle : public cthun_tentacleAI
+{
+    npc_claw_tentacle(Creature* creature) : cthun_tentacleAI(creature, NPC_SMALL_PORTAL, SPELL_GROUND_RUPTURE)
+    {
+        _melee = true;
+    }
+
+    void ScheduleTasks() override
+    {
+        _scheduler.Schedule(2s, [this](TaskContext context)
         {
-            giant_eye_tentacleAI(Creature* creature) : ScriptedAI(creature)
+            DoCastVictim(SPELL_HAMSTRING);
+            context.Repeat(5s);
+        });
+    }
+};
+
+// 15728 - Giant Claw Tentacle: goes under when nobody is in reach, and comes back up below another player
+struct npc_giant_claw_tentacle : public cthun_tentacleAI
+{
+    npc_giant_claw_tentacle(Creature* creature) : cthun_tentacleAI(creature, NPC_GIANT_PORTAL, SPELL_MASSIVE_GROUND_RUPTURE) { }
+
+    void ScheduleTasks() override
+    {
+        _scheduler.Schedule(10s, [this](TaskContext context)
+        {
+            Unit* victim = me->GetVictim();
+            if (!victim || !me->IsWithinMeleeRange(victim))
             {
-                SetCombatMovement(false);
-    
-                if (Creature* pPortal = me->SummonCreature(NPC_GIANT_PORTAL, *me, TEMPSUMMON_CORPSE_DESPAWN))
+                if (Unit* target = SelectTarget(SELECT_TARGET_NEAREST, 0, NOMINAL_MELEE_RANGE, true))
+                    AttackStart(target);
+                else
                 {
-                    pPortal->SetReactState(REACT_PASSIVE);
-                    Portal = pPortal->GetGUID();
+                    Submerge();
+                    return;
                 }
             }
-    
-            uint32 BeamTimer;
-            ObjectGuid Portal;
-    
-            void JustDied(Unit* /*killer*/) override
-            {
-                if (Unit* p = Unit::GetUnit(*me, Portal))
-                    p->Kill(p);
-            }
-    
-            void Reset() override
-            {
-                //Green Beam half a second after we spawn
-                BeamTimer = 500;
-            }
-    
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                DoZoneInCombat();
-            }
-    
-            void UpdateAI(uint32 diff) override
-            {
-                //Check if we have a target
-                if (!UpdateVictim())
-                    return;
-    
-                //BeamTimer
-                if (BeamTimer <= diff)
-                {
-                    Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0);
-                    if (target && !target->HasAura(SPELL_DIGESTIVE_ACID))
-                        DoCast(target, SPELL_GREEN_BEAM);
-    
-                    //Beam every 2 seconds
-                    BeamTimer = 2100;
-                } else BeamTimer -= diff;
-            }
-        };   
+            context.Repeat(10s);
+        });
+        _scheduler.Schedule(2s, [this](TaskContext context)
+        {
+            DoCastVictim(SPELL_HAMSTRING);
+            context.Repeat(10s);
+        });
+        _scheduler.Schedule(5s, [this](TaskContext context)
+        {
+            DoCastSelf(SPELL_THRASH);
+            context.Repeat(10s);
+        });
+        _scheduler.Schedule(3s, [this](TaskContext /*context*/)
+        {
+            _melee = true;
+        });
+    }
+
+private:
+    void Submerge()
+    {
+        _melee = false;
+        _scheduler.CancelAll();
+        ClosePortal();
+        DoCastSelf(SPELL_SUBMERGE_VISUAL, true);
+        me->SetFullHealth();
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE);
+        _scheduler.Schedule(5s, [this](TaskContext context)
+        {
+            if (!Emerge())
+                context.Repeat(5s);
+        });
+    }
+
+    bool Emerge()
+    {
+        Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, IsTargetOutside);
+        if (!target)
+            return false;
+
+        me->NearTeleportTo(target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), 0.0f);
+        OpenPortal();
+        me->RemoveAurasDueToSpell(SPELL_SUBMERGE_VISUAL);
+        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE);
+        DoCastSelf(SPELL_BIRTH, true);
+        DoCastAOE(SPELL_MASSIVE_GROUND_RUPTURE, true);
+        AttackStart(target);
+        ScheduleTasks();
+        return true;
+    }
 };
 
-class npc_giant_flesh_tentacle : public CreatureScript
+// 15334 - Giant Eye Tentacle
+struct npc_giant_eye_tentacle : public cthun_tentacleAI
 {
-    public:
-        npc_giant_flesh_tentacle() : CreatureScript("npc_giant_flesh_tentacle") { }
-    
-        CreatureAI* GetAI(Creature* creature) const override
+    npc_giant_eye_tentacle(Creature* creature) : cthun_tentacleAI(creature, NPC_GIANT_PORTAL, SPELL_MASSIVE_GROUND_RUPTURE) { }
+
+    void ScheduleTasks() override
+    {
+        _scheduler.Schedule(1s, 5s, [this](TaskContext context)
         {
-            return new flesh_tentacleAI(creature);
-        }
-    
-        struct flesh_tentacleAI : public ScriptedAI
-        {
-            flesh_tentacleAI(Creature* creature) : ScriptedAI(creature)
-            {
-                SetCombatMovement(false);
-            }
-    
-            void JustDied(Unit* /*killer*/) override
-            {
-                if (TempSummon* summon = me->ToTempSummon())
-                    if (Unit* summoner = summon->GetSummoner())
-                        if (summoner->IsAIEnabled)
-                            summoner->GetAI()->DoAction(ACTION_FLESH_TENTACLE_KILLED);
-            }
-        }; 
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, IsTargetOutside))
+                DoCast(target, SPELL_GREEN_BEAM);
+            context.Repeat(2100ms);
+        });
+    }
 };
 
-//GetAIs
+// 15802 - Flesh Tentacle, in the stomach
+struct npc_giant_flesh_tentacle : public ScriptedAI
+{
+    npc_giant_flesh_tentacle(Creature* creature) : ScriptedAI(creature)
+    {
+        SetCombatMovement(false);
+    }
+};
+
+// 26029 - Dark Glare: a beam, not a cone
+class spell_cthun_dark_glare : public SpellScript
+{
+    PrepareSpellScript(spell_cthun_dark_glare);
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        Unit* caster = GetCaster();
+        targets.remove_if([caster](WorldObject* target) { return !caster->HasInLine(target, 5.0f); });
+    }
+
+    void Register() override
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_cthun_dark_glare::FilterTargets, EFFECT_ALL, TARGET_UNIT_CONE_ENEMY_24);
+    }
+};
+
+// 4036 - right on top of C'Thun: he throws everybody off
+class at_cthun_center : public AreaTriggerScript
+{
+public:
+    at_cthun_center() : AreaTriggerScript("at_cthun_center") { }
+
+    bool OnTrigger(Player* player, AreaTriggerEntry const* /*trigger*/) override
+    {
+        if (!player->IsGameMaster())
+            if (Creature* cthun = GetTempleCreature(player->GetInstanceScript(), DATA_CTHUN))
+                if (cthun->IsAlive())
+                    cthun->CastSpell(player, SPELL_SPIT_OUT, true);
+
+        return false;
+    }
+};
 
 void AddSC_boss_cthun()
 {
-    new boss_eye_of_cthun();
-    new boss_cthun();
-    new npc_eye_tentacle();
-    new npc_claw_tentacle();
-    new npc_giant_claw_tentacle();
-    new npc_giant_eye_tentacle();
-    new npc_giant_flesh_tentacle();
+    RegisterCreatureAI(boss_eye_of_cthun);
+    RegisterCreatureAI(boss_cthun);
+    RegisterCreatureAI(npc_eye_tentacle);
+    RegisterCreatureAI(npc_claw_tentacle);
+    RegisterCreatureAI(npc_giant_claw_tentacle);
+    RegisterCreatureAI(npc_giant_eye_tentacle);
+    RegisterCreatureAI(npc_giant_flesh_tentacle);
+    RegisterSpellScript(spell_cthun_dark_glare);
+    new at_cthun_center();
 }

@@ -1,5 +1,5 @@
 /*
-* This file is part of the Legends of Azeroth Pandaria Project. See THANKS file for Copyright information
+* This file is part of the Pandaria 5.4.8 Project. See THANKS file for Copyright information
 *
 * This program is free software; you can redistribute it and/or modify it
 * under the terms of the GNU General Public License as published by the
@@ -15,668 +15,435 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_Twinemperors
-SD%Complete: 95
-SDComment:
-SDCategory: Temple of Ahn'Qiraj
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "SpellScript.h"
+#include "Containers.h"
 #include "temple_of_ahnqiraj.h"
-#include "WorldPacket.h"
-#include "Item.h"
-#include "Spell.h"
 
 enum Spells
 {
+    // Both
+    SPELL_TWIN_TELEPORT           = 800,
+    SPELL_TWIN_TELEPORT_VISUAL    = 26638,
     SPELL_HEAL_BROTHER            = 7393,
-    SPELL_TWIN_TELEPORT           = 800,                     // CTRA watches for this spell to start its teleport timer
-    SPELL_TWIN_TELEPORT_VISUAL    = 26638,                  // visual
-    SPELL_EXPLODEBUG              = 804,
-    SPELL_MUTATE_BUG              = 802,
-    SPELL_BERSERK                 = 26662,
+
+    // Vek'lor
+    SPELL_SHADOW_BOLT             = 26006,
+    SPELL_BLIZZARD                = 26607,
+    SPELL_FRENZY                  = 27897,
+    SPELL_ARCANE_BURST            = 568,
+    SPELL_EXPLODE_BUG             = 804,
+
+    // Vek'nilash
     SPELL_UPPERCUT                = 26007,
     SPELL_UNBALANCING_STRIKE      = 26613,
-    SPELL_SHADOWBOLT              = 26006,
-    SPELL_BLIZZARD                = 26607,
-    SPELL_ARCANEBURST             = 568,
-};
+    SPELL_BERSERK                 = 27680,
+    SPELL_MUTATE_BUG              = 802,
 
-enum Sound
-{
-    SOUND_VL_AGGRO                = 8657,                    //8657 - Aggro - To Late
-    SOUND_VL_KILL                 = 8658,                    //8658 - Kill - You will not
-    SOUND_VL_DEATH                = 8659,                    //8659 - Death
-    SOUND_VN_DEATH                = 8660,                    //8660 - Death - Feel
-    SOUND_VN_AGGRO                = 8661,                    //8661 - Aggro - Let none
-    SOUND_VN_KILL                 = 8662,                    //8661 - Kill - your fate
-};
-
-enum Misc
-{
-    PULL_RANGE                    = 50,
-    ABUSE_BUG_RANGE               = 20,
-    VEKLOR_DIST                   = 20,                      // VL will not come to melee when attacking
-    TELEPORTTIME                  = 30000
-};
-
-enum Yells
-{
-    TALK_VEKLOR_INTRO_1    = 0,
-    TALK_VEKLOR_INTRO_2    = 1,
-    TALK_VEKHILASH_INTRO_1 = 0,
-    TALK_VEKHILASH_INTRO_2 = 1,
-    TALK_VEKLOR_DEATH      = 2,
-    TALK_VEKHILASH_DEATH   = 2,
+    // Bugs
+    SPELL_VIRULENT_POISON_PROC    = 22413
 };
 
 enum Actions
 {
-    ACTION_INTRO,
+    ACTION_START_INTRO            = 0,
+    ACTION_CANCEL_INTRO           = 1,
+    ACTION_AFTER_TELEPORT         = 2
 };
 
-struct boss_twinemperorsAI : public ScriptedAI
+enum Say
 {
-    boss_twinemperorsAI(Creature* creature): ScriptedAI(creature)
+    SAY_INTRO_0                   = 0,
+    SAY_INTRO_1                   = 1,
+    SAY_INTRO_2                   = 2,
+    SAY_KILL                      = 3,
+    SAY_DEATH                     = 4,
+    EMOTE_ENRAGE                  = 5,
+
+    EMOTE_MASTERS_EYE_AT          = 0
+};
+
+enum Misc
+{
+    SOUND_VK_AGGRO                = 8657,
+    SOUND_VN_AGGRO                = 8661,
+    FACTION_BUG_HOSTILE           = 16
+};
+
+static float const VeklorIntroOrientation    = 2.241519f;
+static float const VeknilashIntroOrientation = 1.144451f;
+static float const VeklorRange               = 30.0f;
+
+// The Twin Emperors share their health: what one of them loses, the other loses too
+struct boss_twinemperorsAI : public BossAI
+{
+    boss_twinemperorsAI(Creature* creature, bool veklor) : BossAI(creature, DATA_TWIN_EMPERORS),
+        _veklor(veklor), _introStarted(false), _introRunning(false), _evading(false)
     {
-        instance = creature->GetInstanceScript();
-        intro = false;
+        me->SetStandState(UNIT_STAND_STATE_KNEEL);
+        me->ApplySpellImmune(0, IMMUNITY_DAMAGE, veklor ? SPELL_SCHOOL_MASK_NORMAL : SPELL_SCHOOL_MASK_MAGIC, true);
     }
 
-    InstanceScript* instance;
-
-    uint32 Heal_Timer;
-    uint32 Teleport_Timer;
-    bool AfterTeleport;
-    uint32 AfterTeleportTimer;
-    bool DontYellWhenDead;
-    uint32 Abuse_Bug_Timer, BugsTimer;
-    bool tspellcasted;
-    bool intro;
-    uint32 EnrageTimer;
-
-    virtual bool IAmVeklor() = 0;
-    virtual void Reset() override = 0;
-    virtual void CastSpellOnBug(Creature* target) = 0;
-
-    void TwinReset()
+    Creature* GetTwin() const
     {
-        Heal_Timer = 0;                                     // first heal immediately when they get close together
-        Teleport_Timer = TELEPORTTIME;
-        AfterTeleport = false;
-        tspellcasted = false;
-        AfterTeleportTimer = 0;
-        Abuse_Bug_Timer = urand(10000, 17000);
-        BugsTimer = 2000;
-        me->ClearUnitState(UNIT_STATE_STUNNED);
-        DontYellWhenDead = false;
-        EnrageTimer = 15*60000;
+        return GetTempleCreature(instance, _veklor ? DATA_VEKNILASH : DATA_VEKLOR);
     }
 
-    Creature* GetOtherBoss()
+    void Reset() override
     {
-        if (instance)
-            return Unit::GetCreature(*me, instance->GetGuidData(IAmVeklor() ? NPC_VEKNILASH : NPC_VEKLOR));
-        else
-            return NULL;
+        _Reset();
+        _introRunning = false;
+        me->SetReactState(REACT_AGGRESSIVE);
+        me->SetControlled(false, UNIT_STATE_ROOT);
     }
 
-    void DamageTaken(Unit* /*done_by*/, uint32 &damage) override
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
     {
-        Unit* pOtherBoss = GetOtherBoss();
-        if (pOtherBoss)
-        {
-            float dPercent = ((float)damage) / ((float)me->GetMaxHealth());
-            int odmg = (int)(dPercent * ((float)pOtherBoss->GetMaxHealth()));
-            int ohealth = pOtherBoss->GetHealth()-odmg;
-            pOtherBoss->SetHealth(ohealth > 0 ? ohealth : 0);
-            if (ohealth <= 0)
-            {
-                pOtherBoss->setDeathState(JUST_DIED);
-                pOtherBoss->SetFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_LOOTABLE);
-            }
-        }
+        // a deadly hit takes the twin along in JustDied
+        Creature* twin = GetTwin();
+        if (!twin || !twin->IsAlive() || !damage || damage >= me->GetHealth())
+            return;
+
+        uint32 const share = uint32(float(damage) / float(me->GetMaxHealth()) * float(twin->GetMaxHealth()));
+        twin->SetHealth(twin->GetHealth() > share + 1 ? twin->GetHealth() - share : 1);
+        twin->LowerPlayerDamageReq(share);
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
+            Talk(SAY_KILL);
+    }
+
+    void EnterEvadeMode(EvadeReason why) override
+    {
+        if (_evading)
+            return;
+
+        _evading = true;
+        BossAI::EnterEvadeMode(why);
+        if (Creature* twin = GetTwin())
+            if (twin->IsAlive() && !twin->IsInEvadeMode())
+                twin->AI()->EnterEvadeMode(why);
+        _evading = false;
     }
 
     void JustDied(Unit* /*killer*/) override
     {
-        Creature* pOtherBoss = GetOtherBoss();
-        if (pOtherBoss)
-        {
-            pOtherBoss->SetHealth(0);
-            pOtherBoss->setDeathState(JUST_DIED);
-            pOtherBoss->SetFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_LOOTABLE);
-            CAST_AI(boss_twinemperorsAI, pOtherBoss->AI())->DontYellWhenDead = true;
-        }
-        if (!DontYellWhenDead)                              // I hope AI is not threaded
-            DoPlaySoundToSet(me, IAmVeklor() ? SOUND_VL_DEATH : SOUND_VN_DEATH);
+        Talk(SAY_DEATH);
 
-        Talk(me->GetEntry() == NPC_VEKLOR ? TALK_VEKLOR_DEATH : TALK_VEKHILASH_DEATH);
+        if (Creature* twin = GetTwin())
+            if (twin->IsAlive())
+            {
+                if (!twin->GetLootRecipient())
+                    if (Player* recipient = me->GetLootRecipient())
+                        twin->SetLootRecipient(recipient);
+                twin->LowerPlayerDamageReq(twin->GetMaxHealth());
+                me->Kill(twin);
+            }
 
-        if (instance && instance->GetBossState(DATA_TWIN_EMPERORS) != DONE)
-            instance->SetBossState(DATA_TWIN_EMPERORS, DONE);
-    }
-
-    void KilledUnit(Unit* /*victim*/) override
-    {
-        DoPlaySoundToSet(me, IAmVeklor() ? SOUND_VL_KILL : SOUND_VN_KILL);
+        _JustDied();
     }
 
     void JustEngagedWith(Unit* who) override
     {
-        DoZoneInCombat();
-        Creature* pOtherBoss = GetOtherBoss();
-        if (pOtherBoss)
-        {
-            /// @todo we should activate the other boss location so he can start attackning even if nobody
-            // is near I dont know how to do that
-            ScriptedAI* otherAI = CAST_AI(ScriptedAI, pOtherBoss->AI());
-            if (!pOtherBoss->IsInCombat())
-            {
-                DoPlaySoundToSet(me, IAmVeklor() ? SOUND_VL_AGGRO : SOUND_VN_AGGRO);
-                otherAI->AttackStart(who);
-                otherAI->DoZoneInCombat();
-            }
-        }
+        BossAI::JustEngagedWith(who);
 
-        if (instance && instance->GetBossState(DATA_TWIN_EMPERORS) != IN_PROGRESS)
-            instance->SetBossState(DATA_TWIN_EMPERORS, IN_PROGRESS);
+        DoAction(ACTION_CANCEL_INTRO);
+        DoPlaySoundToSet(me, _veklor ? SOUND_VK_AGGRO : SOUND_VN_AGGRO);
+
+        if (Creature* twin = GetTwin())
+            if (twin->IsAlive() && !twin->IsInCombat())
+                twin->AI()->AttackStart(who);
+
+        scheduler.Schedule(15min, [this](TaskContext /*context*/)
+        {
+            DoCastSelf(_veklor ? SPELL_FRENZY : SPELL_BERSERK, true);
+            if (_veklor)
+                Talk(EMOTE_ENRAGE);
+        });
+        scheduler.Schedule(3600ms, [this](TaskContext context)
+        {
+            if (Creature* twin = GetTwin())
+                if (me->IsWithinDist(twin, 60.0f))
+                    DoCast(twin, SPELL_HEAL_BROTHER, true);
+            context.Repeat(3600ms);
+        });
+
+        ScheduleTasks();
     }
 
-    void SpellHit(Unit* caster, const SpellInfo* entry) override
+    void DoAction(int32 action) override
     {
-        if (caster == me)
-            return;
-
-        Creature* pOtherBoss = GetOtherBoss();
-        if (entry->Id != SPELL_HEAL_BROTHER || !pOtherBoss)
-            return;
-
-        // add health so we keep same percentage for both brothers
-        uint32 mytotal = me->GetMaxHealth(), histotal = pOtherBoss->GetMaxHealth();
-        float mult = ((float)mytotal) / ((float)histotal);
-        if (mult < 1)
-            mult = 1.0f/mult;
-        #define HEAL_BROTHER_AMOUNT 30000.0f
-        uint32 largerAmount = (uint32)((HEAL_BROTHER_AMOUNT * mult) - HEAL_BROTHER_AMOUNT);
-
-        if (mytotal > histotal)
+        switch (action)
         {
-            uint32 h = me->GetHealth()+largerAmount;
-            me->SetHealth(std::min(mytotal, h));
-        }
-        else
-        {
-            uint32 h = pOtherBoss->GetHealth()+largerAmount;
-            pOtherBoss->SetHealth(std::min(histotal, h));
-        }
-    }
-
-    void TryHealBrother(uint32 diff)
-    {
-        if (IAmVeklor())                                    // this spell heals caster and the other brother so let VN cast it
-            return;
-
-        if (Heal_Timer <= diff)
-        {
-            Unit* pOtherBoss = GetOtherBoss();
-            if (pOtherBoss && pOtherBoss->IsWithinDist(me, 60))
-            {
-                DoCast(pOtherBoss, SPELL_HEAL_BROTHER);
-                Heal_Timer = 1000;
-            }
-        } else Heal_Timer -= diff;
-    }
-
-    void TeleportToMyBrother()
-    {
-        if (!instance)
-            return;
-
-        Teleport_Timer = TELEPORTTIME;
-
-        if (IAmVeklor())
-            return;                                         // mechanics handled by veknilash so they teleport exactly at the same time and to correct coordinates
-
-        Creature* pOtherBoss = GetOtherBoss();
-        if (pOtherBoss)
-        {
-            Position thisPos;
-            thisPos.Relocate(me);
-            Position otherPos;
-            otherPos.Relocate(pOtherBoss);
-            pOtherBoss->SetPosition(thisPos);
-            me->SetPosition(otherPos);
-
-            SetAfterTeleport();
-            CAST_AI(boss_twinemperorsAI,  pOtherBoss->AI())->SetAfterTeleport();
-        }
-    }
-
-    void SetAfterTeleport()
-    {
-        me->InterruptNonMeleeSpells(false);
-        DoStopAttack();
-        DoResetThreat();
-        DoCast(me, SPELL_TWIN_TELEPORT_VISUAL);
-        me->AddUnitState(UNIT_STATE_STUNNED);
-        AfterTeleport = true;
-        AfterTeleportTimer = 2000;
-        tspellcasted = false;
-    }
-
-    bool TryActivateAfterTTelep(uint32 diff)
-    {
-        if (AfterTeleport)
-        {
-            if (!tspellcasted)
-            {
-                me->ClearUnitState(UNIT_STATE_STUNNED);
-                DoCast(me, SPELL_TWIN_TELEPORT);
-                me->AddUnitState(UNIT_STATE_STUNNED);
-            }
-
-            tspellcasted = true;
-
-            if (AfterTeleportTimer <= diff)
-            {
-                AfterTeleport = false;
-                me->ClearUnitState(UNIT_STATE_STUNNED);
-                if (Unit* nearu = me->SelectNearestTarget(100))
-                {
-                    //DoYell(nearu->GetName(), LANG_UNIVERSAL, 0);
-                    AttackStart(nearu);
-                    me->GetThreatManager().AddThreat(nearu, 10000);
-                }
-                return true;
-            }
-            else
-            {
-                AfterTeleportTimer -= diff;
-                // update important timers which would otherwise get skipped
-                if (EnrageTimer > diff)
-                    EnrageTimer -= diff;
-                else
-                    EnrageTimer = 0;
-                if (Teleport_Timer > diff)
-                    Teleport_Timer -= diff;
-                else
-                    Teleport_Timer = 0;
-                return false;
-            }
-        }
-        else
-        {
-            return true;
-        }
-    }
-
-    void MoveInLineOfSight(Unit* who) override
-
-    {
-        if (!who || me->GetVictim())
-            return;
-
-        if (me->CanCreatureAttack(who))
-        {
-            float attackRadius = me->GetAttackDistance(who);
-            if (attackRadius < PULL_RANGE)
-                attackRadius = PULL_RANGE;
-            if (me->IsWithinDistInMap(who, attackRadius) && me->GetDistanceZ(who) <= /*CREATURE_Z_ATTACK_RANGE*/7 /*there are stairs*/)
-            {
-                //if (who->HasStealthAura())
-                //    who->RemoveSpellsCausingAura(SPELL_AURA_MOD_STEALTH);
-                AttackStart(who);
-            }
-        }
-    }
-
-    Creature* RespawnNearbyBugsAndGetOne()
-    {
-        std::list<Creature*> lUnitList;
-        me->GetCreatureListWithEntryInGrid(lUnitList, 15316, 150.0f);
-        me->GetCreatureListWithEntryInGrid(lUnitList, 15317, 150.0f);
-
-        if (lUnitList.empty())
-            return NULL;
-
-        Creature* nearb = NULL;
-
-        for (std::list<Creature*>::const_iterator iter = lUnitList.begin(); iter != lUnitList.end(); ++iter)
-        {
-            Creature* c = *iter;
-            if (c)
-            {
-                if (c->isDead())
-                {
-                    c->Respawn();
-                    c->SetFaction(7);
-                    c->RemoveAllAuras();
-                }
-                if (c->IsWithinDistInMap(me, ABUSE_BUG_RANGE))
-                {
-                    if (!nearb || (rand()%4) == 0)
-                        nearb = c;
-                }
-            }
-        }
-        return nearb;
-    }
-
-    void HandleBugs(uint32 diff)
-    {
-        if (BugsTimer < diff || Abuse_Bug_Timer <= diff)
-        {
-            Creature* c = RespawnNearbyBugsAndGetOne();
-            if (Abuse_Bug_Timer <= diff)
-            {
-                if (c)
-                {
-                    CastSpellOnBug(c);
-                    Abuse_Bug_Timer = urand(10000, 17000);
-                }
-                else
-                {
-                    Abuse_Bug_Timer = 1000;
-                }
-            }
-            else
-            {
-                Abuse_Bug_Timer -= diff;
-            }
-            BugsTimer = 2000;
-        }
-        else
-        {
-            BugsTimer -= diff;
-            Abuse_Bug_Timer -= diff;
-        }
-    }
-
-    void CheckEnrage(uint32 diff)
-    {
-        if (EnrageTimer <= diff)
-        {
-            if (!me->IsNonMeleeSpellCasted(true))
-            {
-                DoCast(me, SPELL_BERSERK);
-                EnrageTimer = 60*60000;
-            } else EnrageTimer = 0;
-        } else EnrageTimer-=diff;
-    }
-};
-
-class boss_veknilash : public CreatureScript
-{
-    public:
-        boss_veknilash() : CreatureScript("boss_veknilash") { }
-    
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new boss_veknilashAI(creature);
-        }
-    
-        struct boss_veknilashAI : public boss_twinemperorsAI
-        {
-            bool IAmVeklor() override { return false; }
-            boss_veknilashAI(Creature* creature) : boss_twinemperorsAI(creature) { }
-    
-            uint32 UpperCut_Timer;
-            uint32 UnbalancingStrike_Timer;
-            uint32 Scarabs_Timer;
-            int Rand;
-            int RandX;
-            int RandY;
-    
-            Creature* Summoned;
-    
-            void Reset() override
-            {
-                TwinReset();
-                UpperCut_Timer = urand(14000, 29000);
-                UnbalancingStrike_Timer = urand(8000, 18000);
-                Scarabs_Timer = urand(7000, 14000);
-    
-                                                                    //Added. Can be removed if its included in DB.
-                me->ApplySpellImmune(0, IMMUNITY_DAMAGE, SPELL_SCHOOL_MASK_MAGIC, true);
-            }
-
-            void DoAction(int32 actionId) override
-            {
-                if (!intro && actionId == ACTION_INTRO)
-                {
-                    intro = true;
-                    Talk(TALK_VEKHILASH_INTRO_1);
-
-                    uint32 delay = 0;
-                    me->m_Events.Schedule(delay += 6000, 10, [this]()
-                    {
-                        Talk(TALK_VEKHILASH_INTRO_2);
-                    });
-                }
-            }
-    
-            void CastSpellOnBug(Creature* target) override
-            {
-                target->SetFaction(14);
-                target->AI()->AttackStart(me->GetThreatManager().GetCurrentVictim());
-                target->AddAura(SPELL_MUTATE_BUG, target);
-                target->SetFullHealth();
-            }
-    
-            void UpdateAI(uint32 diff) override
-            {
-                //Return since we have no target
-                if (!UpdateVictim())
+            case ACTION_START_INTRO:
+                if (_introStarted || me->IsInCombat() || !me->IsAlive())
                     return;
-    
-                if (!TryActivateAfterTTelep(diff))
-                    return;
-    
-                //UnbalancingStrike_Timer
-                if (UnbalancingStrike_Timer <= diff)
+                _introStarted = true;
+                _introRunning = true;
+                ScheduleIntro();
+                break;
+            case ACTION_CANCEL_INTRO:
+                _introStarted = true;
+                if (_introRunning)
+                    scheduler.CancelAll();
+                _introRunning = false;
+                me->SetStandState(UNIT_STAND_STATE_STAND);
+                break;
+            case ACTION_AFTER_TELEPORT:
+                me->InterruptNonMeleeSpells(false);
+                me->AttackStop();
+                me->SetReactState(REACT_PASSIVE);
+                me->SetControlled(true, UNIT_STATE_ROOT);
+                DoResetThreat();
+                DoCastSelf(SPELL_TWIN_TELEPORT, true);
+                DoCastSelf(SPELL_TWIN_TELEPORT_VISUAL, true);
+                scheduler.DelayAll(2300ms);
+                scheduler.Schedule(2s, [this](TaskContext /*context*/)
                 {
-                    DoCastVictim(SPELL_UNBALANCING_STRIKE);
-                    UnbalancingStrike_Timer = 8000+rand()%12000;
-                } else UnbalancingStrike_Timer -= diff;
-    
-                if (UpperCut_Timer <= diff)
-                {
-                    Unit* randomMelee = SelectTarget(SELECT_TARGET_RANDOM, 0, NOMINAL_MELEE_RANGE, true);
-                    if (randomMelee)
-                        DoCast(randomMelee, SPELL_UPPERCUT);
-                    UpperCut_Timer = 15000+rand()%15000;
-                } else UpperCut_Timer -= diff;
-    
-                HandleBugs(diff);
-    
-                //Heal brother when 60yrds close
-                TryHealBrother(diff);
-    
-                //Teleporting to brother
-                if (Teleport_Timer <= diff)
-                {
-                    TeleportToMyBrother();
-                } else Teleport_Timer -= diff;
-    
-                CheckEnrage(diff);
-    
-                DoMeleeAttackIfReady();
-            }
-        }; 
-};
-
-class boss_veklor : public CreatureScript
-{
-    public:
-        boss_veklor() : CreatureScript("boss_veklor") { }
-    
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new boss_veklorAI(creature);
-        }
-    
-        struct boss_veklorAI : public boss_twinemperorsAI
-        {
-            bool IAmVeklor() override { return true; }
-            boss_veklorAI(Creature* creature) : boss_twinemperorsAI(creature) { }
-    
-            uint32 ShadowBolt_Timer;
-            uint32 Blizzard_Timer;
-            uint32 ArcaneBurst_Timer;
-            uint32 Scorpions_Timer;
-            int Rand;
-            int RandX;
-            int RandY;
-    
-            Creature* Summoned;
-    
-            void Reset() override
-            {
-                TwinReset();
-                ShadowBolt_Timer = 0;
-                Blizzard_Timer = urand(15000, 20000);
-                ArcaneBurst_Timer = 1000;
-                Scorpions_Timer = urand(7000, 14000);
-    
-                //Added. Can be removed if its included in DB.
-                me->ApplySpellImmune(0, IMMUNITY_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, true);
-                me->SetBaseWeaponDamage(BASE_ATTACK, MINDAMAGE, 0);
-                me->SetBaseWeaponDamage(BASE_ATTACK, MAXDAMAGE, 0);
-            }
-    
-            void CastSpellOnBug(Creature* target) override
-            {
-                target->SetFaction(14);
-                target->AddAura(SPELL_EXPLODEBUG, target);
-                target->SetFullHealth();
-            }
-
-            void DoAction(int32 actionId) override
-            {
-                if (!intro && actionId == ACTION_INTRO)
-                {
-                    intro = true;
-                    Talk(TALK_VEKLOR_INTRO_1);
-
-                    if (Creature* eye = me->FindNearestCreature(NPC_MASTERS_OF_EYE, 150.0f, true))
-                        eye->DespawnOrUnsummon(5 * IN_MILLISECONDS);
-
-                    uint32 delay = 0;
-                    me->m_Events.Schedule(delay += 3000, 10, [this]()
+                    me->SetReactState(REACT_AGGRESSIVE);
+                    me->SetControlled(false, UNIT_STATE_ROOT);
+                    // whoever is closest gets him
+                    if (Unit* target = SelectTarget(SELECT_TARGET_NEAREST, 0, 0.0f, true))
                     {
-                        if (instance)
-                            if (Creature* vekhilash = ObjectAccessor::GetCreature(*me, instance->GetGuidData(NPC_VEKNILASH)))
-                                vekhilash->AI()->DoAction(ACTION_INTRO);
-                    });
-
-                    me->m_Events.Schedule(delay += 3000, 11, [this]()
-                    {
-                        Talk(TALK_VEKLOR_INTRO_2);
-                    });
-                }
-            }
-    
-            void UpdateAI(uint32 diff) override
-            {
-                //Return since we have no target
-                if (!UpdateVictim())
-                    return;
-    
-                // reset arcane burst after teleport - we need to do this because
-                // when VL jumps to VN's location there will be a warrior who will get only 2s to run away
-                // which is almost impossible
-                if (AfterTeleport)
-                    ArcaneBurst_Timer = 5000;
-                if (!TryActivateAfterTTelep(diff))
-                    return;
-    
-                //ShadowBolt_Timer
-                if (ShadowBolt_Timer <= diff)
-                {
-                    if (!me->IsWithinDist(me->GetVictim(), 45.0f))
-                        me->GetMotionMaster()->MoveChase(me->GetVictim(), VEKLOR_DIST, 0);
-                    else
-                        DoCastVictim(SPELL_SHADOWBOLT);
-                    ShadowBolt_Timer = 2000;
-                } else ShadowBolt_Timer -= diff;
-    
-                //Blizzard_Timer
-                if (Blizzard_Timer <= diff)
-                {
-                    Unit* target = NULL;
-                    target = SelectTarget(SELECT_TARGET_RANDOM, 0, 45, true);
-                    if (target)
-                        DoCast(target, SPELL_BLIZZARD);
-                    Blizzard_Timer = 15000+rand()%15000;
-                } else Blizzard_Timer -= diff;
-    
-                if (ArcaneBurst_Timer <= diff)
-                {
-                    Unit* mvic;
-                    if ((mvic=SelectTarget(SELECT_TARGET_NEAREST, 0, NOMINAL_MELEE_RANGE, true)) != NULL)
-                    {
-                        DoCast(mvic, SPELL_ARCANEBURST);
-                        ArcaneBurst_Timer = 5000;
+                        me->GetThreatManager().AddThreat(target, 2000.0f);
+                        AttackStart(target);
                     }
-                } else ArcaneBurst_Timer -= diff;
-    
-                HandleBugs(diff);
-    
-                //Heal brother when 60yrds close
-                TryHealBrother(diff);
-    
-                //Teleporting to brother
-                if (Teleport_Timer <= diff)
-                {
-                    TeleportToMyBrother();
-                } else Teleport_Timer -= diff;
-    
-                CheckEnrage(diff);
-    
-                //VL doesn't melee
-                //DoMeleeAttackIfReady();
-            }
-    
-            void AttackStart(Unit* who) override
+                });
+                break;
+            default:
+                break;
+        }
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+        {
+            if (_introRunning)
+                scheduler.Update(diff);
+            return;
+        }
+
+        scheduler.Update(diff);
+
+        if (!_veklor && me->GetReactState() == REACT_AGGRESSIVE)
+            DoMeleeAttackIfReady();
+    }
+
+private:
+    void ScheduleIntro()
+    {
+        auto line = [this](std::chrono::seconds when, uint8 text)
+        {
+            scheduler.Schedule(when, [this, text](TaskContext /*context*/)
             {
-                if (!who)
-                    return;
-    
-                if (who->isTargetableForAttack())
-                {
-                    // VL doesn't melee
-                    if (me->Attack(who, false))
-                    {
-                        me->GetMotionMaster()->MoveChase(who, VEKLOR_DIST, 0);
-                        me->GetThreatManager().AddThreat(who, 0.0f);
-                    }
-                }
-            }
+                if (text == SAY_INTRO_2)
+                    me->SetFacingTo(_veklor ? VeklorIntroOrientation : VeknilashIntroOrientation);
+                Talk(text);
+            });
         };
+
+        scheduler.Schedule(5s, [this](TaskContext /*context*/)
+        {
+            me->SetStandState(UNIT_STAND_STATE_STAND);
+        });
+
+        line(_veklor ? 12s : 17s, SAY_INTRO_0);
+        line(_veklor ? 20s : 23s, SAY_INTRO_1);
+        line(_veklor ? 30s : 32s, SAY_INTRO_2);
+
+        scheduler.Schedule(28s, [this](TaskContext /*context*/)
+        {
+            me->HandleEmoteCommand(EMOTE_ONESHOT_ROAR);
+        });
+        scheduler.Schedule(34s, [this](TaskContext /*context*/)
+        {
+            me->HandleEmoteCommand(EMOTE_ONESHOT_POINT);
+            _introRunning = false;
+        });
+    }
+
+    bool _veklor;
+    bool _introStarted;
+    bool _introRunning;
+    bool _evading;
 };
 
-// AreaTrigger 4047
+// 15275 - Emperor Vek'nilash
+struct boss_veknilash : public boss_twinemperorsAI
+{
+    boss_veknilash(Creature* creature) : boss_twinemperorsAI(creature, false) { }
+
+    void ScheduleTasks() override
+    {
+        scheduler.Schedule(14s, [this](TaskContext context)
+        {
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, NOMINAL_MELEE_RANGE, true))
+                DoCast(target, SPELL_UPPERCUT);
+            context.Repeat(4s, 15s);
+        });
+        scheduler.Schedule(12s, [this](TaskContext context)
+        {
+            DoCastVictim(SPELL_UNBALANCING_STRIKE);
+            context.Repeat(8s, 20s);
+        });
+        scheduler.Schedule(16s, [this](TaskContext context)
+        {
+            DoCastAOE(SPELL_MUTATE_BUG, true);
+            context.Repeat(10s, 20s);
+        });
+    }
+};
+
+// 15276 - Emperor Vek'lor, the caster. He also calls the teleport.
+struct boss_veklor : public boss_twinemperorsAI
+{
+    boss_veklor(Creature* creature) : boss_twinemperorsAI(creature, true) { }
+
+    void ScheduleTasks() override
+    {
+        scheduler.Schedule(4s, [this](TaskContext context)
+        {
+            DoCastVictim(SPELL_SHADOW_BOLT);
+            context.Repeat(2500ms);
+        });
+        scheduler.Schedule(10s, 15s, [this](TaskContext context)
+        {
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 45.0f, true))
+                DoCast(target, SPELL_BLIZZARD, true);
+            context.Repeat(10s, 24s);
+        });
+        scheduler.Schedule(1s, [this](TaskContext context)
+        {
+            if (SelectTarget(SELECT_TARGET_NEAREST, 0, NOMINAL_MELEE_RANGE, true))
+            {
+                DoCastAOE(SPELL_ARCANE_BURST, true);
+                context.Repeat(7s, 12s);
+            }
+            else
+                context.Repeat(1s);
+        });
+        scheduler.Schedule(5s, [this](TaskContext context)
+        {
+            DoCastAOE(SPELL_EXPLODE_BUG, true);
+            context.Repeat(4500ms, 10s);
+        });
+        scheduler.Schedule(30s, [this](TaskContext context)
+        {
+            SwapPlaces();
+            context.Repeat(30s, 40s);
+        });
+    }
+
+    void AttackStart(Unit* who) override
+    {
+        if (!who || me->GetReactState() == REACT_PASSIVE)
+            return;
+
+        // no melee, he keeps his distance
+        if (me->Attack(who, false))
+            me->GetMotionMaster()->MoveChase(who, VeklorRange, 0);
+    }
+
+private:
+    void SwapPlaces()
+    {
+        Creature* veknilash = GetTwin();
+        if (!veknilash || !veknilash->IsAlive())
+            return;
+
+        Position const mine = *me;
+        Position const his = *veknilash;
+        me->NearTeleportTo(his.GetPositionX(), his.GetPositionY(), his.GetPositionZ(), his.GetOrientation());
+        veknilash->NearTeleportTo(mine.GetPositionX(), mine.GetPositionY(), mine.GetPositionZ(), mine.GetOrientation());
+
+        DoAction(ACTION_AFTER_TELEPORT);
+        veknilash->AI()->DoAction(ACTION_AFTER_TELEPORT);
+    }
+};
+
+// 4047 - the balcony in front of the throne room
 class AreaTrigger_at_twin_emperors : public AreaTriggerScript
 {
-    public:
-        AreaTrigger_at_twin_emperors() : AreaTriggerScript("AreaTrigger_at_twin_emperors") { }
-    
-        bool OnTrigger(Player* player, AreaTriggerEntry const* trigger) override
-        {
-            if (InstanceScript* instance = player->GetInstanceScript())
-                if (Creature* Veklor = ObjectAccessor::GetCreature(*player, instance->GetGuidData(NPC_VEKLOR)))
-                    Veklor->AI()->DoAction(ACTION_INTRO);
-    
+public:
+    AreaTrigger_at_twin_emperors() : AreaTriggerScript("AreaTrigger_at_twin_emperors") { }
+
+    bool OnTrigger(Player* player, AreaTriggerEntry const* /*trigger*/) override
+    {
+        InstanceScript* instance = player->GetInstanceScript();
+        if (!instance || instance->GetBossState(DATA_TWIN_EMPERORS) == DONE)
             return false;
+
+        if (Creature* eye = GetTempleCreature(instance, DATA_MASTERS_EYE))
+            if (eye->IsAlive() && !eye->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE))
+            {
+                eye->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE); // seen, only once
+                eye->SetFacingToObject(player);
+                eye->AI()->Talk(EMOTE_MASTERS_EYE_AT, player);
+                eye->DespawnOrUnsummon(11000);
+            }
+
+        for (uint32 data : { DATA_VEKLOR, DATA_VEKNILASH })
+            if (Creature* emperor = GetTempleCreature(instance, data))
+                emperor->AI()->DoAction(ACTION_START_INTRO);
+
+        return false;
+    }
+};
+
+// 802 - Mutate Bug, 804 - Explode Bug: one of the bugs around the thrones
+class spell_mutate_explode_bug : public SpellScript
+{
+    PrepareSpellScript(spell_mutate_explode_bug);
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        if (_chosen.IsEmpty())
+        {
+            targets.remove_if([](WorldObject* object)
+            {
+                Creature* bug = object->ToCreature();
+                return !bug || !bug->IsAlive() || (bug->GetEntry() != NPC_QIRAJI_SCARAB && bug->GetEntry() != NPC_QIRAJI_SCORPION)
+                    || bug->HasAura(SPELL_MUTATE_BUG) || bug->HasAura(SPELL_EXPLODE_BUG);
+            });
+            Trinity::Containers::RandomResizeList(targets, 1);
+            if (!targets.empty())
+                _chosen = targets.front()->GetGUID();
         }
+        else // the other effects of the spell go to the same bug
+            targets.remove_if([this](WorldObject* object) { return object->GetGUID() != _chosen; });
+    }
+
+    void HandleHit()
+    {
+        Creature* bug = GetHitUnit() ? GetHitUnit()->ToCreature() : nullptr;
+        if (!bug)
+            return;
+
+        if (GetSpellInfo()->Id == SPELL_MUTATE_BUG)
+            bug->CastSpell(bug, SPELL_VIRULENT_POISON_PROC, true);
+
+        bug->SetFaction(FACTION_BUG_HOSTILE);
+        bug->SetReactState(REACT_AGGRESSIVE);
+        bug->SetInCombatWithZone();
+    }
+
+    void Register() override
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_mutate_explode_bug::FilterTargets, EFFECT_ALL, TARGET_UNIT_SRC_AREA_ENTRY);
+        AfterHit += SpellHitFn(spell_mutate_explode_bug::HandleHit);
+    }
+
+    ObjectGuid _chosen;
 };
 
 void AddSC_boss_twinemperors()
 {
-    new boss_veknilash();
-    new boss_veklor();
+    RegisterCreatureAI(boss_veknilash);
+    RegisterCreatureAI(boss_veklor);
     new AreaTrigger_at_twin_emperors();
+    RegisterSpellScript(spell_mutate_explode_bug);
 }

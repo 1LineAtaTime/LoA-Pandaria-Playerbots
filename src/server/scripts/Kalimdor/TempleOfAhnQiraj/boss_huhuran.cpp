@@ -15,147 +15,176 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_Huhuran
-SD%Complete: 100
-SDComment:
-SDCategory: Temple of Ahn'Qiraj
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "SpellAuraEffects.h"
+#include "SpellScript.h"
 #include "temple_of_ahnqiraj.h"
 
-enum Huhuran
+enum Emotes
 {
     EMOTE_FRENZY_KILL           = 0,
-    EMOTE_BERSERK               = 1,
-
-    SPELL_FRENZY                = 26051,
-    SPELL_BERSERK               = 26068,
-    SPELL_POISONBOLT            = 26052,
-    SPELL_NOXIOUSPOISON         = 26053,
-    SPELL_WYVERNSTING           = 26180,
-    SPELL_ACIDSPIT              = 26050
+    EMOTE_BERSERK               = 1
 };
 
-class boss_huhuran : public CreatureScript
+enum Spells
 {
-    public:
-        boss_huhuran() : CreatureScript("boss_huhuran") { }
-    
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new boss_huhuranAI(creature);
-        }
-    
-        struct boss_huhuranAI : public BossAI
-        {
-            boss_huhuranAI(Creature* creature) : BossAI(creature, DATA_HUHURAN) { }
-    
-            uint32 Frenzy_Timer;
-            uint32 Wyvern_Timer;
-            uint32 Spit_Timer;
-            uint32 PoisonBolt_Timer;
-            uint32 NoxiousPoison_Timer;
-            uint32 FrenzyBack_Timer;
-    
-            bool Frenzy;
-            bool Berserk;
-    
-            void Reset() override
-            {
-                Frenzy_Timer = urand(25000, 35000);
-                Wyvern_Timer = urand(18000, 28000);
-                Spit_Timer = 8000;
-                PoisonBolt_Timer = 4000;
-                NoxiousPoison_Timer = urand(10000, 20000);
-                FrenzyBack_Timer = 15000;
-    
-                Frenzy = false;
-                Berserk = false;
-            }
-    
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                _JustEngagedWith();
-            }
+    SPELL_FRENZY                = 26051, // triggers SPELL_POISON_BOLT
+    SPELL_BERSERK               = 26068, // triggers SPELL_POISON_BOLT
+    SPELL_NOXIOUS_POISON        = 26053,
+    SPELL_WYVERN_STING          = 26180,
+    SPELL_ACID_SPIT             = 26050,
+    SPELL_WYVERN_STING_DAMAGE   = 26233,
+    SPELL_POISON_BOLT           = 26052
+};
 
-            void JustDied(Unit* /*killer*/) override
+enum Events
+{
+    EVENT_FRENZY                = 1,
+    EVENT_WYVERN_STING          = 2,
+    EVENT_ACID_SPIT             = 3,
+    EVENT_NOXIOUS_POISON        = 4,
+    EVENT_HARD_ENRAGE           = 5
+};
+
+enum Misc
+{
+    WYVERN_STING_TARGETS        = 10,
+    POISON_BOLT_TARGETS         = 15,
+    WYVERN_STING_DAMAGE         = 3000
+};
+
+// 15509 - Princess Huhuran
+struct boss_huhuran : public BossAI
+{
+    boss_huhuran(Creature* creature) : BossAI(creature, DATA_HUHURAN), _berserk(false), _hardEnrage(false) { }
+
+    void Reset() override
+    {
+        _Reset();
+        _berserk = false;
+        _hardEnrage = false;
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        BossAI::JustEngagedWith(who);
+        events.ScheduleEvent(EVENT_FRENZY, urand(12000, 21000));
+        events.ScheduleEvent(EVENT_WYVERN_STING, urand(25000, 43000));
+        events.ScheduleEvent(EVENT_ACID_SPIT, urand(1000, 20000));
+        events.ScheduleEvent(EVENT_NOXIOUS_POISON, urand(10000, 22000));
+        events.ScheduleEvent(EVENT_HARD_ENRAGE, 5 * MINUTE * IN_MILLISECONDS);
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        if (!_berserk && me->IsInCombat() && damage < me->GetHealth() && me->HealthBelowPctDamaged(30, damage))
+        {
+            _berserk = true;
+            events.CancelEvent(EVENT_FRENZY);
+            DoCastSelf(SPELL_BERSERK, true);
+            Talk(EMOTE_BERSERK);
+        }
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        events.Update(diff);
+
+        while (uint32 eventId = events.ExecuteEvent())
+        {
+            switch (eventId)
             {
-                _JustDied();
-            }
-    
-            void UpdateAI(uint32 diff) override
-            {
-                //Return since we have no target
-                if (!UpdateVictim())
-                    return;
-    
-                //Frenzy_Timer
-                if (!Frenzy && Frenzy_Timer <= diff)
-                {
-                    DoCast(me, SPELL_FRENZY);
+                case EVENT_FRENZY:
+                    DoCastSelf(SPELL_FRENZY, true);
                     Talk(EMOTE_FRENZY_KILL);
-                    Frenzy = true;
-                    PoisonBolt_Timer = 3000;
-                    Frenzy_Timer = urand(25000, 35000);
-                } else Frenzy_Timer -= diff;
-    
-                // Wyvern Timer
-                if (Wyvern_Timer <= diff)
-                {
-                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                        DoCast(target, SPELL_WYVERNSTING);
-                    Wyvern_Timer = urand(15000, 32000);
-                } else Wyvern_Timer -= diff;
-    
-                //Spit Timer
-                if (Spit_Timer <= diff)
-                {
-                    DoCastVictim(SPELL_ACIDSPIT);
-                    Spit_Timer = urand(5000, 10000);
-                } else Spit_Timer -= diff;
-    
-                //NoxiousPoison_Timer
-                if (NoxiousPoison_Timer <= diff)
-                {
-                    DoCastVictim(SPELL_NOXIOUSPOISON);
-                    NoxiousPoison_Timer = urand(12000, 24000);
-                } else NoxiousPoison_Timer -= diff;
-    
-                //PoisonBolt only if frenzy or berserk
-                if (Frenzy || Berserk)
-                {
-                    if (PoisonBolt_Timer <= diff)
+                    events.ScheduleEvent(EVENT_FRENZY, urand(12000, 21000));
+                    break;
+                case EVENT_WYVERN_STING:
+                    DoCastAOE(SPELL_WYVERN_STING, true);
+                    events.ScheduleEvent(EVENT_WYVERN_STING, urand(25000, 43000));
+                    break;
+                case EVENT_ACID_SPIT:
+                    DoCastVictim(SPELL_ACID_SPIT);
+                    events.ScheduleEvent(EVENT_ACID_SPIT, urand(1000, 20000));
+                    break;
+                case EVENT_NOXIOUS_POISON:
+                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 100.0f, true))
+                        DoCast(target, SPELL_NOXIOUS_POISON);
+                    events.ScheduleEvent(EVENT_NOXIOUS_POISON, urand(10000, 22000));
+                    break;
+                case EVENT_HARD_ENRAGE:
+                    if (!_hardEnrage)
                     {
-                        DoCastVictim(SPELL_POISONBOLT);
-                        PoisonBolt_Timer = 3000;
-                    } else PoisonBolt_Timer -= diff;
-                }
-    
-                //FrenzyBack_Timer
-                if (Frenzy && FrenzyBack_Timer <= diff)
-                {
-                    me->InterruptNonMeleeSpells(false);
-                    Frenzy = false;
-                    FrenzyBack_Timer = 15000;
-                } else FrenzyBack_Timer -= diff;
-    
-                if (!Berserk && HealthBelowPct(31))
-                {
-                    me->InterruptNonMeleeSpells(false);
-                    Talk(EMOTE_BERSERK);
-                    DoCast(me, SPELL_BERSERK);
-                    Berserk = true;
-                }
-    
-                DoMeleeAttackIfReady();
+                        _hardEnrage = true;
+                        events.CancelEvent(EVENT_FRENZY);
+                        DoCastSelf(SPELL_BERSERK, true);
+                    }
+                    else
+                        DoCastAOE(SPELL_POISON_BOLT, true);
+                    events.ScheduleEvent(EVENT_HARD_ENRAGE, 2000);
+                    break;
+                default:
+                    break;
             }
-        };  
+        }
+
+        DoMeleeAttackIfReady();
+    }
+
+private:
+    bool _berserk;
+    bool _hardEnrage;
+};
+
+// 26180 - Wyvern Sting: hurts whoever is dispelled out of it
+class spell_huhuran_wyvern_sting : public AuraScript
+{
+    PrepareAuraScript(spell_huhuran_wyvern_sting);
+
+    void OnRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (GetTargetApplication()->GetRemoveMode() == AURA_REMOVE_BY_ENEMY_SPELL)
+            if (Unit* caster = GetCaster())
+                caster->CastCustomSpell(SPELL_WYVERN_STING_DAMAGE, SPELLVALUE_BASE_POINT0, WYVERN_STING_DAMAGE, GetTarget(), true);
+    }
+
+    void Register() override
+    {
+        AfterEffectRemove += AuraEffectRemoveFn(spell_huhuran_wyvern_sting::OnRemove, EFFECT_0, SPELL_AURA_MOD_STUN, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// 26052 - Poison Bolt, 26180 - Wyvern Sting: hit the players closest to her
+class spell_huhuran_poison_bolt : public SpellScript
+{
+    PrepareSpellScript(spell_huhuran_poison_bolt);
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        uint32 maxTargets = GetSpellInfo()->Id == SPELL_WYVERN_STING ? WYVERN_STING_TARGETS : GetSpellInfo()->MaxAffectedTargets;
+        if (!maxTargets)
+            maxTargets = POISON_BOLT_TARGETS;
+
+        if (targets.size() > maxTargets)
+        {
+            targets.sort(Trinity::ObjectDistanceOrderPred(GetCaster()));
+            targets.resize(maxTargets);
+        }
+    }
+
+    void Register() override
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_huhuran_poison_bolt::FilterTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ENEMY);
+    }
 };
 
 void AddSC_boss_huhuran()
 {
-    new boss_huhuran();
+    RegisterCreatureAI(boss_huhuran);
+    RegisterSpellScript(spell_huhuran_wyvern_sting);
+    RegisterSpellScript(spell_huhuran_poison_bolt);
 }
