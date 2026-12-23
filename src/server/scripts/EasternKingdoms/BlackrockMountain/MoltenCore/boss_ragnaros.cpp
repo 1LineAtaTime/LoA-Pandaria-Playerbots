@@ -60,7 +60,17 @@ enum Spells
     SPELL_ELEMENTAL_FIRE        = 20564,
     SPELL_ERRUPTION             = 17731,
     SPELL_SUMMON_RAGNAROS       = 19774,
+    SPELL_MIGHT_OF_RAGNAROS     = 21154,                   // summons Flame of Ragnaros at the target
+    SPELL_INTENSE_HEAT          = 21155,
 };
+
+enum RagnarosSummons
+{
+    NPC_SON_OF_FLAME            = 12143,
+    NPC_FLAME_OF_RAGNAROS       = 13148,
+};
+
+static constexpr uint32 SONS_OF_FLAME_COUNT = 8;
 
 enum Events
 {
@@ -76,7 +86,9 @@ enum Events
     EVENT_INTRO_2               = 9,
     EVENT_INTRO_3               = 10,
     EVENT_INTRO_4               = 11,
-    EVENT_INTRO_5               = 12
+    EVENT_INTRO_5               = 12,
+
+    EVENT_MIGHT_OF_RAGNAROS     = 13
 };
 
 class boss_ragnaros : public CreatureScript
@@ -99,8 +111,30 @@ class boss_ragnaros : public CreatureScript
                 _emergeTimer = 90000;
                 _hasYelledMagmaBurst = false;
                 _hasSubmergedOnce = false;
+                if (_introState == 2)
+                {
+                    // Wiped while he was submerged
+                    me->SetFaction(me->GetCreatureTemplate()->faction);
+                    me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+                    me->SetReactState(REACT_AGGRESSIVE);
+                }
                 _isBanished = false;
                 me->HandleEmoteStateCommand(0);
+                me->SetControlled(true, UNIT_STATE_ROOT);   // he can't leave his lava
+                if (instance)
+                    instance->SetData(DATA_RAGNAROS_ADDS, 0);
+            }
+
+            void AttackStart(Unit* target) override
+            {
+                AttackStartNoMove(target);
+            }
+
+            void JustSummoned(Creature* summon) override
+            {
+                BossAI::JustSummoned(summon);
+                if (summon->GetEntry() == NPC_FLAME_OF_RAGNAROS)
+                    summon->CastSpell((Unit*)nullptr, SPELL_INTENSE_HEAT, true, nullptr, nullptr, me->GetGUID());
             }
 
             void JustEngagedWith(Unit* victim) override
@@ -113,6 +147,7 @@ class boss_ragnaros : public CreatureScript
                 events.ScheduleEvent(EVENT_ELEMENTAL_FIRE, 3000);
                 events.ScheduleEvent(EVENT_MAGMA_BLAST, 2000);
                 events.ScheduleEvent(EVENT_SUBMERGE, 180000);
+                events.ScheduleEvent(EVENT_MIGHT_OF_RAGNAROS, 11000);
             }
 
             void KilledUnit(Unit* /*victim*/) override
@@ -171,7 +206,7 @@ class boss_ragnaros : public CreatureScript
                 {
                     if (instance)
                     {
-                        if (_isBanished && ((_emergeTimer <= diff) || (instance->GetData(DATA_RAGNAROS_ADDS)) > 8))
+                        if (_isBanished && ((_emergeTimer <= diff) || (instance->GetData(DATA_RAGNAROS_ADDS) >= SONS_OF_FLAME_COUNT)))
                         {
                             //Become unbanished again
                             me->SetReactState(REACT_AGGRESSIVE);
@@ -229,7 +264,8 @@ class boss_ragnaros : public CreatureScript
                                 events.ScheduleEvent(EVENT_ELEMENTAL_FIRE, urand(10000, 14000));
                                 break;
                             case EVENT_MAGMA_BLAST:
-                                if (me->IsWithinMeleeRange(me->GetVictim()))
+                                // only when nobody stands in melee range
+                                if (!SelectTarget(SELECT_TARGET_TOPAGGRO, 0, [this](Unit const* unit) { return me->IsWithinMeleeRange(unit); }))
                                 {
                                     DoCastVictim(SPELL_MAGMA_BLAST);
                                     if (!_hasYelledMagmaBurst)
@@ -240,6 +276,14 @@ class boss_ragnaros : public CreatureScript
                                     }
                                 }
                                 events.ScheduleEvent(EVENT_MAGMA_BLAST, 2500);
+                                break;
+                            case EVENT_MIGHT_OF_RAGNAROS:
+                                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, [](Unit const* unit)
+                                {
+                                    return unit->GetTypeId() == TYPEID_PLAYER && unit->GetPowerType() == POWER_MANA;
+                                }))
+                                    DoCast(target, SPELL_MIGHT_OF_RAGNAROS);
+                                events.ScheduleEvent(EVENT_MIGHT_OF_RAGNAROS, urand(11000, 30000));
                                 break;
                             case EVENT_SUBMERGE:
                             {
@@ -265,9 +309,9 @@ class boss_ragnaros : public CreatureScript
                                         Talk(SAY_REINFORCEMENTS1);
 
                                         // summon 8 elementals
-                                        for (uint8 i = 0; i < 8; ++i)
+                                        for (uint8 i = 0; i < SONS_OF_FLAME_COUNT; ++i)
                                             if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                                                if (Creature* summoned = me->SummonCreature(12143, target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), 0.0f, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 900000ms))
+                                                if (Creature* summoned = me->SummonCreature(NPC_SON_OF_FLAME, target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), 0.0f, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 900000ms))
                                                     summoned->AI()->AttackStart(target);
 
                                         _hasSubmergedOnce = true;
@@ -280,9 +324,9 @@ class boss_ragnaros : public CreatureScript
                                     {
                                         Talk(SAY_REINFORCEMENTS2);
 
-                                        for (uint8 i = 0; i < 8; ++i)
+                                        for (uint8 i = 0; i < SONS_OF_FLAME_COUNT; ++i)
                                             if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                                                if (Creature* summoned = me->SummonCreature(12143, target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), 0.0f, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 900000ms))
+                                                if (Creature* summoned = me->SummonCreature(NPC_SON_OF_FLAME, target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), 0.0f, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 900000ms))
                                                     summoned->AI()->AttackStart(target);
 
                                         _isBanished = true;

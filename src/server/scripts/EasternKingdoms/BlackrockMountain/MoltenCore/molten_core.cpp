@@ -21,7 +21,9 @@
  * full health; otherwise it dies. The whole pack has to go down within the same 10 seconds.
  * Behaviour follows the AzerothCore script (npc_mc_core_hound + spell_mc_play_dead_aura).
  * The Play Dead aura is not used: in this core the feign death aura stops the creature's combat
- * and drops it from threat lists, which would make the hound reset, so the state is kept here. */
+ * and drops it from threat lists, which would make the hound reset, so the state is kept here.
+ * A smoldering hound can't be attacked: it takes no damage, and bots would keep hitting it instead of the
+ * hounds still standing, which gives the pack time to reignite. */
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
@@ -112,10 +114,11 @@ private:
         me->StopMoving();
         me->SetReactState(REACT_PASSIVE);
         me->SetControlled(true, UNIT_STATE_ROOT);
-        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PACIFIED | UNIT_FLAG_UNK_29);
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_PACIFIED | UNIT_FLAG_UNK_29);
         me->SetFlag(UNIT_FIELD_FLAGS_2, UNIT_FLAG2_FEIGN_DEATH);
         me->SetFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_DEAD);
         me->SetStandState(UNIT_STAND_STATE_DEAD);
+        me->RemoveAllAttackers(); // the flag blocks new attacks only, swings in progress go on
     }
 
     void StopPlayingDead()
@@ -126,7 +129,7 @@ private:
         me->SetStandState(UNIT_STAND_STATE_STAND);
         me->RemoveFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_DEAD);
         me->RemoveFlag(UNIT_FIELD_FLAGS_2, UNIT_FLAG2_FEIGN_DEATH);
-        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PACIFIED | UNIT_FLAG_UNK_29);
+        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_PACIFIED | UNIT_FLAG_UNK_29);
         me->SetControlled(false, UNIT_STATE_ROOT);
         me->SetReactState(REACT_AGGRESSIVE);
     }
@@ -173,7 +176,66 @@ private:
     uint32 _serratedBiteTimer = 0;
 };
 
+enum LavaSpawnMisc
+{
+    EMOTE_SPLIT             = 0,
+
+    SPELL_FIREBALL          = 19391,
+    SPELL_SPLIT_1           = 19569,
+    SPELL_SPLIT_2           = 19570,
+};
+
+static constexpr uint32 LAVA_SPAWN_SPLIT_TIME = 15 * IN_MILLISECONDS;
+static constexpr size_t LAVA_SPAWN_MAX = 16;
+
+// Summoned by the Firelords. One that lives for 15 seconds is replaced by two new ones, up to 16 in the area.
+struct npc_lava_spawn : public ScriptedAI
+{
+    npc_lava_spawn(Creature* creature) : ScriptedAI(creature) { }
+
+    void Reset() override
+    {
+        _splitTimer = LAVA_SPAWN_SPLIT_TIME;
+    }
+
+    void IsSummonedBy(Unit* /*summoner*/) override
+    {
+        DoZoneInCombat();
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        if (_splitTimer <= diff)
+        {
+            _splitTimer = LAVA_SPAWN_SPLIT_TIME;
+
+            std::list<Creature*> spawns;
+            me->GetCreatureListWithEntryInGrid(spawns, me->GetEntry(), 100.0f);
+            spawns.remove_if([](Creature* spawn) { return !spawn->IsAlive(); });
+            if (spawns.size() < LAVA_SPAWN_MAX)
+            {
+                Talk(EMOTE_SPLIT);
+                DoCastSelf(SPELL_SPLIT_1, true);
+                DoCastSelf(SPELL_SPLIT_2, true);
+                me->DespawnOrUnsummon();
+                return;
+            }
+        }
+        else
+            _splitTimer -= diff;
+
+        DoSpellAttackIfReady(SPELL_FIREBALL);
+    }
+
+private:
+    uint32 _splitTimer = LAVA_SPAWN_SPLIT_TIME;
+};
+
 void AddSC_molten_core()
 {
     RegisterCreatureAI(npc_mc_core_hound);
+    RegisterCreatureAI(npc_lava_spawn);
 }
