@@ -95,9 +95,12 @@ struct boss_kurinnaxx : public BossAI
                 events.ScheduleEvent(EVENT_MORTAL_WOUND, urand(8000, 10000));
                 break;
             case EVENT_SAND_TRAP:
-                // the trap appears under the target and goes off five seconds later (go_sand_trap)
-                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 100.0f, true))
-                    target->CastSpell(target, SPELL_SAND_TRAP, true);
+                // the trap appears under the target, never the tank, and goes off five seconds later (go_sand_trap)
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, [this](Unit const* unit)
+                {
+                    return unit->GetTypeId() == TYPEID_PLAYER && unit != me->GetVictim() && me->IsWithinCombatRange(unit, 100.0f);
+                }))
+                    target->CastSpell(target, SPELL_SAND_TRAP, true, nullptr, nullptr, me->GetGUID());
                 events.ScheduleEvent(EVENT_SAND_TRAP, urand(5000, 15000));
                 break;
             case EVENT_WIDE_SLASH:
