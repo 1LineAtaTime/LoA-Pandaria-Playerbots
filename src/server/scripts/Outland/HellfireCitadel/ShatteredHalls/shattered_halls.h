@@ -18,17 +18,19 @@
 #ifndef DEF_SHATTERED_H
 #define DEF_SHATTERED_H
 
-uint32 const EncounterCount          = 3;
+uint32 const EncounterCount          = 4;
 
-// Boss slots are 0-based (SetBossNumber(EncounterCount) makes slots 0..2), as on AzerothCore.
-// Kargath used to be 3, out of range, so his state was never set or saved.
+// Boss slots are 0-based, as on AzerothCore. They used to be 1..3 with 3 slots: Kargath was out of range, so his
+// state was never set or saved (Load() still reads those saves).
 enum DataTypes
 {
     DATA_NETHEKURSE                  = 0,
     DATA_OMROGG                      = 1,
     DATA_KARGATH                     = 2,
+    DATA_PORUNG                      = 3,   // heroic only
 
-    DATA_ENTERED_ROOM                = 10   // heroic: a player passed areatrigger 4524, start Kargath's executions
+    DATA_ENTERED_ROOM                = 10,  // heroic: a player passed areatrigger 4524, start Kargath's executions
+    DATA_PRISONER_EXECUTED           = 11   // 1 once a prisoner was executed (conditions: no Unused Axe)
 };
 
 enum CreatureIds
@@ -53,6 +55,7 @@ enum CreatureIds
 
     // Heroic: Kargath's executions (the Executioner drops the Unused Axe for Trial of the Naaru: Mercy)
     NPC_WARCHIEF_KARGATH         = 16808,
+    NPC_BLOOD_GUARD_PORUNG       = 20923,
     NPC_SHATTERED_EXECUTIONER    = 17301,
     NPC_RIFLEMAN_BROWNBEARD      = 17289,   // Alliance prisoners
     NPC_CAPTAIN_ALINA            = 17290,

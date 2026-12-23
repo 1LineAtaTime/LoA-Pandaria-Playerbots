@@ -89,9 +89,59 @@ INSERT INTO `creature_addon` (`guid`,`path_id`,`SheathState`,`emote`,`auras`) VA
 
 -- AC's paths 1510880, 1511280 and 1511800, under path_id = guid.
 INSERT INTO `waypoint_data` (`id`,`point`,`position_x`,`position_y`,`position_z`,`orientation`,`delay`,`move_flag`,`action`,`action_chance`,`wpguid`)
-SELECT CASE w.id WHEN 1510880 THEN 5400025 WHEN 1511280 THEN 5400029 WHEN 1511800 THEN 5400032 END,
-       w.point, w.position_x, w.position_y, w.position_z, w.orientation, w.delay, 0, 0, 100, 0
-FROM `acore_ref`.`waypoint_data` w WHERE w.id IN (1510880, 1511280, 1511800);
+VALUES
+(5400025, 1, 203.842, 166.232, -42.4048, NULL, 0, 0, 0, 100, 0),
+(5400025, 2, 184.366, 154.832, -42.3588, NULL, 0, 0, 0, 100, 0),
+(5400025, 3, 168.82, 171.661, -41.896, NULL, 0, 0, 0, 100, 0),
+(5400025, 4, 153.42, 166.476, -43.112, NULL, 0, 0, 0, 100, 0),
+(5400025, 5, 149.418, 187.537, -45.0883, NULL, 0, 0, 0, 100, 0),
+(5400025, 6, 123.483, 194.851, -48.4398, NULL, 0, 0, 0, 100, 0),
+(5400025, 7, 130.132, 225.833, -47.4372, NULL, 0, 0, 0, 100, 0),
+(5400025, 8, 118.149, 241.914, -45.4721, NULL, 0, 0, 0, 100, 0),
+(5400025, 9, 130.132, 225.833, -47.4372, NULL, 0, 0, 0, 100, 0),
+(5400025, 10, 123.483, 194.851, -48.4398, NULL, 0, 0, 0, 100, 0),
+(5400025, 11, 149.418, 187.537, -45.0883, NULL, 0, 0, 0, 100, 0),
+(5400025, 12, 153.42, 166.476, -43.112, NULL, 0, 0, 0, 100, 0),
+(5400025, 13, 168.82, 171.661, -41.896, NULL, 0, 0, 0, 100, 0),
+(5400025, 14, 184.366, 154.832, -42.3588, NULL, 0, 0, 0, 100, 0),
+(5400029, 1, 430.706, 58.2704, 2.00494, NULL, 0, 0, 0, 100, 0),
+(5400029, 2, 436.759, 53.8254, 1.92543, NULL, 0, 0, 0, 100, 0),
+(5400029, 3, 450.104, 57.1697, 1.92677, NULL, 0, 0, 0, 100, 0),
+(5400029, 4, 459.877, 57.4867, 1.93843, NULL, 0, 0, 0, 100, 0),
+(5400029, 5, 484.661, 57.4915, 1.93472, NULL, 0, 0, 0, 100, 0),
+(5400029, 6, 499.845, 57.4321, 1.94088, NULL, 0, 0, 0, 100, 0),
+(5400029, 7, 512.164, 59.8195, 1.93722, NULL, 0, 0, 0, 100, 0),
+(5400029, 8, 518.486, 74.1021, 1.90489, NULL, 0, 0, 0, 100, 0),
+(5400029, 9, 518.764, 84.5458, 1.93325, NULL, 0, 0, 0, 100, 0),
+(5400029, 10, 522.182, 93.5019, 1.91729, NULL, 0, 0, 0, 100, 0),
+(5400029, 11, 522.328, 103.995, 1.92673, NULL, 0, 0, 0, 100, 0),
+(5400029, 12, 518.59, 109.283, 1.93503, NULL, 0, 0, 0, 100, 0),
+(5400029, 13, 514.315, 105.718, 1.92948, NULL, 0, 0, 0, 100, 0),
+(5400029, 14, 518.886, 86.1422, 1.93512, NULL, 0, 0, 0, 100, 0),
+(5400029, 15, 517.809, 74.3427, 1.905, NULL, 0, 0, 0, 100, 0),
+(5400029, 16, 511.797, 60.396, 1.93696, NULL, 0, 0, 0, 100, 0),
+(5400029, 17, 500.057, 58.4758, 1.94025, NULL, 0, 0, 0, 100, 0),
+(5400029, 18, 485.17, 58.1544, 1.93466, NULL, 0, 0, 0, 100, 0),
+(5400029, 19, 459.371, 58.7015, 1.93834, NULL, 0, 0, 0, 100, 0),
+(5400029, 20, 450.82, 58.7834, 1.92665, NULL, 0, 0, 0, 100, 0),
+(5400029, 21, 437.038, 61.9126, 1.9237, NULL, 0, 0, 0, 100, 0),
+(5400032, 1, 287.822, -84.2435, 1.96188, NULL, 0, 0, 0, 100, 0),
+(5400032, 2, 291.214, -89.2625, 1.91296, NULL, 0, 0, 0, 100, 0),
+(5400032, 3, 306.841, -87.1795, 1.93725, NULL, 0, 0, 0, 100, 0),
+(5400032, 4, 343.16, -86.273, 1.9357, NULL, 0, 0, 0, 100, 0),
+(5400032, 5, 360.741, -83.5146, 1.91833, NULL, 0, 0, 0, 100, 0),
+(5400032, 6, 373.436, -71.9307, 1.92007, NULL, 0, 0, 0, 100, 0),
+(5400032, 7, 375.802, -50.9922, 1.93603, NULL, 0, 0, 0, 100, 0),
+(5400032, 8, 378.604, -31.8147, 1.90738, NULL, 0, 0, 0, 100, 0),
+(5400032, 9, 374.945, -20.095, 1.91114, NULL, 0, 0, 0, 100, 0),
+(5400032, 10, 369.201, -20.5694, 1.91187, NULL, 0, 0, 0, 100, 0),
+(5400032, 11, 369.48, -35.2828, 1.91229, NULL, 0, 0, 0, 100, 0),
+(5400032, 12, 373.441, -51.0554, 1.93614, NULL, 0, 0, 0, 100, 0),
+(5400032, 13, 371.508, -70.7143, 1.9204, NULL, 0, 0, 0, 100, 0),
+(5400032, 14, 359.489, -82.5324, 1.91857, NULL, 0, 0, 0, 100, 0),
+(5400032, 15, 343.14, -84.823, 1.93504, NULL, 0, 0, 0, 100, 0),
+(5400032, 16, 310.185, -82.7876, 1.93689, NULL, 0, 0, 0, 100, 0),
+(5400032, 17, 298.022, -79.6486, 1.93675, NULL, 0, 0, 0, 100, 0);
 
 -- AC's formations among the added NPCs (oozelings and hounds follow their leader, groupAI 515).
 INSERT INTO `creature_formations` (`leaderGUID`,`memberGUID`,`dist`,`angle`,`groupAI`,`point_1`,`point_2`) VALUES
@@ -152,6 +202,13 @@ INSERT INTO `creature` (`guid`,`id`,`map`,`zoneId`,`areaId`,`spawnMask`,`phaseMa
 (5400050, 17301, 540, 3714, 3714, 4, 1, 152.863, -83.227,   1.937, 6.260, 7200, 0, 0); -- Shattered Hand Executioner
 DELETE FROM `areatrigger_scripts` WHERE `entry` = 4524;
 INSERT INTO `areatrigger_scripts` (`entry`,`ScriptName`) VALUES (4524, 'at_shattered_halls_execution');
+
+-- The Unused Axe (31716) only drops if no prisoner was executed. AC takes a loot mode off the Executioner when
+-- the first one dies; loot modes are the difficulty here, so the row asks the instance instead
+-- (DATA_PRISONER_EXECUTED = 11, 0 = nobody was executed).
+DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 1 AND `SourceGroup` = 17301 AND `SourceEntry` = 31716;
+INSERT INTO `conditions` (`SourceTypeOrReferenceId`,`SourceGroup`,`SourceEntry`,`SourceId`,`ElseGroup`,`ConditionTypeOrReference`,`ConditionTarget`,`ConditionValue1`,`ConditionValue2`,`ConditionValue3`,`NegativeCondition`,`ErrorType`,`ErrorTextId`,`ScriptName`,`Comment`) VALUES
+(1, 17301, 31716, 0, 0, 13, 0, 11, 0, 0, 0, 0, 0, '', 'Shattered Hand Executioner - Unused Axe only if no prisoner was executed');
 
 -- =======================================================================================
 -- Heroic melee damage
@@ -288,7 +345,7 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 -- The blue groups already match Wowhead (Nethekurse and O'mrogg one of five at ~20%, Kargath two of twelve
 -- at ~15%, heroic Kargath one of four epics, Porung one of five). Rates that differ:
 --  * Heroic gems (ref 30548): Wowhead 25.5-30% (Nethekurse 25.8, Kargath 27.5, O'mrogg 25.5, Porung 30), here 20%.
---  * Kargath's Primal Nether: Wowhead 10.5% normal / 77.4% heroic, here 5% / 100%.
+--  * Kargath's Primal Nether on normal: Wowhead 10.5%, here 5%. Heroic stays guaranteed, as on AC.
 --  * Kargath's heroic epics: The Bladefist 12.1%, the other three 24-29%: equal shares here.
 --  * Porung: Nimble-Foot Treads 30.5%, Blood Guard's Necklace of Ferocity 7.7%, the rest 17-20%.
 --  * Nethekurse's Pattern: Spellstrike Hood: Wowhead 3.5% normal / 2.8% heroic, here 0.6% / 2%.
@@ -300,7 +357,6 @@ UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 26 WHERE `entry` IN 
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 27 WHERE `entry` = 16808 AND `item` = 30548 AND `lootmode` = @HEROIC;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 30 WHERE `entry` = 20923 AND `item` = 30548 AND `lootmode` = @HEROIC;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 10.5 WHERE `entry` = 16808 AND `item` = 23572 AND `lootmode` = @NORMAL;
-UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 77 WHERE `entry` = 16808 AND `item` = 23572 AND `lootmode` = @HEROIC;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 13 WHERE `entry` = 16808 AND `item` = 29348 AND `lootmode` = @HEROIC AND `groupid` = 3;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 30 WHERE `entry` = 20923 AND `item` = 30707 AND `lootmode` = @HEROIC AND `groupid` = 1;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 8  WHERE `entry` = 20923 AND `item` = 30710 AND `lootmode` = @HEROIC AND `groupid` = 1;

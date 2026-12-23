@@ -41,8 +41,8 @@ static Position const EndQuestGiverStart = { 325.546f, -83.871f, 2.021f, 3.137f 
 uint32 const PATH_END_QUEST_GIVER       = 352243;
 
 // Heroic: Kargath's executions, as on AzerothCore. Passing areatrigger 4524 (the corridor out of Nethekurse's
-// hall) starts an 80 minute timer; a prisoner is executed at 25, 15 and 0 minutes left unless the Shattered Hand
-// Executioner dies first.
+// hall) starts an 80 minute timer; a prisoner is executed at 25, 15 and 0 minutes left. The Shattered Hand
+// Executioner can only be attacked once Kargath is dead, and drops the Unused Axe if nobody was executed by then.
 uint32 const RESCUE_NOT_STARTED         = 100 * MINUTE * IN_MILLISECONDS;
 uint32 const RESCUE_TIME                = 80 * MINUTE * IN_MILLISECONDS;
 uint32 const EXECUTION_COUNT            = 3;
@@ -78,6 +78,7 @@ class instance_shattered_halls : public InstanceMapScript
                 teamInInstance      = 0;
                 rescueTimer         = RESCUE_NOT_STARTED;
                 executionStage      = 0;
+                prisonerExecuted    = false;
             }
 
             void OnPlayerEnter(Player* player) override
@@ -146,6 +147,8 @@ class instance_shattered_halls : public InstanceMapScript
                         break;
                     case NPC_SHATTERED_EXECUTIONER:
                         executionerGUID = creature->GetGUID();
+                        if (GetBossState(DATA_KARGATH) != DONE)
+                            creature->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
                         break;
                     case NPC_RIFLEMAN_BROWNBEARD:
                         if (teamInInstance == HORDE)
@@ -167,17 +170,22 @@ class instance_shattered_halls : public InstanceMapScript
 
             void OnUnitDeath(Unit* unit) override
             {
-                if (unit->GetTypeId() != TYPEID_UNIT || unit->GetEntry() != NPC_SHATTERED_EXECUTIONER)
+                if (unit->GetTypeId() != TYPEID_UNIT || unit->GetEntry() != NPC_BLOOD_GUARD_PORUNG)
                     return;
 
-                // Killing the Executioner saves the prisoners still alive
-                if (executionStage < EXECUTION_COUNT)
-                {
-                    if (rescueTimer != RESCUE_NOT_STARTED)
-                        DoRemoveAurasDueToSpellOnPlayers(ExecutionSpell[executionStage]);
-                    executionStage = EXECUTION_COUNT;
-                    SaveToDB();
-                }
+                // Porung runs on SmartAI, so his slot is set here. A new instance starts it as TO_BE_DECIDED, and the core
+                // swallows the first SetBossState after that.
+                if (GetBossState(DATA_PORUNG) == TO_BE_DECIDED)
+                    SetBossState(DATA_PORUNG, NOT_STARTED);
+                SetBossState(DATA_PORUNG, DONE);
+            }
+
+            uint32 GetData(uint32 type) const override
+            {
+                if (type == DATA_PRISONER_EXECUTED)
+                    return prisonerExecuted ? 1 : 0;
+
+                return 0;
             }
 
             void SetData(uint32 type, uint32 /*data*/) override
@@ -218,6 +226,11 @@ class instance_shattered_halls : public InstanceMapScript
                     if (prisoner->IsAlive())
                         prisoner->Kill(prisoner);
 
+                // An Executioner who is already dead keeps his axe
+                Creature* executioner = instance->GetCreature(executionerGUID);
+                if (!executioner || executioner->IsAlive())
+                    prisonerExecuted = true;
+
                 ++executionStage;
                 SaveToDB();
             }
@@ -229,6 +242,9 @@ class instance_shattered_halls : public InstanceMapScript
 
                 if (type == DATA_KARGATH && state == DONE)
                 {
+                    if (Creature* executioner = instance->GetCreature(executionerGUID))
+                        executioner->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
+
                     if (Creature* giver = instance->GetCreature(endQuestGiverGUID))
                     {
                         giver->NearTeleportTo(EndQuestGiverStart.GetPositionX(), EndQuestGiverStart.GetPositionY(),
@@ -279,21 +295,31 @@ class instance_shattered_halls : public InstanceMapScript
 
                 if (dataHead1 == 'S' && dataHead2 == 'H')
                 {
-                    for (uint8 i = 0; i < EncounterCount; ++i)
+                    std::vector<uint32> values;
+                    for (uint32 value; loadStream >> value;)
+                        values.push_back(value);
+
+                    // Older saves hold three states only, for the slots 0..2 when the bosses were numbered 1..3:
+                    // nothing, Nethekurse, O'mrogg. Kargath and Porung were never saved.
+                    if (values.size() < EncounterCount)
                     {
-                        uint32 tmpState;
-                        loadStream >> tmpState;
-                        if (tmpState == IN_PROGRESS || tmpState > SPECIAL)
-                            tmpState = NOT_STARTED;
-                        SetBossState(i, EncounterState(tmpState));
+                        if (!values.empty())
+                            values.erase(values.begin());
+                        values.resize(EncounterCount, NOT_STARTED);
                     }
 
-                    // Saves made before the heroic executions were added end here
-                    uint32 timer = RESCUE_NOT_STARTED, stage = 0;
-                    if (loadStream >> timer >> stage)
+                    for (uint32 i = 0; i < EncounterCount; ++i)
                     {
-                        rescueTimer = std::min(timer, RESCUE_NOT_STARTED);
-                        executionStage = std::min(stage, EXECUTION_COUNT);
+                        if (values[i] == IN_PROGRESS || values[i] > SPECIAL)
+                            values[i] = NOT_STARTED;
+                        SetBossState(i, EncounterState(values[i]));
+                    }
+
+                    if (values.size() >= EncounterCount + 2)
+                    {
+                        rescueTimer = std::min(values[EncounterCount], RESCUE_NOT_STARTED);
+                        executionStage = std::min(values[EncounterCount + 1], EXECUTION_COUNT);
+                        prisonerExecuted = executionStage > 0;
                     }
                 }
                 else
@@ -311,6 +337,7 @@ class instance_shattered_halls : public InstanceMapScript
                 uint32 teamInInstance;
                 uint32 rescueTimer;
                 uint32 executionStage;
+                bool prisonerExecuted;
         };
 };
 
