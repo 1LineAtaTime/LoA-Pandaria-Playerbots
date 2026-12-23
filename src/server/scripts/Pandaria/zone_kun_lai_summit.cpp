@@ -2669,8 +2669,165 @@ namespace UnmaskingTheYaungol
     };
 }
 
+// Comin' Round the Mountain (30487)
+struct npc_ji_lu_cart : public ScriptedAI
+{
+    npc_ji_lu_cart(Creature* creature) : ScriptedAI(creature) { }
+
+    bool Board(Player* player)
+    {
+        if (!player || !player->IsAlive() || player->GetVehicle() || player->IsInCombat() ||
+            player->GetQuestStatus(30487) != QUEST_STATUS_INCOMPLETE ||
+            !me->IsWithinDistInMap(player, INTERACTION_DISTANCE) || !me->IsWithinLOSInMap(player))
+            return false;
+
+        if (Creature* cart = player->SummonCreature(60001, me->GetPosition(), TEMPSUMMON_TIMED_DESPAWN, 3min, 0, player->GetGUID()))
+        {
+            player->EnterVehicle(cart, 0);
+            return true;
+        }
+        return false;
+    }
+
+    void OnSpellClick(Unit* clicker, bool& result) override
+    {
+        if (!result)
+            result = Board(clicker->ToPlayer());
+    }
+
+    bool OnGossipHello(Player* player) override
+    {
+        CloseGossipMenuFor(player);
+        Board(player);
+        return true;
+    }
+};
+
+struct npc_ji_lu_cart_ride : public ScriptedAI
+{
+    npc_ji_lu_cart_ride(Creature* creature) : ScriptedAI(creature) { }
+
+    void PassengerBoarded(Unit* passenger, int8 seat, bool apply) override
+    {
+        if (!passenger->ToPlayer() || seat != 0 || passenger->GetGUID() != me->GetPrivateObjectOwner())
+            return;
+
+        if (!apply)
+        {
+            if (Creature* guide = ObjectAccessor::GetCreature(*me, guideGuid))
+                guide->DespawnOrUnsummon(100);
+            me->DespawnOrUnsummon(200);
+            return;
+        }
+
+        me->SetReactState(REACT_PASSIVE);
+        if (Creature* guide = me->SummonCreature(60599, me->GetPosition(), TEMPSUMMON_TIMED_DESPAWN, 3min, 0, passenger->GetGUID()))
+        {
+            guideGuid = guide->GetGUID();
+            guide->SetReactState(REACT_PASSIVE);
+            guide->EnterVehicle(me, 1);
+        }
+
+        passenger->ToPlayer()->KilledMonsterCredit(60094);
+        // Ground route through the guide camps and the Knucklethump ambush to Lucky Bluestring.
+        static Position const route[] =
+        {
+            { 3038.92f, 1280.11f, 654.29f, 0.0f },
+            { 3035.28f, 1290.58f, 649.53f, 0.0f },
+            { 3031.20f, 1300.27f, 649.17f, 0.0f },
+            { 3030.66f, 1312.20f, 648.84f, 0.0f },
+            { 3031.73f, 1321.60f, 651.04f, 0.0f },
+            { 3031.47f, 1322.67f, 648.91f, 0.0f },
+            { 3025.76f, 1333.17f, 647.92f, 0.0f },
+            { 3018.93f, 1348.86f, 657.08f, 0.0f },
+            { 3013.80f, 1366.59f, 663.81f, 0.0f },
+            { 3008.00f, 1386.67f, 677.71f, 0.0f },
+            { 3006.00f, 1409.00f, 690.32f, 0.0f },
+            { 3031.00f, 1435.00f, 713.07f, 0.0f },
+            { 3050.67f, 1429.33f, 723.04f, 0.0f },
+            { 3096.00f, 1422.00f, 747.87f, 0.0f },
+            { 3103.06f, 1432.85f, 756.31f, 0.0f },
+            { 3114.67f, 1450.67f, 778.24f, 0.0f },
+            { 3115.04f, 1465.57f, 785.60f, 0.0f },
+            { 3115.22f, 1473.02f, 786.08f, 0.0f },
+            { 3115.78f, 1495.52f, 777.88f, 0.0f },
+            { 3116.53f, 1525.60f, 783.31f, 0.0f },
+            { 3120.15f, 1531.50f, 787.13f, 0.0f },
+            { 3128.44f, 1545.01f, 786.44f, 0.0f },
+            { 3138.00f, 1561.00f, 789.88f, 0.0f },
+            { 3187.47f, 1523.73f, 822.24f, 0.0f },
+            { 3213.48f, 1518.20f, 838.28f, 0.0f },
+            { 3232.13f, 1514.06f, 855.00f, 0.0f },
+            { 3237.60f, 1512.80f, 857.53f, 0.0f },
+            { 3240.00f, 1510.00f, 854.73f, 0.0f },
+            { 3242.67f, 1514.67f, 858.87f, 0.0f },
+            { 3242.67f, 1522.66f, 864.26f, 0.0f },
+            { 3242.67f, 1557.94f, 853.75f, 0.0f },
+            { 3242.67f, 1585.30f, 850.21f, 0.0f },
+            { 3242.67f, 1606.86f, 840.05f, 0.0f },
+            { 3242.67f, 1621.33f, 830.18f, 0.0f },
+            { 3240.00f, 1635.00f, 828.75f, 0.0f },
+            { 3247.74f, 1661.84f, 830.24f, 0.0f },
+            { 3256.00f, 1693.00f, 841.37f, 0.0f },
+            { 3299.47f, 1674.93f, 837.38f, 0.0f },
+            { 3325.33f, 1674.67f, 834.45f, 0.0f },
+            { 3333.03f, 1676.50f, 834.85f, 0.0f },
+            { 3347.13f, 1678.92f, 840.09f, 0.0f },
+            { 3358.92f, 1680.61f, 838.95f, 0.0f },
+            { 3400.27f, 1687.20f, 848.58f, 0.0f },
+            { 3410.90f, 1692.44f, 849.52f, 0.0f },
+            { 3465.77f, 1722.38f, 868.07f, 0.0f },
+            { 3475.93f, 1728.23f, 864.92f, 0.0f },
+            { 3482.50f, 1732.01f, 859.54f, 0.0f },
+            { 3485.94f, 1733.99f, 859.93f, 0.0f },
+            { 3502.40f, 1743.47f, 871.25f, 0.0f },
+            { 3510.47f, 1752.56f, 884.96f, 0.0f },
+            { 3520.39f, 1763.31f, 890.77f, 0.0f },
+            { 3536.52f, 1780.79f, 891.46f, 0.0f },
+            { 3553.26f, 1800.75f, 880.62f, 0.0f },
+            { 3560.40f, 1810.30f, 882.04f, 0.0f },
+            { 3572.00f, 1827.00f, 878.45f, 0.0f }
+        };
+        me->GetMotionMaster()->MoveSplinePath(route, std::size(route), false, false, 12.0f);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!me->GetPrivateObjectOwner())
+            return;
+
+        if (timer > diff)
+        {
+            timer -= diff;
+            return;
+        }
+
+        timer = 500;
+        Player* player = ObjectAccessor::GetPlayer(*me, me->GetPrivateObjectOwner());
+        if (!player || player->GetVehicleBase() != me)
+        {
+            me->DespawnOrUnsummon(100);
+            return;
+        }
+
+        if (player->IsAlive() && player->GetQuestStatus(30487) == QUEST_STATUS_INCOMPLETE)
+        {
+            if (me->GetDistance(3572.0f, 1827.0f, 878.45f) > 4.0f)
+                return;
+
+            player->KilledMonsterCredit(60022);
+        }
+        player->ExitVehicle();
+    }
+
+    ObjectGuid guideGuid;
+    uint32 timer = 3000;
+};
+
 void AddSC_kun_lai_summit()
 {
+    new creature_script<npc_ji_lu_cart>("npc_ji_lu_cart");
+    new creature_script<npc_ji_lu_cart_ride>("npc_ji_lu_cart_ride");
     using namespace UnmaskingTheYaungol;
     RegisterGameObjectAI(go_blinding_rage_trap);
     new spell_script<spell_kunlai_steal_mask>("spell_kunlai_steal_mask");
