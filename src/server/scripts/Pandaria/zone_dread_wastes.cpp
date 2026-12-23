@@ -3697,9 +3697,9 @@ struct npc_han_stormstout_questAI : public ScriptedAI
         return true;
     }
 
-    bool OnGossipSelect(Player* player, uint32 /*menuId*/, uint32 action) override
+    bool OnGossipSelect(Player* player, uint32 /*menuId*/, uint32 gossipListId) override
     {
-        if (action == GOSSIP_ACTION_INFO_DEF &&
+        if (player->PlayerTalkClass->GetGossipOptionAction(gossipListId) == GOSSIP_ACTION_INFO_DEF &&
             player->IsAlive() && player->GetQuestStatus(31078) == QUEST_STATUS_INCOMPLETE &&
             me->IsWithinDistInMap(player, INTERACTION_DISTANCE) && me->IsWithinLOSInMap(player))
             player->KilledMonsterCredit(62776);
