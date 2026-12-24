@@ -666,7 +666,6 @@ enum asHyjalBurnsTypes
 {
     SPELL_HYJAL_INTRO_FLIGHT_SUMM = 73518,
     SPELL_HYJAL_INTRO_PORT        = 73519,
-    SPELL_ARONUS_CUSTOM_RIDE      = 76649,
 
     QUEST_AS_HYJAL_BURNS = 25316,
 
@@ -713,7 +712,7 @@ const Position aronusFlyPath4[10] =
     { 5367.66f, -3691.16f, 1661.98f, 0.0f },
     { 5491.47f, -3818.22f, 1663.15f, 0.0f },
     { 5551.23f, -3706.56f, 1623.92f, 0.0f },
-    { 5533.11f, -3630.15f, 1578.64f, 0.0f },
+    { 5533.11f, -3630.15f, 1568.00f, 0.0f },
 };
 
 // Aronus 39140
@@ -742,6 +741,34 @@ struct npc_hyjal_aronus_ride : public ScriptedAI
     ObjectGuid targetGUID;
     uint32 delay;
 
+    // Launch replaces path[0] with the current position. Reserve that slot so the
+    // first waypoint is kept. The last flight exceeds the packed XYZ offset range.
+    template <size_t N>
+    void Fly(Position const (&path)[N], bool smooth = false)
+    {
+        me->StopMoving();
+        Movement::MoveSplineInit init(me);
+        init.Path().emplace_back(me->GetPositionX(), me->GetPositionY(), me->GetPositionZ());
+        for (Position const& point : path)
+            init.Path().emplace_back(point.GetPositionX(), point.GetPositionY(), point.GetPositionZ());
+
+        init.SetFly();
+        init.SetUncompressed();
+        if (smooth)
+            init.SetSmooth();
+
+        // The summon (73518) lasts five minutes. Do not fall back to run speed.
+        init.SetVelocity(me->GetSpeed(MOVE_FLIGHT));
+        init.Launch();
+    }
+
+    void PassengerBoarded(Unit* passenger, int8 /*seat*/, bool apply) override
+    {
+        if (!apply && passenger->GetGUID() == targetGUID && passenger->IsAlive() &&
+            me->GetExactDist(aronusFlyPath4[std::size(aronusFlyPath4) - 1]) > 3.0f && !passenger->HasAura(VEHICLE_SPELL_PARACHUTE))
+            passenger->CastSpell(passenger, VEHICLE_SPELL_PARACHUTE, true);
+    }
+
     void IsSummonedBy(Unit* summoner) override
     {
         targetGUID = summoner->GetGUID();
@@ -754,7 +781,7 @@ struct npc_hyjal_aronus_ride : public ScriptedAI
         scheduler
             .Schedule(Milliseconds(1500), [this](TaskContext context)
         {
-            me->GetMotionMaster()->MovePoint(0, aronusFlyPos);
+            me->GetMotionMaster()->MovePoint(0, aronusFlyPos, false);
 
             delay = me->GetSplineDuration();
             scheduler
@@ -762,7 +789,7 @@ struct npc_hyjal_aronus_ride : public ScriptedAI
             {
                 DoCast(me, SPELL_HYJAL_INTRO_PORT);
 
-                if (Player* target = ObjectAccessor::GetPlayer(*me, targetGUID))
+                if (Player* target = ObjectAccessor::GetPlayer(*me, targetGUID); target && target->GetVehicleBase() == me)
                 {
                     target->UpdatePosition(aronusTelePos);
                     target->Relocate(aronusTelePos);
@@ -772,19 +799,13 @@ struct npc_hyjal_aronus_ride : public ScriptedAI
             scheduler
                 .Schedule(Milliseconds(delay += 1500), [this](TaskContext context)
             {
-                me->GetMotionMaster()->MovePoint(0, aronusTelePos.GetPositionX() + 5.0f, aronusTelePos.GetPositionY(), aronusTelePos.GetPositionZ(), aronusTelePos.GetOrientation()); // updating
+                me->GetMotionMaster()->MovePoint(0, aronusTelePos.GetPositionX() + 5.0f, aronusTelePos.GetPositionY(), aronusTelePos.GetPositionZ(), false);
             });
 
             scheduler
                 .Schedule(Milliseconds(delay += 2000), [this](TaskContext context)
             {
-                me->StopMoving();
-                Movement::MoveSplineInit init(me);
-                for (auto itr : aronusFlyPath1)
-                    init.Path().push_back(G3D::Vector3(itr.GetPositionX(), itr.GetPositionY(), itr.GetPositionZ()));
-
-                init.SetFly();
-                init.Launch();
+                Fly(aronusFlyPath1);
 
                 delay = me->GetSplineDuration() + 1500;
                 scheduler
@@ -796,13 +817,7 @@ struct npc_hyjal_aronus_ride : public ScriptedAI
                 scheduler
                     .Schedule(Milliseconds(delay += 1000), [this](TaskContext context)
                 {
-                    me->StopMoving();
-                    Movement::MoveSplineInit init(me);
-                    for (auto itr : aronusFlyPath2)
-                        init.Path().push_back(G3D::Vector3(itr.GetPositionX(), itr.GetPositionY(), itr.GetPositionZ()));
-
-                    init.SetFly();
-                    init.Launch();
+                    Fly(aronusFlyPath2);
 
                     scheduler
                         .Schedule(Milliseconds(me->GetSplineDuration()), [this](TaskContext context)
@@ -810,37 +825,28 @@ struct npc_hyjal_aronus_ride : public ScriptedAI
                         Talk(TALK_SPECIAL_1);
 
                         me->SetSpeed(MOVE_FLIGHT, 4.0f);
-                        me->StopMoving();
-                        Movement::MoveSplineInit init(me);
-                        for (auto itr : aronusFlyPath3)
-                            init.Path().push_back(G3D::Vector3(itr.GetPositionX(), itr.GetPositionY(), itr.GetPositionZ()));
-
-                        init.SetFly();
-                        init.Launch();
+                        Fly(aronusFlyPath3);
 
                         scheduler
                             .Schedule(Milliseconds(me->GetSplineDuration() + 7800), [this](TaskContext context)
                         {
                             Talk(TALK_SPECIAL_2);
 
-                            me->StopMoving();
-                            Movement::MoveSplineInit init(me);
-                            for (auto itr : aronusFlyPath4)
-                                init.Path().push_back(G3D::Vector3(itr.GetPositionX(), itr.GetPositionY(), itr.GetPositionZ()));
-
-                            init.SetFly();
-                            init.SetSmooth();
-                            init.Launch();
+                            Fly(aronusFlyPath4, true);
 
                             scheduler
                                 .Schedule(Milliseconds(me->GetSplineDuration() + 1000), [this](TaskContext context)
                             {
-                                if (Player* target = ObjectAccessor::GetPlayer(*me, targetGUID))
+                                if (me->IsSplineEnabled())
                                 {
-                                    target->RemoveAurasDueToSpell(SPELL_ARONUS_CUSTOM_RIDE);
-                                    target->_ExitVehicle();
-                                    me->DespawnOrUnsummon(500);
+                                    context.Repeat(200ms);
+                                    return;
                                 }
+
+                                if (Player* target = ObjectAccessor::GetPlayer(*me, targetGUID); target && target->GetVehicleBase() == me)
+                                    target->ExitVehicle();
+
+                                me->DespawnOrUnsummon(500);
                             });
                         });
                     });
