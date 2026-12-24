@@ -1519,9 +1519,14 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
 // Defined in strategy/actions/MovementActions.cpp (#590).
 void RefreshBotLiquidMovementFlags(Player* bot);
 
+bool (*PlayerbotAI::PreUpdateHook)(PlayerbotAI* botAI, uint32 elapsed, bool minimal) = nullptr;
+
 void PlayerbotAI::UpdateAIInternal([[maybe_unused]] uint32 elapsed, bool minimal)
 {
     if (bot->IsBeingTeleported() || !bot->IsInWorld())
+        return;
+
+    if (PreUpdateHook && PreUpdateHook(this, elapsed, minimal))
         return;
 
     // Diagnostic (issue #61): dump the roaming/AI state of AiPlayerbot.DebugBotNames every 10 s.
