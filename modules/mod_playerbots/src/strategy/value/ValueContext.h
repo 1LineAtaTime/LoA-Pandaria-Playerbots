@@ -155,6 +155,7 @@ public:
         creators["pet target"] = &ValueContext::pet_target;
         creators["current target"] = &ValueContext::current_target;
         creators["old target"] = &ValueContext::old_target;
+        creators["aggressive target"] = &ValueContext::aggressive_target;
         creators["grind target"] = &ValueContext::grind_target;
         creators["pull target"] = &ValueContext::pull_target;
         // #408 (AC ValueContext.h): PullStrategy stores its in-flight pull target here.
@@ -233,6 +234,7 @@ public:
         creators["melee attacker without aura"] = &ValueContext::melee_attacker_without_aura;
         creators["party member without aura"] = &ValueContext::party_member_without_aura;
         creators["party member to heal"] = &ValueContext::party_member_to_heal;
+        creators["party member to shield"] = &ValueContext::party_member_to_shield;
         // #163 S8 (AC parity): lowest-mana healer, for HealerLowManaTrigger.
         creators["healer low mana"] = &ValueContext::healer_low_mana;
         // #163 S8 (AC parity): the snared party member Hand of Freedom (and any future cure-snare
@@ -444,6 +446,7 @@ private:
     static UntypedValue* possible_new_rpg_targets(PlayerbotAI* botAI) { return new PossibleNewRpgTargetsValue(botAI); }
     static UntypedValue* possible_new_rpg_game_objects(PlayerbotAI* botAI) { return new PossibleNewRpgGameObjectsValue(botAI); }
     static UntypedValue* old_target(PlayerbotAI* botAI) { return new CurrentTargetValue(botAI); }
+    static UntypedValue* aggressive_target(PlayerbotAI* botAI) { return new AggressiveTargetValue(botAI); }
     static UntypedValue* grind_target(PlayerbotAI* botAI) { return new GrindTargetValue(botAI); }
     static UntypedValue* pull_target(PlayerbotAI* botAI) { return new PullTargetValue(botAI); }
     // #408 (AC ValueContext.h)
@@ -512,6 +515,7 @@ private:
     static UntypedValue* attacker_without_aura(PlayerbotAI* botAI) { return new AttackerWithoutAuraTargetValue(botAI); }
     static UntypedValue* melee_attacker_without_aura(PlayerbotAI* botAI) { return new MeleeAttackerWithoutAuraTargetValue(botAI); }
     static UntypedValue* party_member_without_aura(PlayerbotAI* botAI) { return new PartyMemberWithoutAuraValue(botAI); }
+    static UntypedValue* party_member_to_shield(PlayerbotAI* botAI) { return new PartyMemberToShield(botAI); }
     static UntypedValue* party_member_to_heal(PlayerbotAI* botAI) { return new PartyMemberToHeal(botAI); }
     static UntypedValue* healer_low_mana(PlayerbotAI* botAI) { return new HealerLowMana(botAI); }
     static UntypedValue* party_member_snared_target(PlayerbotAI* botAI) { return new PartyMemberSnaredTargetValue(botAI); }
