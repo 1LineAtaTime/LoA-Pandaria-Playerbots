@@ -11,6 +11,7 @@
 #include "Creature.h"
 #include "Event.h"
 #include "Map.h"  // INVALID_HEIGHT, liquid flags
+#include "PathGenerator.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
@@ -81,7 +82,11 @@ bool WaitForAttackKeepSafeDistanceAction::FindSafePoint(Unit* anchor, float minD
             if (IsNearOtherEnemy(candidate, enemies))
                 continue;
 
-            if (!botPosition.canPathTo(WorldPosition(bot->GetMapId(), x, y, z), bot))
+            // AC asks WorldPosition::canPathTo here. This fork's getPathStepFrom paths from the bot to the start position,
+            // its own, so that refuses every point. A partial path is refused too: it can end at a ledge or the lava.
+            PathGenerator path(bot);
+            path.CalculatePath(x, y, z);
+            if ((path.GetPathType() & PATHFIND_INCOMPLETE) || !PathTypeIsWalkable(path, bot))
                 continue;
 
             point.Relocate(x, y, z);
