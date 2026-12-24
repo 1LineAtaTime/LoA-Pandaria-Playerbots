@@ -355,7 +355,7 @@ protected:
     static std::set<std::string> unsecuredCommands;
     bool _allowActive[MAX_ACTIVITY_TYPE];
     time_t _allowActiveCheckTimer[MAX_ACTIVITY_TYPE];
-    //bool inCombat = false;
+    bool wasInCombat = false;
     //BotCheatMask cheatMask = BotCheatMask::none;
     //Position jumpDestination = Position();
     //uint32 nextTransportCheck = 0;
