@@ -33,6 +33,7 @@
 #include "HoLStrategy.h"
 #include "GDStrategy.h"
 #include "HoSStrategy.h"
+#include "MaraStrategy.h"
 #include "MechStrategy.h"
 #include "MgTStrategy.h"
 #include "MopGssStrategy.h"
@@ -62,7 +63,7 @@ public:
     DungeonStrategyContext() : NamedObjectContext<Strategy>(false, true)
     {
         // Vanilla
-        // ...
+        creators["maraudon"] = &DungeonStrategyContext::maraudon;
 
         // Burning Crusade
         creators["tbc-ramp"] = &DungeonStrategyContext::tbc_ramp;       // Hellfire Citadel: Hellfire Ramparts
@@ -118,6 +119,8 @@ public:
     }
 
 private:
+    static Strategy* maraudon(PlayerbotAI* botAI) { return new VanillaDungeonMaraudonStrategy(botAI); }
+
     // #569 wave C (AC Ai/Dungeon/DungeonStrategyContext.h)
     static Strategy* tbc_ramp(PlayerbotAI* botAI) { return new TbcDungeonHellfireRampartsStrategy(botAI); }
     static Strategy* tbc_ac(PlayerbotAI* botAI) { return new TbcDungeonAuchenaiCryptsStrategy(botAI); }

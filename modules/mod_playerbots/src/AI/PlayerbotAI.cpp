@@ -567,7 +567,7 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
     static const std::vector<std::string> allInstanceStrategies =
     {
         "aq20", "blacktemple", "bwl", "gruulslair", "hyjal", "icc", "karazhan", "magtheridon",
-        "moltencore", "naxx", "onyxia", "rs", "ssc", "tbc-ac", "tbc-mech", "tbc-mgt", "tbc-ramp",
+        "maraudon", "moltencore", "naxx", "onyxia", "rs", "ssc", "tbc-ac", "tbc-mech", "tbc-mgt", "tbc-ramp",
         "tbc-seth", "tbc-ub", "tempestkeep", "ulduar", "voa", "wotlk-an", "wotlk-cos", "wotlk-dtk",
         "wotlk-eoe", "wotlk-fos", "wotlk-gd", "wotlk-hol", "wotlk-hos", "wotlk-nex", "wotlk-occ",
         "wotlk-ok", "wotlk-os", "wotlk-pos", "wotlk-toc", "wotlk-uk", "wotlk-up", "wotlk-vh",
@@ -592,6 +592,7 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         case 33: strategyName = "cata-sfk"; break;       // Shadowfang Keep (revamped)
         case 36: strategyName = "cata-dm"; break;        // Deadmines (revamped)
         case 249: strategyName = "onyxia"; break;        // Onyxia's Lair
+        case 349: strategyName = "maraudon"; break;      // Maraudon
         case 409: strategyName = "moltencore"; break;    // Molten Core
         case 469: strategyName = "bwl"; break;           // Blackwing Lair
         case 509: strategyName = "aq20"; break;          // Ruins of Ahn'Qiraj

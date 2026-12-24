@@ -60,6 +60,9 @@
 #include "DungeonStrategyContext.h"
 #include "HoSActionContext.h"
 #include "HoSTriggerContext.h"
+#include "MaraActionContext.h"
+#include "MaraTriggerContext.h"
+#include "MaraValueContext.h"
 #include "MechActionContext.h"
 #include "MechTriggerContext.h"
 #include "MechValueContext.h"
@@ -118,6 +121,7 @@ void DungeonContexts::AddStrategyContexts(NamedObjectContextList<Strategy>& stra
 // AC Bot/Engine/BuildSharedActionContexts.cpp:58-78 (dungeon entries, AC order; ported ones only)
 void DungeonContexts::AddActionContexts(NamedObjectContextList<Action>& actionContexts)
 {
+    actionContexts.Add(new VanillaDungeonMaraudonActionContext());
     actionContexts.Add(new TbcDungeonHellfireRampartsActionContext());
     actionContexts.Add(new TbcDungeonAuchenaiCryptsActionContext());
     actionContexts.Add(new TbcDungeonSethekkHallsActionContext());
@@ -168,6 +172,7 @@ void DungeonContexts::AddActionContexts(NamedObjectContextList<Action>& actionCo
 // AC Bot/Engine/BuildSharedTriggerContexts.cpp:58-78 (dungeon entries, AC order; ported ones only)
 void DungeonContexts::AddTriggerContexts(NamedObjectContextList<Trigger>& triggerContexts)
 {
+    triggerContexts.Add(new VanillaDungeonMaraudonTriggerContext());
     triggerContexts.Add(new TbcDungeonHellfireRampartsTriggerContext());
     triggerContexts.Add(new TbcDungeonAuchenaiCryptsTriggerContext());
     triggerContexts.Add(new TbcDungeonSethekkHallsTriggerContext());
@@ -218,6 +223,7 @@ void DungeonContexts::AddTriggerContexts(NamedObjectContextList<Trigger>& trigge
 // AC Bot/Engine/BuildSharedValueContexts.cpp (dungeon entries: Mech, MgT, UB, GD; ported ones only)
 void DungeonContexts::AddValueContexts(NamedObjectContextList<UntypedValue>& valueContexts)
 {
+    valueContexts.Add(new VanillaDungeonMaraudonValueContext());
     valueContexts.Add(new TbcDungeonMechValueContext());
     valueContexts.Add(new TbcDungeonMgTValueContext());
     valueContexts.Add(new TbcDungeonUnderbogValueContext());
