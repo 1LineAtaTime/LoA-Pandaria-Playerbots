@@ -64,7 +64,9 @@ class boss_hydromancer_thespia : public CreatureScript
             {
                 events.Reset();
 
-                if (instance)
+                // Reset() also runs from the constructor and when the boss is recreated dead with his grid: keep a
+                // finished state (DONE, or SPECIAL once his access panel is used), as BossAI::_Reset does.
+                if (instance && me->IsAlive() && instance->GetBossState(DATA_HYDROMANCER_THESPIA) != DONE && instance->GetBossState(DATA_HYDROMANCER_THESPIA) != SPECIAL)
                     instance->SetBossState(DATA_HYDROMANCER_THESPIA, NOT_STARTED);
             }
 
