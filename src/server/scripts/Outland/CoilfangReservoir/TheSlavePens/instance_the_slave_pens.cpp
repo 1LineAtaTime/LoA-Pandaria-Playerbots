@@ -35,18 +35,19 @@ class instance_the_slave_pens : public InstanceMapScript
         {
             instance_the_slave_pens_InstanceMapScript(Map* map) : InstanceScript(map) { }
 
-            uint32 m_auiEncounter[MAX_DATA];
-            uint64 mennuGUID, RokmarGUID, QuagmirranGUID;
+            // Boss states are saved by InstanceScript's own GetSaveData/Load (GetBossSaveData/LoadBossState).
+            // The old m_auiEncounter copy was never written, so every save stored "0 0 0".
+            ObjectGuid mennuGUID, RokmarGUID, QuagmirranGUID;
+            bool quagmirranCalled;
 
             void Initialize() override
             {
-                memset(&m_auiEncounter, 0, sizeof(m_auiEncounter));
-
-                SetBossNumber(MAX_DATA);
+                SetBossNumber(EncounterCount);
 
                 mennuGUID = ObjectGuid::Empty;
                 RokmarGUID = ObjectGuid::Empty;
                 QuagmirranGUID = ObjectGuid::Empty;
+                quagmirranCalled = false;
             }
 
             void OnCreatureCreate(Creature* creature) override
@@ -73,32 +74,30 @@ class instance_the_slave_pens : public InstanceMapScript
                 return true;
             }
 
-            std::string GetSaveData() override
+            void SetData(uint32 type, uint32 data) override
             {
-                std::ostringstream saveStream;
-                saveStream << m_auiEncounter[0] << ' ' << m_auiEncounter[1] << ' ' << m_auiEncounter[2];
-
-                return saveStream.str();
+                if (type == DATA_QUAGMIRRAN_CALLED)
+                    quagmirranCalled = data != 0;
             }
 
-            void Load(const char* in) override
+            uint32 GetData(uint32 type) const override
             {
-                if (!in)
+                return type == DATA_QUAGMIRRAN_CALLED && quagmirranCalled ? 1 : 0;
+            }
+
+            ObjectGuid GetGuidData(uint32 type) const override
+            {
+                switch (type)
                 {
-                    OUT_LOAD_INST_DATA_FAIL;
-                    return;
+                    case DATA_MENNU_THE_BETRAYER:
+                        return mennuGUID;
+                    case DATA_ROKMAR:
+                        return RokmarGUID;
+                    case DATA_QUAGMIRRAN:
+                        return QuagmirranGUID;
                 }
 
-                OUT_LOAD_INST_DATA(in);
-                std::istringstream loadStream(in);
-
-                loadStream >> m_auiEncounter[0] >> m_auiEncounter[1] >> m_auiEncounter[2];
-
-                for (uint8 i = 0; i < MAX_DATA; ++i)
-                    if (m_auiEncounter[i] == IN_PROGRESS)
-                        m_auiEncounter[i] = NOT_STARTED;
-
-                OUT_LOAD_INST_DATA_COMPLETE;
+                return ObjectGuid::Empty;
             }
         };
 
