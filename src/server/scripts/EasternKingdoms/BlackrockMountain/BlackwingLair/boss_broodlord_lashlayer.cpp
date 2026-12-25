@@ -116,7 +116,7 @@ struct boss_broodlord : public BossAI
     }
 };
 
-// 179784 - slows everyone near it until a rogue disarms it or Broodlord dies
+// 179784 - slows everyone near it until someone switches it off or Broodlord dies
 struct go_suppression_device : public GameObjectAI
 {
     go_suppression_device(GameObject* go) : GameObjectAI(go), _instance(go->GetInstanceScript()), _active(true) { }
@@ -149,19 +149,29 @@ struct go_suppression_device : public GameObjectAI
         }
     }
 
-    void OnStateChanged(uint32 state, Unit* /*unit*/) override
+    bool OnGossipHello(Player* /*player*/, bool isUse) override
+    {
+        if (!isUse)
+            return false;
+
+        SwitchOff();
+        return true;
+    }
+
+    // Disarm Trap sets GO_JUST_DEACTIVATED, a normal click (Opening) sets GO_ACTIVATED
+    void OnStateChanged(uint32 state, Unit* unit) override
     {
         if (state != GO_JUST_DEACTIVATED && state != GO_ACTIVATED)
             return;
 
-        // Disarmed: it folds up and stays where it is instead of despawning
+        // It folds up and stays where it is instead of despawning
         me->SetLootState(GO_READY);
-        if (!_active)
+
+        // A normal click also opens an empty loot window. Closing it late must not switch off a device that is back on
+        if (state == GO_JUST_DEACTIVATED && unit)
             return;
 
-        Deactivate();
-        if (!IsBroodlordDead())
-            _events.ScheduleEvent(EVENT_SUPPRESSION_RESET, urand(30000, 120000));
+        SwitchOff();
     }
 
     void DoAction(int32 action) override
@@ -174,6 +184,16 @@ private:
     bool IsBroodlordDead() const
     {
         return _instance && _instance->GetBossState(BOSS_BROODLORD) == DONE;
+    }
+
+    void SwitchOff()
+    {
+        if (!_active)
+            return;
+
+        Deactivate();
+        if (!IsBroodlordDead())
+            _events.ScheduleEvent(EVENT_SUPPRESSION_RESET, urand(30000, 120000));
     }
 
     void Activate()
