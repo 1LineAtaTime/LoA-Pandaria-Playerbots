@@ -123,9 +123,9 @@ void WorldSession::HandleCalendarGetCalendar(WorldPacket& /*recvData*/)
 
         std::string holidayTexture = holiday->TextureFilename;
 
-        std::function<void(uint32, ByteBuffer*)> appendDateIndex = [holiday, event, original](uint32 dateIndex, ByteBuffer* holidaysInfoBuffer)
+        std::function<void(uint32, ByteBuffer*)> appendDateIndex = [holiday, event, original, currTime](uint32 dateIndex, ByteBuffer* holidaysInfoBuffer)
         {
-            if (dateIndex > 10) // we get broken packed time when index more than 10, idk why
+            if (dateIndex > 10)
                 *holidaysInfoBuffer << uint32(0);
             else if (holiday->CalendarFilterType == 0 && !dateIndex) // Custom date for the first Fishing event occurrence
             {
@@ -136,7 +136,18 @@ void WorldSession::HandleCalendarGetCalendar(WorldPacket& /*recvData*/)
             else if (original)
                 *holidaysInfoBuffer << uint32(holiday->Date[dateIndex]);
             else
-                holidaysInfoBuffer->AppendPackedTime(event.start + event.occurence * MINUTE * dateIndex);
+            {
+                time_t start = event.holidayStage ? sGameEventMgr->GetHolidayStart(event, currTime, dateIndex)
+                    : event.start + event.occurence * MINUTE * dateIndex;
+
+                // The packed year has 5 bits and 31 means "every year", so 2030 is the last one
+                tm lt = tm();
+                localtime_r(&start, &lt);
+                if (start && lt.tm_year <= 130)
+                    holidaysInfoBuffer->AppendPackedTime(start);
+                else
+                    *holidaysInfoBuffer << uint32(0);
+            }
         };
 
         data.WriteBits(holidayTexture.size(), 6);

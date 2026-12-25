@@ -940,9 +940,42 @@ void GameEventMgr::LoadFromDB()
     }
 }
 
+// The faire opens on the first Sunday of every month, the two days before it (first stage) are for building
+void GameEventMgr::SetDarkmoonFaireDates()
+{
+    HolidaysEntry* entry = const_cast<HolidaysEntry*>(sHolidaysStore.LookupEntry(HOLIDAY_DARKMOON_FAIRE_TEROKKAR));
+    if (!entry)
+        return;
+
+    time_t curTime = time(NULL);
+    tm now;
+    localtime_r(&curTime, &now);
+
+    // From last month, the faire can still be there on the first days of a month
+    for (int i = 0; i < MAX_HOLIDAY_DATES; ++i)
+    {
+        tm day = tm();
+        day.tm_year = now.tm_year;
+        day.tm_mon = now.tm_mon - 1 + i;
+        day.tm_mday = 1;
+        day.tm_hour = 12;
+        day.tm_isdst = -1;
+        mktime(&day); // Fills in the weekday
+
+        day.tm_mday += (7 - day.tm_wday) % 7 - 2;
+        mktime(&day);
+
+        // Year 31 means "every year" in this format
+        uint32 year = day.tm_year - 100;
+        entry->Date[i] = year < 31 ? year << 24 | uint32(day.tm_mon) << 20 | uint32(day.tm_mday - 1) << 14 | uint32(day.tm_wday) << 11 : 0;
+    }
+}
+
 void GameEventMgr::LoadHolidayDates()
 {
     uint32 oldMSTime = getMSTime();
+
+    SetDarkmoonFaireDates();
 
     //                                               0     1          2              3
     QueryResult result = WorldDatabase.Query("SELECT id, date_id, date_value, holiday_duration FROM holiday_dates");
@@ -1139,7 +1172,11 @@ uint32 GameEventMgr::Update()                               // return the next e
         if (StartEvent(*itr))
             nextEventDelay = 0;
     for (std::set<uint16>::iterator itr = deactivate.begin(); itr != deactivate.end(); ++itr)
+    {
         StopEvent(*itr);
+        // move on to the next date, the time between two dates of a holiday is not constant
+        SetHolidayEventTime(mGameEvent[*itr]);
+    }
     TC_LOG_INFO("gameevent", "Next game event check in %u ms.", nextEventDelay + 1 * IN_MILLISECONDS);
     return nextEventDelay + 1 * IN_MILLISECONDS;           // Add 1 second to be sure event has started/stopped at next call
 }
@@ -2321,12 +2358,62 @@ uint16 GameEventMgr::GetEventIdForQuest(Quest const* quest) const
     return itr->second;
 }
 
+time_t GameEventMgr::GetHolidayStart(GameEventData const& event, time_t from, uint32 index) const
+{
+    HolidaysEntry const* holiday = sHolidaysStore.LookupEntry(event.holiday_id);
+    if (!holiday || !event.holidayStage || !holiday->Date[0])
+        return 0;
+
+    time_t stageOffset = 0;
+    for (uint8 i = 0; i < event.holidayStage - 1; ++i)
+        stageOffset += holiday->Duration[i] * HOUR;
+
+    bool singleDate = ((holiday->Date[0] >> 24) & 0x1F) == 31; // Events with fixed date within year have - 1
+
+    for (uint32 i = 0; singleDate || (i < MAX_HOLIDAY_DATES && holiday->Date[i]); ++i)
+    {
+        uint32 date = holiday->Date[singleDate ? 0 : i];
+
+        tm timeInfo = tm();
+
+        if (singleDate)
+        {
+            localtime_r(&from, &timeInfo);
+            timeInfo.tm_year += int(i) - 1; // First try last year (event active through New Year)
+        }
+        else
+            timeInfo.tm_year = ((date >> 24) & 0x1F) + 100;
+
+        timeInfo.tm_mon = (date >> 20) & 0xF;
+        timeInfo.tm_mday = ((date >> 14) & 0x3F) + 1;
+        timeInfo.tm_hour = (date >> 6) & 0x1F;
+        timeInfo.tm_min = date & 0x3F;
+        timeInfo.tm_sec = 0;
+        timeInfo.tm_isdst = -1;
+
+        time_t start = mktime(&timeInfo) + stageOffset;
+
+        // skip past dates
+        if (from >= start + time_t(event.length) * MINUTE)
+            continue;
+
+        if (index == 0)
+            return start;
+
+        --index;
+    }
+
+    return 0;
+}
+
 void GameEventMgr::SetHolidayEventTime(GameEventData& event)
 {
     if (!event.holidayStage) // Ignore holiday
         return;
 
     const HolidaysEntry* holiday = sHolidaysStore.LookupEntry(event.holiday_id);
+    if (!holiday)
+        return;
 
     if (!holiday->Date[0] || !holiday->Duration[0]) // Invalid definitions
     {
@@ -2337,15 +2424,10 @@ void GameEventMgr::SetHolidayEventTime(GameEventData& event)
     uint8 stageIndex = event.holidayStage - 1;
     event.length = holiday->Duration[stageIndex] * HOUR / MINUTE;
 
-    time_t stageOffset = 0;
-
-    for (uint8 i = 0; i < stageIndex; ++i)
-        stageOffset += holiday->Duration[i] * HOUR;
-
     switch (holiday->CalendarFilterType)
     {
         case -1: // Yearly
-            event.occurence = YEAR / MINUTE; // Not all too useful
+            event.occurence = 365 * DAY / MINUTE; // Only used when there is no later date (YEAR is 360 days)
             break;
         case 0: // Weekly
             event.occurence = WEEK / MINUTE;
@@ -2362,58 +2444,15 @@ void GameEventMgr::SetHolidayEventTime(GameEventData& event)
 
         for (uint8 i = 0; i < MAX_HOLIDAY_DURATIONS && holiday->Duration[i]; ++i)
             event.occurence += holiday->Duration[i] * HOUR / MINUTE;
+
+        // Repeats from its only date, the client counts from it too
+        event.start = GetHolidayStart(event, 0, 0);
+        return;
     }
 
-    bool singleDate = ((holiday->Date[0] >> 24) & 0x1F) == 31; // Events with fixed date within year have - 1
-
-    time_t curTime = time(NULL);
-
-    for (uint8 i = 0; i < MAX_HOLIDAY_DATES && holiday->Date[i]; ++i)
-    {
-        uint32 date = holiday->Date[i];
-
-        tm timeInfo;
-
-        if (singleDate)
-        {
-            localtime_r(&curTime, &timeInfo);
-            timeInfo.tm_year -= 1; // First try last year (event active through New Year)
-        }
-        else
-            timeInfo.tm_year = ((date >> 24) & 0x1F) + 100;
-
-        timeInfo.tm_mon = (date >> 20) & 0xF;
-        timeInfo.tm_mday = ((date >> 14) & 0x3F) + 1;
-        timeInfo.tm_hour = (date >> 6) & 0x1F;
-        timeInfo.tm_min = date & 0x3F;
-        timeInfo.tm_sec = 0;
-        timeInfo.tm_isdst = -1;
-
-        // try to get next start time (skip past dates)
-        time_t startTime = mktime(&timeInfo);
-
-        if (curTime < startTime + event.length * MINUTE)
-        {
-            event.start = startTime + stageOffset;
-            break;
-        }
-        else if (singleDate)
-        {
-            tm tmCopy;
-            localtime_r(&curTime, &tmCopy);
-            int year = tmCopy.tm_year; // This year
-            tmCopy = timeInfo;
-            tmCopy.tm_year = year;
-
-            event.start = mktime(&tmCopy) + stageOffset;
-            break;
-        }
-        else
-        {
-            // date is due and not a singleDate event, try with next DBC date (modified by holiday_dates)
-            // if none is found we don't modify start date and use the one in game_event
-        }
-    }
+    // if there is no date left we don't modify start date and use the one in game_event
+    if (time_t start = GetHolidayStart(event, time(NULL), 0))
+        event.start = start;
 }
 
 bool IsHolidayActive(HolidayIds id)
