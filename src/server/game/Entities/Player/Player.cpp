@@ -1927,6 +1927,9 @@ bool Player::TeleportTo(uint32 mapid, float x, float y, float z, float orientati
     else if (!(options & TELE_TO_NOT_LEAVE_TAXI) && !m_taxi.empty())
         m_taxi.ClearTaxiDestinations();
 
+    // The destination is not out of bounds; the movement handler sets the flag again if it is.
+    RemoveFlag(PLAYER_FIELD_PLAYER_FLAGS, PLAYER_FLAGS_IS_OUT_OF_BOUNDS);
+
     if (m_vehicle)
         ExitVehicle();
 
@@ -18813,6 +18816,8 @@ bool Player::LoadFromDB(ObjectGuid guid, CharacterDatabaseQueryHolder const& hol
     SetByteValue(PLAYER_BYTES_3, 0, fields[5].GetUInt8());
     SetByteValue(PLAYER_BYTES_3, 1, fields[45].GetUInt8());
     SetUInt32Value(PLAYER_FIELD_PLAYER_FLAGS, fields[11].GetUInt32());
+    // Transient state that may have been saved with the character; do not restore it on login.
+    RemoveFlag(PLAYER_FIELD_PLAYER_FLAGS, PLAYER_FLAGS_IS_OUT_OF_BOUNDS);
     SetInt32Value(PLAYER_FIELD_WATCHED_FACTION_INDEX, fields[44].GetUInt32());
     SetUInt32Value(PLAYER_FIELD_VIRTUAL_PLAYER_REALM, realm.Id.Realm);
 
