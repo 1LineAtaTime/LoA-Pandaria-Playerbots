@@ -19,6 +19,7 @@
 #include "AreaBoundary.h"
 #include "CreatureAIImpl.h"
 #include "Creature.h"
+#include "CreatureGroups.h"
 #include "DBCEnums.h"
 #include "PetDefines.h"
 #include "TemporarySummon.h"
@@ -381,6 +382,12 @@ void CreatureAI::EngagementStart(Unit* who)
 
     _isEngaged = true;
     JustEngagedWith(who);
+
+    // Tell the pack here, as AC does in Creature::AtEngage: combat also starts through threat alone (taunts and other spells
+    // pulled from range), where Unit::SetInCombatState has no enemy to pass on.
+    if (me->IsInCombat())
+        if (CreatureGroup* formation = me->GetFormation())
+            formation->MemberEngagingTarget(me, who);
 }
 
 void CreatureAI::EngagementOver()
