@@ -189,11 +189,19 @@ void CreatureGroup::MemberEngagingTarget(Creature* member, Unit* target)
     }
 }
 
+bool CreatureGroup::FollowsLeader(Creature* member) const
+{
+    CreatureGroupMemberType::const_iterator itr = m_members.find(member);
+    return itr != m_members.end() && member != m_leader && (itr->second.groupAI & FLAG_IDLE_IN_FORMATION);
+}
+
 void CreatureGroup::FormationReset(bool dismiss)
 {
     for (CreatureGroupMemberType::iterator itr = m_members.begin(); itr != m_members.end(); ++itr)
     {
-        if (itr->first != m_leader && itr->first->IsAlive())
+        // Not in the middle of a fight or on the way home: this runs when the leader dies or respawns, and the members would
+        // drop their chase, stand still and never evade (AC leaves their movement alone when the leader dies)
+        if (FollowsLeader(itr->first) && itr->first->IsAlive() && !itr->first->IsInCombat() && !itr->first->IsInEvadeMode())
         {
             if (dismiss)
                 itr->first->GetMotionMaster()->Initialize();

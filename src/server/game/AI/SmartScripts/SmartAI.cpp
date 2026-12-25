@@ -671,7 +671,7 @@ void SmartAI::JustReachedHome()
     GetScript()->ProcessEventsFor(SMART_EVENT_REACHED_HOME);
 
     CreatureGroup* formation = me->GetFormation();
-    if (!formation || formation->GetLeader() == me || !formation->IsFormed())
+    if (!formation || !formation->IsFormed() || !formation->FollowsLeader(me))
     {
         // if (me->GetMotionMaster()->GetCurrentMovementGeneratorType(MOTION_SLOT_IDLE) != WAYPOINT_MOTION_TYPE) // MOTION_SLOT_DEFAULT hack
         // {
@@ -681,7 +681,7 @@ void SmartAI::JustReachedHome()
 
         me->ResumeMovement();
     }
-    else if (formation->IsFormed())
+    else
         me->GetMotionMaster()->MoveIdle(); // wait the order of leader
 
 }

@@ -15,123 +15,140 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "ObjectMgr.h"
+#include "GameObjectAI.h"
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "ruins_of_ahnqiraj.h"
-#include "CreatureTextMgr.h"
 
 enum Spells
 {
-    SPELL_MORTALWOUND       = 25646,
-    SPELL_SANDTRAP          = 25648,
-    SPELL_ENRAGE            = 26527,
-    SPELL_SUMMON_PLAYER     = 26446,
-    SPELL_TRASH             =  3391, // Should perhaps be triggered by an aura? Couldn't find any though
+    SPELL_MORTAL_WOUND      = 25646,
+    SPELL_SAND_TRAP         = 25648,
+    SPELL_FRENZY            = 26527,
+    SPELL_THRASH            = 3391,
     SPELL_WIDE_SLASH        = 25814
 };
 
 enum Events
 {
     EVENT_MORTAL_WOUND      = 1,
-    EVENT_SANDTRAP          = 2,
-    EVENT_TRASH             = 3,
+    EVENT_SAND_TRAP         = 2,
+    EVENT_THRASH            = 3,
     EVENT_WIDE_SLASH        = 4
 };
 
 enum Texts
 {
-    SAY_KURINAXX_DEATH      = 5, // Yelled by Ossirian the Unscarred
+    SAY_KURINNAXX_DEATH     = 5 // Yelled by Ossirian the Unscarred
 };
 
-class boss_kurinnaxx : public CreatureScript
+Position const OssirianPos = { -9502.8f, 2042.65f, 105.0f, 0.0f };
+
+struct boss_kurinnaxx : public BossAI
 {
-    public:
-        boss_kurinnaxx() : CreatureScript("boss_kurinnaxx") { }
+    boss_kurinnaxx(Creature* creature) : BossAI(creature, DATA_KURINNAXX), _enraged(false) { }
 
-        struct boss_kurinnaxxAI : public BossAI
+    void Reset() override
+    {
+        _Reset();
+        _enraged = false;
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        BossAI::JustEngagedWith(who);
+
+        events.ScheduleEvent(EVENT_MORTAL_WOUND, urand(8000, 10000));
+        events.ScheduleEvent(EVENT_SAND_TRAP, urand(5000, 15000));
+        events.ScheduleEvent(EVENT_WIDE_SLASH, urand(10000, 15000));
+        events.ScheduleEvent(EVENT_THRASH, 16000);
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        if (!_enraged && me->IsInCombat() && me->HealthBelowPctDamaged(30, damage))
         {
-            boss_kurinnaxxAI(Creature* creature) : BossAI(creature, DATA_KURINNAXX)
-            {
-            }
-
-            void Reset() override
-            {
-                _Reset();
-                _enraged = false;
-                events.ScheduleEvent(EVENT_MORTAL_WOUND, 8000);
-                events.ScheduleEvent(EVENT_SANDTRAP, urand(5000, 15000));
-                events.ScheduleEvent(EVENT_TRASH, 1000);
-                events.ScheduleEvent(EVENT_WIDE_SLASH, 11000);
-            }
-
-            void DamageTaken(Unit* /*attacker*/, uint32& /*damage*/) override
-            {
-                if (!_enraged && HealthBelowPct(30))
-                {
-                    DoCast(me, SPELL_ENRAGE);
-                    _enraged = true;
-                }
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                _JustDied();
-                if (Creature* Ossirian = me->GetMap()->GetCreature(instance->GetGuidData(DATA_OSSIRIAN)))
-                    sCreatureTextMgr->SendChat(Ossirian, SAY_KURINAXX_DEATH, 0, CHAT_MSG_ADDON, LANG_ADDON, TEXT_RANGE_ZONE);
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (!UpdateVictim())
-                    return;
-
-                events.Update(diff);
-
-                if (me->HasUnitState(UNIT_STATE_CASTING))
-                    return;
-
-                while (uint32 eventId = events.ExecuteEvent())
-                {
-                    switch (eventId)
-                    {
-                        case EVENT_MORTAL_WOUND:
-                            DoCastVictim(SPELL_MORTALWOUND);
-                            events.ScheduleEvent(EVENT_MORTAL_WOUND, 8000);
-                            break;
-                        case EVENT_SANDTRAP:
-                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 100, true))
-                                target->CastSpell(target, SPELL_SANDTRAP, true);
-                            else if (Unit* victim = me->GetVictim())
-                                victim->CastSpell(victim, SPELL_SANDTRAP, true);
-                            events.ScheduleEvent(EVENT_SANDTRAP, urand(5000, 15000));
-                            break;
-                        case EVENT_WIDE_SLASH:
-                            DoCast(me, SPELL_WIDE_SLASH);
-                            events.ScheduleEvent(EVENT_WIDE_SLASH, 11000);
-                            break;
-                        case EVENT_TRASH:
-                            DoCast(me, SPELL_TRASH);
-                            events.ScheduleEvent(EVENT_WIDE_SLASH, 16000);
-                            break;
-                        default:
-                            break;
-                    }
-                }
-
-                DoMeleeAttackIfReady();
-            }
-            private:
-                bool _enraged;
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new boss_kurinnaxxAI(creature);
+            _enraged = true;
+            DoCastSelf(SPELL_FRENZY, true);
         }
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        // Andorov is summoned by the instance once the encounter is done
+        _JustDied();
+
+        // his grid is not loaded yet when nobody has been near him
+        me->GetMap()->LoadGrid(OssirianPos.GetPositionX(), OssirianPos.GetPositionY());
+
+        if (Creature* ossirian = ObjectAccessor::GetCreature(*me, instance->GetGuidData(DATA_OSSIRIAN)))
+            if (ossirian->IsAlive() && ossirian->IsAIEnabled)
+                ossirian->AI()->Talk(SAY_KURINNAXX_DEATH);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_MORTAL_WOUND:
+                DoCastVictim(SPELL_MORTAL_WOUND);
+                events.ScheduleEvent(EVENT_MORTAL_WOUND, urand(8000, 10000));
+                break;
+            case EVENT_SAND_TRAP:
+                // the trap appears under the target, never the tank, and goes off five seconds later (go_sand_trap)
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, [this](Unit const* unit)
+                {
+                    return unit->GetTypeId() == TYPEID_PLAYER && unit != me->GetVictim() && me->IsWithinCombatRange(unit, 100.0f);
+                }))
+                    target->CastSpell(target, SPELL_SAND_TRAP, true, nullptr, nullptr, me->GetGUID());
+                events.ScheduleEvent(EVENT_SAND_TRAP, urand(5000, 15000));
+                break;
+            case EVENT_WIDE_SLASH:
+                DoCastSelf(SPELL_WIDE_SLASH);
+                events.ScheduleEvent(EVENT_WIDE_SLASH, urand(12000, 15000));
+                break;
+            case EVENT_THRASH:
+                DoCastSelf(SPELL_THRASH);
+                events.ScheduleEvent(EVENT_THRASH, 16000);
+                break;
+            default:
+                break;
+        }
+    }
+
+private:
+    bool _enraged;
+};
+
+// 180647 - Sand Trap: it has no radius of its own, so nobody can step on it. It goes off after five seconds.
+struct go_sand_trap : public GameObjectAI
+{
+    go_sand_trap(GameObject* go) : GameObjectAI(go), _timer(5000) { }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!_timer)
+            return;
+
+        if (_timer > diff)
+        {
+            _timer -= diff;
+            return;
+        }
+
+        _timer = 0;
+
+        if (InstanceScript* instance = me->GetInstanceScript())
+            if (Creature* kurinnaxx = ObjectAccessor::GetCreature(*me, instance->GetGuidData(DATA_KURINNAXX)))
+                me->Use(kurinnaxx);
+    }
+
+private:
+    uint32 _timer;
 };
 
 void AddSC_boss_kurinnaxx()
 {
-    new boss_kurinnaxx();
+    RegisterCreatureAI(boss_kurinnaxx);
+    RegisterGameObjectAI(go_sand_trap);
 }
