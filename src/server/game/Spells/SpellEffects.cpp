@@ -3608,17 +3608,17 @@ void Spell::EffectTaunt(SpellEffIndex /*effIndex*/)
     }
 
     // Also use this effect to set the taunter's threat to the taunted creature's highest value
-    if (Unit* currentVictim = unitTarget->GetThreatManager().GetCurrentVictim())
-    {
-        float myThreat = unitTarget->GetThreatManager().GetThreat(m_caster);
-        float itsThreat = unitTarget->GetThreatManager().GetThreat(currentVictim);
-        if (itsThreat > myThreat)
-            unitTarget->GetThreatManager().AddThreat(m_caster, itsThreat - myThreat);
-    }
+    ThreatManager& mgr = unitTarget->GetThreatManager();
+    if (!mgr.IsThreatListEmpty())
+        mgr.MatchUnitThreatToHighestThreat(m_caster);
 
-    //Set aggro victim to caster
-    if (unitTarget->GetThreatManager().IsThreatenedBy(m_caster))
-        unitTarget->GetThreatManager().FixateTarget(m_caster);
+    // The taunt aura forces the target onto the taunter while it lasts (ThreatManager::TauntUpdate), then normal threat rules apply.
+    // Don't fixate here, that never expires. Without the aura (immune, diminished to nothing, or the spell has none) a target that
+    // is already fighting goes by threat alone, and a target fixated by its script stays on its fixate target.
+    bool const hasTauntAura = m_spellAura && !m_spellAura->IsRemoved() && m_spellAura->HasEffectType(SPELL_AURA_MOD_TAUNT);
+    Unit* fixateTarget = mgr.GetFixateTarget();
+    if (unitTarget->GetVictim() && (!hasTauntAura || (fixateTarget && fixateTarget != m_caster)))
+        return;
 
     if ((unitTarget->ToCreature()->IsAIEnabled && !unitTarget->ToCreature()->HasReactState(REACT_PASSIVE)) || (unitTarget->IsPetGuardianStuff() && unitTarget->GetCharmerOrOwnerGUID().IsPlayer()))
         unitTarget->ToCreature()->AI()->AttackStart(m_caster);

@@ -2728,8 +2728,13 @@ void Creature::FixateOnTarget(ObjectGuid targetGUID, uint32 timer)
         if (timer)
         {
             uint32 delay = 0;
-            m_Events.Schedule(delay += timer, 10, [this]()
+            m_Events.Schedule(delay += timer, 10, [this, targetGUID]()
             {
+                // a later fixate on someone else is not ours to end
+                Unit* fixateTarget = GetThreatManager().GetFixateTarget();
+                if (fixateTarget && fixateTarget->GetGUID() == targetGUID)
+                    GetThreatManager().ClearFixate();
+
                 ApplySpellImmune(0, IMMUNITY_STATE, SPELL_AURA_MOD_TAUNT, false);
                 ApplySpellImmune(0, IMMUNITY_STATE, SPELL_AURA_MOD_THREAT, false);
             });
