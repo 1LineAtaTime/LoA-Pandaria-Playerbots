@@ -559,15 +559,15 @@ int32 PlayerbotAI::GetGroupSlotIndex(Player* player)
 }
 
 // AC Bot/PlayerbotAI.cpp:1783-1940 (#545, epic #569). The switch is AC's, every map; a strategy name that
-// is not registered yet (raids, Phase 6 dungeons not ported) is skipped by the guard below so the master is
+// is not registered yet (such as an unported raid) is skipped by the guard below so the master is
 // never told "Added X" for a strategy the engine silently refused (Engine::addStrategy ignores unknown
 // names, strategy/Engine.cpp:357-372). AC never hits that case - all its names are registered.
 void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
 {
     static const std::vector<std::string> allInstanceStrategies =
     {
-        "aq20", "blacktemple", "bwl", "gruulslair", "hyjal", "icc", "karazhan", "magtheridon",
-        "moltencore", "naxx", "onyxia", "rs", "ssc", "tbc-ac", "tbc-mech", "tbc-mgt", "tbc-ramp",
+        "aq20", "aq40", "blacktemple", "bwl", "gruulslair", "hyjal", "icc", "karazhan", "magtheridon",
+        "moltencore", "naxx", "onyxia", "rs", "ssc", "sunwell", "tbc-ac", "tbc-mech", "tbc-mgt", "tbc-ramp",
         "tbc-seth", "tbc-ub", "tempestkeep", "ulduar", "voa", "wotlk-an", "wotlk-cos", "wotlk-dtk",
         "wotlk-eoe", "wotlk-fos", "wotlk-gd", "wotlk-hol", "wotlk-hos", "wotlk-nex", "wotlk-occ",
         "wotlk-ok", "wotlk-os", "wotlk-pos", "wotlk-toc", "wotlk-uk", "wotlk-up", "wotlk-vh",
@@ -595,6 +595,7 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         case 409: strategyName = "moltencore"; break;    // Molten Core
         case 469: strategyName = "bwl"; break;           // Blackwing Lair
         case 509: strategyName = "aq20"; break;          // Ruins of Ahn'Qiraj
+        case 531: strategyName = "aq40"; break;          // Temple of Ahn'Qiraj
         case 532: strategyName = "karazhan"; break;      // Karazhan
         case 533: strategyName = "naxx"; break;          // Naxxramas
         case 534: strategyName = "hyjal"; break;         // The Battle for Mount Hyjal (Hyjal Summit)
@@ -613,6 +614,7 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         case 575: strategyName = "wotlk-up"; break;      // Utgarde Pinnacle
         case 576: strategyName = "wotlk-nex"; break;     // The Nexus
         case 578: strategyName = "wotlk-occ"; break;     // The Oculus
+        case 580: strategyName = "sunwell"; break;       // Sunwell Plateau
         case 585: strategyName = "tbc-mgt"; break;       // Magisters' Terrace
         case 595: strategyName = "wotlk-cos"; break;     // The Culling of Stratholme
         case 599: strategyName = "wotlk-hos"; break;     // Halls of Stone
