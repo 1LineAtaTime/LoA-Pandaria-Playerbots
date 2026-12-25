@@ -20,8 +20,7 @@ INSERT INTO `creature_template_difficulty` (`id`, `difficulty`, `health_mod`, `D
 (15476, 'RAID_10MAN_NORMAL', 0.2, 1, 1, 1, NULL, NULL),
 (15555, 'RAID_10MAN_NORMAL', 1, 1, 60, 60, NULL, NULL);
 
--- 3. Every NPC below WotLK (AzerothCore) gets its value, and the ones at two to three times AzerothCore go back to it.
---    A few that are a little above it, and the summoned Anubisath Warriors, Swarmguards and Mana Fiends, keep their own.
+-- 3. Every NPC gets the WotLK (AzerothCore) value, both the ones below it and the ones above it.
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 12.3 WHERE `id` = 15319 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Collector: was 9.3
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 20.3 WHERE `id` = 15320 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Soldier: was 8.5
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 6.5 WHERE `id` = 15323 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Sandstalker: was 21.1
@@ -48,8 +47,17 @@ UPDATE `creature_template_difficulty` SET `DamageModifier` = 11.65 WHERE `id` = 
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 14.9 WHERE `id` = 15392 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Captain Tuubid: was 7.3
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 1 WHERE `id` = 15428 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Sand Vortex: was 0.5
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 2.9 WHERE `id` = 15461 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Shrieker Scarab: was 9.3
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 4.2 WHERE `id` = 15462 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Spitting Scarab: was 9.3, AzerothCore 4.15
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 4.15 WHERE `id` = 15462 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Spitting Scarab: was 9.3
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 7.5 WHERE `id` = 15473 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Kaldorei Elite: was 6.9
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 7.5 WHERE `id` = 15505 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Canal Frenzy: was 15.5
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 12.3 WHERE `id` = 15521 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Hatchling: was 9.3
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 10 WHERE `id` = 15934 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Hornet: was 3.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 7.9 WHERE `id` = 15318 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Drone: was 9.3
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 12.1 WHERE `id` = 15344 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Swarmguard Needler: was 13
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 6.1 WHERE `id` = 15387 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Qiraji Warrior: was 8.5
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 7.5 WHERE `id` = 15471 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Lieutenant General Andorov: was 9.1
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 1 WHERE `id` = 15514 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Buru Egg: was 1.4
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 8.5 WHERE `id` = 15527 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Mana Fiend: was 10.4
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 3 WHERE `id` = 15537 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Anubisath Warrior: was 7.8
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 9.75 WHERE `id` = 15538 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Anubisath Swarmguard: was 12
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 1.1 WHERE `id` = 15546 AND `difficulty` = 'RAID_10MAN_NORMAL'; -- Hive'Zara Swarmer: was 1.4
