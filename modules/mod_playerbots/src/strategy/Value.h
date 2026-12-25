@@ -78,7 +78,7 @@ public:
         }
         else
         {
-            time_t now = getMSTime();
+            uint32 const now = getMSTime();
             if (!lastCheckTime || now - lastCheckTime >= checkInterval)
             {
                 lastCheckTime = now;
@@ -106,7 +106,7 @@ public:
         }
         else
         {
-            time_t now = getMSTime();
+            uint32 const now = getMSTime();
             if (!lastCheckTime || now - lastCheckTime >= checkInterval)
             {
                 lastCheckTime = now;
