@@ -14,8 +14,9 @@ FROM `creature_template_difficulty` WHERE `difficulty` = 'DUNGEON_NORMAL' AND `i
 (11502, 11658, 11659, 11661, 11662, 11663, 11664, 11665, 11666, 11667, 11668, 11669, 11671, 11672, 11673, 11982, 11988,
  12018, 12056, 12057, 12076, 12098, 12099, 12100, 12101, 12118, 12119, 12143, 12259, 12264, 12265);
 
--- 2. The recorded values are 0.2 to 0.6 of WotLK (AzerothCore): a Molten Giant had 3.3 instead of 15. Every NPC below
---    AzerothCore gets its value. Ragnaros (18.9, AzerothCore 13) and the Lava Spawn (5.1, 5) keep their own.
+-- 2. Every NPC gets the value of WotLK (AzerothCore). The recorded ones are 0.2 to 0.6 of it (a Molten Giant had 3.3 instead
+--    of 15), except Ragnaros and the Lava Spawn, which were above it.
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 13 WHERE `id` = 11502 AND `difficulty` = 'RAID_40MAN'; -- Ragnaros: was 18.9
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 15 WHERE `id` = 11658 AND `difficulty` = 'RAID_40MAN'; -- Molten Giant: was 3.3
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 16 WHERE `id` = 11659 AND `difficulty` = 'RAID_40MAN'; -- Molten Destroyer: was 3.2
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 13 WHERE `id` = 11661 AND `difficulty` = 'RAID_40MAN'; -- Flamewaker: was 3.5
@@ -45,3 +46,4 @@ UPDATE `creature_template_difficulty` SET `DamageModifier` = 13 WHERE `id` = 121
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 12 WHERE `id` = 12143 AND `difficulty` = 'RAID_40MAN'; -- Son of Flame: was 7.4
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 16 WHERE `id` = 12259 AND `difficulty` = 'RAID_40MAN'; -- Gehennas: was 7.6
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 16 WHERE `id` = 12264 AND `difficulty` = 'RAID_40MAN'; -- Shazzrah: was 7.7
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 5 WHERE `id` = 12265 AND `difficulty` = 'RAID_40MAN'; -- Lava Spawn: was 5.1

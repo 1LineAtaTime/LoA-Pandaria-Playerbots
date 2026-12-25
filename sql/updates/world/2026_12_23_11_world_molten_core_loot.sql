@@ -2,6 +2,8 @@
 -- Each had a single guaranteed roll and got the shared epics only from a 5% reference. AzerothCore has two guaranteed
 -- rolls, and Wowhead (mop-classic) records 1.8 to 1.96 epics per kill. Lists and chances of both rolls are AzerothCore's
 -- reference tables: 30488/30357, 30366/30365, 30368/30367, 30356/30355 and 30350/30349.
+-- One addition: Magma Tempered Boots (18824) from Baron Geddon. They are not in 30349, but Wowhead (mop-classic) records
+-- 1523 in 73273 kills (2.1%), like the other shared epics (1.8 to 3.4%).
 SET @LUCIFRON := 12118, @GEHENNAS := 12259, @SHAZZRAH := 12264, @SULFURON := 12098, @GEDDON := 12056;
 
 -- The epics of the five bosses, including the 5% references to the shared lists (now part of the second roll)
