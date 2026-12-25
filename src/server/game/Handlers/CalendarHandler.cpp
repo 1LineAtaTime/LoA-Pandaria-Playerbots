@@ -96,7 +96,7 @@ void WorldSession::HandleCalendarGetCalendar(WorldPacket& /*recvData*/)
                 lockoutInfoBuffer.WriteByteSeq(guid[0]);
                 lockoutInfoBuffer.WriteByteSeq(guid[1]);
                 lockoutInfoBuffer.WriteByteSeq(guid[5]);
-                lockoutInfoBuffer << uint32(save->GetResetTime() - currTime);
+                lockoutInfoBuffer << uint32(sInstanceSaveMgr->GetLockEndTime(save, itr.second.extended) - currTime);
                 lockoutInfoBuffer << uint32(save->GetMapId());
                 lockoutInfoBuffer.WriteByteSeq(guid[2]);
                 lockoutInfoBuffer.WriteByteSeq(guid[7]);
@@ -1025,15 +1025,9 @@ void WorldSession::HandleSetSavedInstanceExtend(WorldPacket& recvData)
 
     TC_LOG_DEBUG("network", "CMSG_SET_SAVED_INSTANCE_EXTEND - MapId: %u, Difficulty: %u, ToggleExtend: %s", mapId, difficulty, toggleExtend ? "On" : "Off");
 
-    /*
-    InstancePlayerBind* instanceBind = _player->GetBoundInstance(mapId, Difficulty(difficulty));
-    if (!instanceBind || !instanceBind->save)
-        return;
-
-    InstanceSave* save = instanceBind->save;
-    // http://www.wowwiki.com/Instance_Lock_Extension
-    // SendCalendarRaidLockoutUpdated(save);
-    */
+    // the new end time is shown from the raid info
+    if (_player->SetInstanceExtended(mapId, Difficulty(difficulty), toggleExtend))
+        _player->SendRaidInfo();
 }
 
 // ----------------------------------- SEND ------------------------------------

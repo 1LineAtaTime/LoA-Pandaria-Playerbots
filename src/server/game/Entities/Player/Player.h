@@ -946,7 +946,10 @@ struct InstancePlayerBind
     /* permanent PlayerInstanceBinds are created in Raid/Heroic instances for players
        that aren't already permanently bound when they are inside when a boss is killed
        or when they enter an instance that the group leader is permanently bound to. */
-    InstancePlayerBind() : save(NULL), perm(false)
+    bool extended;
+    /* set by the player in the raid info window (permanent binds only): the bind survives
+       the next global reset, which uses the extension up. */
+    InstancePlayerBind() : save(NULL), perm(false), extended(false)
     { }
 };
 
@@ -2944,6 +2947,7 @@ public:
     void UnbindInstance(uint32 mapid, Difficulty difficulty, bool unload = false);
     void UnbindInstance(BoundInstancesMap::iterator &itr, Difficulty difficulty, bool unload = false);
     InstancePlayerBind* BindToInstance(InstanceSave* save, bool permanent, bool load = false);
+    bool SetInstanceExtended(uint32 mapId, Difficulty difficulty, bool extended);
     void BindToInstance();
     void SetPendingBind(uint32 instanceId, uint32 bindTimer);
     bool HasPendingBind() const
