@@ -11,8 +11,10 @@ SELECT `id`, 'RAID_40MAN', `health_mod`, `DamageModifier`, `level_min`, `level_m
 FROM `creature_template_difficulty`
 WHERE `difficulty` = 'DUNGEON_NORMAL' AND `id` IN (10162, 11583, 11981, 11983, 12017, 12416, 12420, 12422, 12435, 12457, 12458, 12459, 12460, 12461, 12463, 12464, 12465, 12467, 12468, 12557, 13020, 13976, 13996, 14020, 14022, 14023, 14024, 14025, 14261, 14262, 14263, 14264, 14265, 14302, 14401, 14456, 14601, 14605, 14668);
 
--- 2. The recorded values are 0.1 to 0.8 of WotLK (AzerothCore): every NPC below AzerothCore gets its value. Grethok
---    (13.9, AzerothCore 7.5) and Lord Victor Nefarius (10.5, 3.5) are above it and keep their own.
+-- 2. Every NPC gets the value of WotLK (AzerothCore). The recorded ones are 0.1 to 0.8 of it, except Grethok and Lord
+--    Victor Nefarius, which were above it. The levels stay as recorded and match AzerothCore, Tortured Drake (40) included:
+--    its base data says 60, its update 2026_11_19_04 corrects that to 40 from WotLK Classic sniffs.
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 3.5 WHERE `id` = 10162 AND `difficulty` = 'RAID_40MAN'; -- Lord Victor Nefarius: was 10.5
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 35 WHERE `id` = 11583 AND `difficulty` = 'RAID_40MAN'; -- Nefarian: was 12.6
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 25 WHERE `id` = 11981 AND `difficulty` = 'RAID_40MAN'; -- Flamegor: was 8.1
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 25 WHERE `id` = 11983 AND `difficulty` = 'RAID_40MAN'; -- Firemaw: was 14.7
@@ -31,6 +33,7 @@ UPDATE `creature_template_difficulty` SET `DamageModifier` = 20 WHERE `id` = 124
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 18 WHERE `id` = 12465 AND `difficulty` = 'RAID_40MAN'; -- Death Talon Wyrmkin: was 3.9
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 24 WHERE `id` = 12467 AND `difficulty` = 'RAID_40MAN'; -- Death Talon Captain: was 2.7
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 20 WHERE `id` = 12468 AND `difficulty` = 'RAID_40MAN'; -- Death Talon Hatcher: was 14.8
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 7.5 WHERE `id` = 12557 AND `difficulty` = 'RAID_40MAN'; -- Grethok the Controller: was 13.9
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 35 WHERE `id` = 13020 AND `difficulty` = 'RAID_40MAN'; -- Vaelastrasz the Corrupt: was 8.3
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 7.5 WHERE `id` = 13976 AND `difficulty` = 'RAID_40MAN'; -- Tortured Drake: was 4.9
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 5 WHERE `id` = 13996 AND `difficulty` = 'RAID_40MAN'; -- Blackwing Technician: was 4.1
