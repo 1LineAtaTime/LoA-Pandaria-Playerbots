@@ -1170,6 +1170,23 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
     if (!bot->IsBeingTeleported())
         AllowActivity();
 
+    // AC #2918 wakes on combat entry and CombatStartTrigger also sees group pulls.
+    // Only consult the cached group attackers during a food/drink wait.
+    bool const inCombatNow = bot->IsInCombat();
+    if (!bot->InBattleground() && bot->IsAlive() && nextAICheckDelay &&
+        !bot->IsNonMeleeSpellCasted(false, false, true))
+    {
+        bool const resting = bot->GetStandState() == UNIT_STAND_STATE_SIT && bot->HasAura(25990);
+        if ((inCombatNow && !wasInCombat) ||
+            (resting && bot->GetGroup() && !_aiObjectContext->GetValue<GuidVector>("attackers")->Get().empty()))
+        {
+            if (resting)
+                bot->SetStandState(UNIT_STAND_STATE_STAND);
+            nextAICheckDelay = 0;
+        }
+    }
+    wasInCombat = inCombatNow;
+
     // #754 (BEYOND AC - AC Bot/PlayerbotAI.cpp:346-385 has the same gap; measured on both cores, IoC: 12 of 15 AC and
     // 9 of 15 MoP capture casts that damage interrupted left the bot asleep >= 2 s, 8 AC / 5 MoP bots died asleep).
     // A long self-imposed wait - WaitForSpellCast of a capture/use cast (cast time + react delay, which nothing shortens
