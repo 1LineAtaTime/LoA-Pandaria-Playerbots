@@ -151,6 +151,7 @@ enum HunterSpells
     SPELL_HUNTER_GLYPH_OF_ASPECTS                   = 122492,
     SPELL_HUNTER_ASPECTS_COOLDOWN                   = 119522,
     SPELL_HUNTER_GLYPH_OF_DISTRACTING_SHOT          = 123632,
+    SPELL_HUNTER_DISTRACTING_SHOT_PET               = 123588,
     SPELL_HUNTER_GLYPH_OF_DETERRENCE                = 56850,
     SPELL_HUNTER_CRIPPLING_POISON                   = 30981,
     SPELL_HUNTER_DEADLY_POISON                      = 34655,
@@ -2928,19 +2929,33 @@ class spell_hunt_glyph_of_distracting_shot : public SpellScript
 {
     PrepareSpellScript(spell_hunt_glyph_of_distracting_shot);
 
-    void HandleThreat(SpellEffIndex effIndex)
+    // The glyph makes the pet distract the target instead of the hunter
+    Unit* GetGlyphPet()
     {
+        if (!GetCaster()->HasAura(SPELL_HUNTER_GLYPH_OF_DISTRACTING_SHOT))
+            return nullptr;
+
         Unit* pet = GetCaster()->GetGuardianPet();
-        if (GetCaster()->HasAura(SPELL_HUNTER_GLYPH_OF_DISTRACTING_SHOT) && pet)
-        {
-            PreventDefaultEffect(effIndex);
-            GetHitUnit()->GetThreatManager().AddThreat(pet, GetEffectValue());
-        }
+        return pet && pet->IsAlive() ? pet : nullptr;
+    }
+
+    void FilterTarget(WorldObject*& target)
+    {
+        if (GetGlyphPet())
+            target = nullptr;
+    }
+
+    void HandleDummy(SpellEffIndex /*effIndex*/)
+    {
+        if (Unit* pet = GetGlyphPet())
+            pet->CastSpell(GetHitUnit(), SPELL_HUNTER_DISTRACTING_SHOT_PET, true);
     }
 
     void Register() override
     {
-        OnEffectHitTarget += SpellEffectFn(spell_hunt_glyph_of_distracting_shot::HandleThreat, EFFECT_0, SPELL_EFFECT_THREAT);
+        OnObjectTargetSelect += SpellObjectTargetSelectFn(spell_hunt_glyph_of_distracting_shot::FilterTarget, EFFECT_0, TARGET_UNIT_TARGET_ENEMY);
+        OnObjectTargetSelect += SpellObjectTargetSelectFn(spell_hunt_glyph_of_distracting_shot::FilterTarget, EFFECT_1, TARGET_UNIT_TARGET_ENEMY);
+        OnEffectHitTarget += SpellEffectFn(spell_hunt_glyph_of_distracting_shot::HandleDummy, EFFECT_2, SPELL_EFFECT_DUMMY);
     }
 };
 
@@ -2965,49 +2980,6 @@ class spell_hunt_mastery_roar_target_fix : public SpellScript
     void Register() override
     {
         OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_hunt_mastery_roar_target_fix::SelectTargets, EFFECT_0, sSpellMgr->GetSpellInfo(m_scriptSpellId)->Effects[EFFECT_0].TargetA.GetTarget());
-    }
-};
-
-// 20736 - Distracting Shot
-class spell_hunt_glyph_of_distracting_shot_taunt : public AuraScript
-{
-    PrepareAuraScript(spell_hunt_glyph_of_distracting_shot_taunt);
-
-    bool glyphed = false;
-
-    void HandleApply(AuraEffect const*, AuraEffectHandleModes)
-    {
-        if (GetTarget()->GetTypeId() != TYPEID_UNIT)
-            return;
-
-        Unit* hunter = GetCaster();
-        if (!hunter || !hunter->HasAura(SPELL_HUNTER_GLYPH_OF_DISTRACTING_SHOT))
-            return;
-
-        if (Unit* pet = hunter->GetGuardianPet())
-        {
-            PreventDefaultAction();
-            glyphed = true;
-            GetTarget()->GetThreatManager().TauntUpdate();
-        }
-    }
-
-    void HandleRemove(AuraEffect const*, AuraEffectHandleModes)
-    {
-        if (glyphed)
-        {
-            PreventDefaultAction();
-
-            if (Unit* hunter = GetCaster())
-                if (Unit* pet = hunter->GetGuardianPet())
-                    GetTarget()->GetThreatManager().TauntUpdate();
-        }
-    }
-
-    void Register() override
-    {
-        OnEffectApply  += AuraEffectApplyFn(spell_hunt_glyph_of_distracting_shot_taunt::HandleApply,  EFFECT_1, SPELL_AURA_MOD_TAUNT, AURA_EFFECT_HANDLE_REAL);
-        OnEffectRemove += AuraEffectApplyFn(spell_hunt_glyph_of_distracting_shot_taunt::HandleRemove, EFFECT_1, SPELL_AURA_MOD_TAUNT, AURA_EFFECT_HANDLE_REAL);
     }
 };
 
@@ -3452,7 +3424,6 @@ void AddSC_hunter_spell_scripts()
     new spell_script<spell_hunt_fetch_loot>("spell_hunt_fetch_loot");
     new spell_script<spell_hunt_glyph_of_distracting_shot>("spell_hunt_glyph_of_distracting_shot");
     new spell_script<spell_hunt_mastery_roar_target_fix>("spell_hunt_mastery_roar_target_fix");
-    new aura_script<spell_hunt_glyph_of_distracting_shot_taunt>("spell_hunt_glyph_of_distracting_shot_taunt");
     new aura_script<spell_hunt_deterrence>("spell_hunt_deterrence");
     new aura_script<spell_hunt_glyph_of_deterrence>("spell_hunt_glyph_of_deterrence");
     new creature_script<npc_pet_hunter_snake>("npc_pet_hunter_snake");

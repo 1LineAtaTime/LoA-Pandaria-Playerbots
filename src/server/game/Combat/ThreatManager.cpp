@@ -526,6 +526,10 @@ void ThreatManager::AddThreat(Unit* target, float amount, SpellInfo const* spell
     PutThreatListRef(target->GetGUID(), ref);
     target->GetThreatManager().PutThreatenedByMeRef(_owner->GetGUID(), ref);
 
+    // a taunt that starts the fight applies its aura before the taunter is on the threat list
+    if (_owner->HasAuraTypeWithCaster(SPELL_AURA_MOD_TAUNT, target->GetGUID()))
+        TauntUpdate();
+
     ref->UpdateOffline();
     if (ref->IsOnline()) // we only add the threat if the ref is currently available
         ref->AddThreat(amount);
@@ -584,6 +588,9 @@ void ThreatManager::TauntUpdate()
 
     // taunt aura update also re-evaluates all suppressed states (retail behavior)
     EvaluateSuppressed(true);
+
+    // select the new victim on the next update instead of up to THREAT_UPDATE_INTERVAL later
+    _updateTimer = 0;
 }
 
 void ThreatManager::ResetAllThreat()
