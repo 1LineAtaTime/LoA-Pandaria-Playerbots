@@ -173,6 +173,9 @@ public:
     static bool (*PreUpdateHook)(PlayerbotAI* botAI, uint32 elapsed, bool minimal);
     bool AllowActivity(ActivityType activityType = ALL_ACTIVITY, bool checkNow = false);
     bool AllowActive(ActivityType activityType);
+    /// Set by another module that steers bots: true for a bot it needs awake while no player is near
+    /// (no activity rotation).
+    static bool (*ForceActiveHook)(PlayerbotAI* botAI);
     void DoNextAction(bool min);
 
     // #173: whisper/party/raid/guild chat commands (AC Bot/PlayerbotAI.cpp:577-1136 shape). Called
