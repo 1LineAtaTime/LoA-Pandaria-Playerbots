@@ -37,6 +37,20 @@ GameEventMgr* GameEventMgr::instance()
     return &instance;
 }
 
+// Seconds since the first start of the event. One that repeats every n days keeps its hour of the day when daylight saving time changes.
+static time_t GetTimeSinceStart(GameEventData const& event, time_t now)
+{
+    time_t elapsed = now - event.start;
+    if (elapsed >= time_t(event.length) * MINUTE && event.occurence % (DAY / MINUTE) == 0)
+    {
+        tm startTime, nowTime;
+        localtime_r(&event.start, &startTime);
+        localtime_r(&now, &nowTime);
+        elapsed += (int(nowTime.tm_isdst > 0) - int(startTime.tm_isdst > 0)) * HOUR;
+    }
+    return elapsed;
+}
+
 bool GameEventMgr::CheckOneGameEvent(uint16 entry) const
 {
     switch (mGameEvent[entry].state)
@@ -48,7 +62,7 @@ bool GameEventMgr::CheckOneGameEvent(uint16 entry) const
             // Get the event information
             return sScriptMgr->CanGameEventStart(mGameEvent[entry], mGameEvent[entry].start < currenttime
                 && currenttime < mGameEvent[entry].end
-                && (currenttime - mGameEvent[entry].start) % (mGameEvent[entry].occurence * MINUTE) < mGameEvent[entry].length * MINUTE);
+                && GetTimeSinceStart(mGameEvent[entry], currenttime) % (mGameEvent[entry].occurence * MINUTE) < mGameEvent[entry].length * MINUTE);
         }
         // if the state is conditions or nextphase, then the event should be active
         case GAMEEVENT_WORLD_CONDITIONS:
@@ -101,12 +115,13 @@ uint32 GameEventMgr::NextCheck(uint16 entry) const
         return uint32(mGameEvent[entry].start - currenttime);
 
     uint32 delay;
+    time_t elapsed = GetTimeSinceStart(mGameEvent[entry], currenttime) % (mGameEvent[entry].occurence * MINUTE);
     // in event, we return the end of it
-    if ((((currenttime - mGameEvent[entry].start) % (mGameEvent[entry].occurence * 60)) < (mGameEvent[entry].length * 60)))
+    if (elapsed < mGameEvent[entry].length * MINUTE)
         // we return the delay before it ends
-        delay = (mGameEvent[entry].length * MINUTE) - ((currenttime - mGameEvent[entry].start) % (mGameEvent[entry].occurence * MINUTE));
+        delay = (mGameEvent[entry].length * MINUTE) - elapsed;
     else                                                    // not in window, we return the delay before next start
-        delay = (mGameEvent[entry].occurence * MINUTE) - ((currenttime - mGameEvent[entry].start) % (mGameEvent[entry].occurence * MINUTE));
+        delay = (mGameEvent[entry].occurence * MINUTE) - elapsed;
     // In case the end is before next check
     if (mGameEvent[entry].end  < time_t(currenttime + delay))
         return uint32(mGameEvent[entry].end - currenttime);
