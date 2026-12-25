@@ -20793,6 +20793,11 @@ bool Player::SetInstanceExtended(uint32 mapId, Difficulty difficulty, bool exten
     if (uint32(difficulty) >= MAX_DIFFICULTY)
         return false;
 
+    // raids only, as in AC: heroic dungeon locks have a global reset too
+    MapEntry const* mapEntry = sMapStore.LookupEntry(mapId);
+    if (!mapEntry || !mapEntry->IsRaid())
+        return false;
+
     BoundInstancesMap::iterator itr = m_boundInstances[difficulty].find(mapId);
     if (itr == m_boundInstances[difficulty].end() || !itr->second.perm)
         return false;
