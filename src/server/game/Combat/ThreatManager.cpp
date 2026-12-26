@@ -560,7 +560,17 @@ void ThreatManager::MatchUnitThreatToHighestThreat(Unit* target)
             highest = a;
     }
 
-    AddThreat(target, highest->GetThreat() - GetThreat(target, true), nullptr, true, true);
+    // never lower the threat of a target that is suppressed or offline above the highest available one
+    float const threatDiff = std::max(highest->GetThreat() - GetThreat(target, true), 0.0f);
+    AddThreat(target, threatDiff, nullptr, true, true);
+
+    // a suppressed reference ignores AddThreat, but a taunt still matches the highest threat
+    if (threatDiff > 0.0f && !target->GetVehicleBase())
+    {
+        auto itr = _myThreatListEntries.find(target->GetGUID());
+        if (itr != _myThreatListEntries.end() && itr->second->IsSuppressed())
+            itr->second->AddThreat(threatDiff);
+    }
 }
 
 void ThreatManager::TauntUpdate()
@@ -580,6 +590,23 @@ void ThreatManager::TauntUpdate()
             pair.second->UpdateTauntState(it->second);
         else
             pair.second->UpdateTauntState();
+    }
+
+    // a taunting victim is never suppressed (taunt under Divine Shield), once the taunt ends it can be again
+    for (auto const& pair : _myThreatListEntries)
+    {
+        ThreatReference* ref = pair.second;
+        bool const shouldBeSuppressed = ref->ShouldBeSuppressed();
+        if (ref->IsOnline() && shouldBeSuppressed)
+        {
+            ref->_online = ThreatReference::ONLINE_STATE_SUPPRESSED;
+            ref->HeapNotifyDecreased();
+        }
+        else if (ref->IsSuppressed() && !shouldBeSuppressed)
+        {
+            ref->_online = ThreatReference::ONLINE_STATE_ONLINE;
+            ref->HeapNotifyIncreased();
+        }
     }
 
     // taunt aura update also re-evaluates all suppressed states (retail behavior)
