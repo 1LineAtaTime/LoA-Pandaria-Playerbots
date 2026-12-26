@@ -484,6 +484,11 @@ AiPlayerbot.GrindDistance = 75.0
 AiPlayerbot.HealDistance = 38.5
 AiPlayerbot.LootDistance = 15.0
 AiPlayerbot.FleeDistance = 5.0
+
+# Stop existing swings and auto shot and recall the pet on the master's "flee" command.
+# Default: 0 (only switch strategies as in mod-playerbots).
+AiPlayerbot.FleeStopAttack = 0
+
 AiPlayerbot.TooCloseDistance = 5.0
 AiPlayerbot.MeleeDistance = 0.75
 AiPlayerbot.FollowDistance = 1.5

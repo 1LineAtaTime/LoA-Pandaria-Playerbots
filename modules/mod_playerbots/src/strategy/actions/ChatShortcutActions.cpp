@@ -21,8 +21,12 @@
 
 #include "ChatShortcutActions.h"
 
+#include "DatabaseEnv.h"
 #include "Event.h"
 #include "Formations.h"
+#include "World.h"
+#include "Pet.h"
+#include "PetAI.h"
 #include "PetsAction.h"
 #include "Playerbots.h"
 #include "PlayerbotSpec.h"
@@ -161,6 +165,19 @@ bool FleeChatShortcutAction::Execute(Event /*event*/)
     botAI->Reset();
     botAI->ChangeStrategy("+follow,-stay,+passive", BOT_STATE_NON_COMBAT);
     botAI->ChangeStrategy("+follow,-stay,+passive", BOT_STATE_COMBAT);
+
+    // Existing swings, auto shot and defensive pet retaliation run outside the strategy engine.
+    if (sPlayerbotAIConfig->fleeStopAttack)
+    {
+        bot->AttackStop();
+        bot->InterruptSpell(CURRENT_AUTOREPEAT_SPELL);
+        if (Pet* pet = bot->GetPet())
+        {
+            PlayerbotPetFollow(bot);
+            if (PetAI* ai = dynamic_cast<PetAI*>(pet->AI()))
+                ai->SetHoldFire(true);
+        }
+    }
 
     ResetReturnPosition();
     ResetStayPosition();
