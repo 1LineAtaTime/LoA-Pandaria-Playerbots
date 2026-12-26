@@ -372,13 +372,17 @@ INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type
 -- =======================================================================================
 -- Boss loot
 -- =======================================================================================
--- Wowhead's rates. Sarannis, Thorngrin and Laj: the pages did not load, their heroic gem has the average of the other two.
+-- Wowhead's rates.
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 24.4 WHERE `entry` = 17975 AND `item` = 30572 AND `lootmode` = @HEROIC;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 35.2 WHERE `entry` = 17977 AND `item` = 30572 AND `lootmode` = @HEROIC;
-UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 30 WHERE `entry` IN (17976, 17978, 17980) AND `item` = 30572 AND `lootmode` = @HEROIC;
+UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 28.9 WHERE `entry` = 17976 AND `item` = 30572 AND `lootmode` = @HEROIC;
+UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 27.1 WHERE `entry` = 17978 AND `item` = 30572 AND `lootmode` = @HEROIC;
+UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 28.6 WHERE `entry` = 17980 AND `item` = 30572 AND `lootmode` = @HEROIC;
 DELETE FROM `creature_loot_template` WHERE `entry` = 17975 AND `item` IN (21877, 23617, 24685, 25341, 27855, 29739, 30810);
 DELETE FROM `creature_loot_template` WHERE `entry` = 17977 AND `item` IN (21877, 23572, 24311, 27855);
--- Quest 29667 wants the frond from Laj: it dropped for one player in eight, and never on heroic.
+DELETE FROM `creature_loot_template` WHERE `entry` = 17976 AND `item` IN (21877, 27855, 27860, 28769, 29739, 30810);
+DELETE FROM `creature_loot_template` WHERE `entry` = 17978 AND `item` IN (21877, 22829, 24310, 27854, 27860);
+-- Quest 10257 wants Sarannis' Keystone, it dropped on heroic only. Quest 29667 wants the frond from Laj: it dropped for one player in eight, and never on heroic.
 DELETE FROM `creature_loot_template` WHERE `entry` = 17980 AND `item` = 72706;
 INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`lootmode`,`groupid`,`mincountOrRef`,`maxcount`) VALUES
 (17975, 21877, 6, @NORMAL, 0, 2, 3),
@@ -398,14 +402,30 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 (17977, 23572, 81.6, @HEROIC, 0, 1, 1),
 (17977, 24311, 2.3, @HEROIC, 0, 1, 1),
 (17977, 27855, 1.3, @HEROIC, 0, 1, 1),
+(17976, 21877, 7.7, @NORMAL, 0, 2, 3),
+(17976, 27855, 1.3, @NORMAL, 0, 1, 1),
+(17976, 28769, -100, @NORMAL, 0, 1, 1),
+(17976, 21877, 9.9, @HEROIC, 0, 2, 3),
+(17976, 27855, 1.9, @HEROIC, 0, 1, 1),
+(17976, 27860, 2, @HEROIC, 0, 1, 1),
+(17976, 28769, -100, @HEROIC, 0, 1, 1),
+(17976, 30810, 33.4, @HEROIC, 0, 1, 1),
+(17978, 21877, 6.8, @NORMAL, 0, 2, 3),
+(17978, 24310, 2.7, @NORMAL, 0, 1, 1),
+(17978, 27854, 1.1, @NORMAL, 0, 1, 1),
+(17978, 21877, 10, @HEROIC, 0, 2, 3),
+(17978, 22829, 1.9, @HEROIC, 0, 1, 1),
+(17978, 24310, 6.2, @HEROIC, 0, 1, 1),
+(17978, 27854, 4.6, @HEROIC, 0, 1, 1),
+(17978, 27860, 1.8, @HEROIC, 0, 1, 1),
 (17980, 72706, -100, @NORMAL, 0, 1, 1),
 (17980, 72706, -100, @HEROIC, 0, 1, 1);
 
 -- =======================================================================================
 -- Trash loot
 -- =======================================================================================
--- Wowhead's rates per family: blood elves, Nethervine satyrs, mutants, frayers. The Peacekeepers have those of the Mechanar's
--- Destroyers, the Bloodfalcons' heroic rows are estimates. Nothing here dropped anything on heroic, and nobody had cloth.
+-- Wowhead's rates per family: blood elves, Nethervine satyrs, mutants, frayers. Bloodfalcons and Peacekeepers have their
+-- own. Nothing here dropped anything on heroic, and nobody had cloth.
 DELETE FROM `creature_loot_template` WHERE `entry` IN (17993, 17994, 18155, 18404, 18405, 18419, 18420, 18421, 18422, 18587, 19486, 19505, 19507, 19508, 19509, 19511, 19512, 19513, 19557, 19598, 19608, 19633, 19843, 19865) AND `lootmode` = @HEROIC;
 DELETE FROM `creature_loot_template` WHERE `entry` IN (17993, 17994, 18155, 18404, 18405, 18419, 18420, 18421, 18422, 18587, 19486, 19505, 19507, 19508, 19509, 19511, 19512, 19513, 19557, 19598, 19608, 19633, 19843, 19865) AND `lootmode` IN ('', @NORMAL) AND `item` IN
 (18222, 18223, 18224, 21877, 22829, 22832, 25418, 25421, 25426, 25428, 27854, 27855, 27860, 29739, 30810, 32902, 32905, 23802, 24576, 25341, 25397, 24605, 24613, 24621, 24629, 24637, 24645, 24653, 24661, 24669, 24677, 24685);
@@ -974,34 +994,34 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 (19608, 24677, 1.833, @HEROIC, 0, -24677, 1),
 (19608, 24685, 1.833, @HEROIC, 0, -24685, 1),
 (19608, 23802, 0.1, @HEROIC, 0, -23802, 1),
-(18155, 25426, 80, @NORMAL, 1, 1, 1),
-(18155, 25428, 20, @NORMAL, 1, 1, 1),
-(18155, 32902, 4.1, @NORMAL, 0, 1, 2),
-(18155, 32905, 1.6, @NORMAL, 0, 1, 2),
+(18155, 25426, 80, @NORMAL, 1, 3, 4),
+(18155, 25428, 20, @NORMAL, 1, 1, 2),
+(18155, 32902, 7.3, @NORMAL, 0, 1, 2),
+(18155, 32905, 3.5, @NORMAL, 0, 1, 2),
 (18155, 24653, 2.45, @NORMAL, 0, -24653, 1),
 (18155, 24669, 2.45, @NORMAL, 0, -24669, 1),
 (18155, 23802, 0.1, @NORMAL, 0, -23802, 1),
-(18155, 25426, 80, @HEROIC, 1, 1, 1),
-(18155, 25428, 20, @HEROIC, 1, 1, 1),
-(18155, 32902, 7.4, @HEROIC, 0, 1, 2),
-(18155, 32905, 1.8, @HEROIC, 0, 1, 2),
-(18155, 24669, 1.767, @HEROIC, 0, -24669, 1),
-(18155, 24677, 1.767, @HEROIC, 0, -24677, 1),
-(18155, 24685, 1.767, @HEROIC, 0, -24685, 1),
+(18155, 25426, 80, @HEROIC, 1, 3, 4),
+(18155, 25428, 20, @HEROIC, 1, 1, 2),
+(18155, 32902, 6, @HEROIC, 0, 1, 2),
+(18155, 32905, 1.4, @HEROIC, 0, 1, 2),
+(18155, 24669, 2.067, @HEROIC, 0, -24669, 1),
+(18155, 24677, 2.067, @HEROIC, 0, -24677, 1),
+(18155, 24685, 2.067, @HEROIC, 0, -24685, 1),
 (18155, 23802, 0.1, @HEROIC, 0, -23802, 1),
-(18405, 32902, 16.1, @NORMAL, 0, 1, 2),
-(18405, 32905, 6.7, @NORMAL, 0, 1, 2),
-(18405, 25341, 9.35, @NORMAL, 0, -25341, 1),
-(18405, 25397, 9.35, @NORMAL, 0, -25397, 1),
-(18405, 24669, 14.77, @NORMAL, 0, -24669, 1),
-(18405, 24677, 14.77, @NORMAL, 0, -24677, 1),
-(18405, 24685, 14.77, @NORMAL, 0, -24685, 1),
+(18405, 32902, 25.9, @NORMAL, 0, 1, 2),
+(18405, 32905, 8.9, @NORMAL, 0, 1, 2),
+(18405, 25341, 8.4, @NORMAL, 0, -25341, 1),
+(18405, 25397, 8.4, @NORMAL, 0, -25397, 1),
+(18405, 24669, 10.6, @NORMAL, 0, -24669, 1),
+(18405, 24677, 10.6, @NORMAL, 0, -24677, 1),
+(18405, 24685, 10.6, @NORMAL, 0, -24685, 1),
 (18405, 23802, 0.1, @NORMAL, 0, -23802, 1),
-(18405, 32902, 34.6, @HEROIC, 0, 1, 2),
-(18405, 32905, 6.4, @HEROIC, 0, 1, 2),
-(18405, 25341, 10.25, @HEROIC, 0, -25341, 1),
-(18405, 25397, 10.25, @HEROIC, 0, -25397, 1),
-(18405, 24669, 22.33, @HEROIC, 0, -24669, 1),
-(18405, 24677, 22.33, @HEROIC, 0, -24677, 1),
-(18405, 24685, 22.33, @HEROIC, 0, -24685, 1),
+(18405, 32902, 25.2, @HEROIC, 0, 1, 2),
+(18405, 32905, 7.4, @HEROIC, 0, 1, 2),
+(18405, 25341, 4.4, @HEROIC, 0, -25341, 1),
+(18405, 25397, 4.4, @HEROIC, 0, -25397, 1),
+(18405, 24669, 10.4, @HEROIC, 0, -24669, 1),
+(18405, 24677, 10.4, @HEROIC, 0, -24677, 1),
+(18405, 24685, 10.4, @HEROIC, 0, -24685, 1),
 (18405, 23802, 0.1, @HEROIC, 0, -23802, 1);
