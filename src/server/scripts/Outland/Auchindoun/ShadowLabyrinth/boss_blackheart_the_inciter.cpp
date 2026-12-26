@@ -18,7 +18,6 @@
 /*
 Name: Boss_Blackheart_the_Inciter
 %Complete: 75
-Comment: Incite Chaos not functional since core lacks Mind Control support
 Category: Auchindoun, Shadow Labyrinth
 */
 
@@ -63,14 +62,42 @@ class boss_blackheart_the_inciter : public CreatureScript
         {
             boss_blackheart_the_inciterAI(Creature* creature) : BossAI(creature, DATA_BLACKHEART_THE_INCITER) { }
 
+            uint32 chaosTimer = 0;
+
             void Reset() override
             {
                 _Reset();
+                EndInciteChaos();
+            }
+
+            void EndInciteChaos()
+            {
+                if (!chaosTimer)
+                    return;
+
+                chaosTimer = 0;
+                me->RemoveUnitFlag(UNIT_FLAG_IMMUNE_TO_PC);
+                me->setRegeneratingHealth(me->GetCreatureTemplate()->RegenHealth);
+            }
+
+            void SpellHitTarget(Unit* target, SpellInfo const* spell) override
+            {
+                // The solo cast may skip the charm. Pause only when a player actually gets it.
+                if (spell->Id == SPELL_INCITE_CHAOS_B && target->IsPlayer() && target->HasAura(SPELL_INCITE_CHAOS_B))
+                {
+                    chaosTimer = 15 * IN_MILLISECONDS;
+                    me->SetUnitFlag(UNIT_FLAG_IMMUNE_TO_PC);
+                    // Losing the last uncharmed target also enables out-of-combat regeneration.
+                    me->setRegeneratingHealth(false);
+                }
             }
 
             void JustEngagedWith(Unit* /*who*/) override
             {
-                _JustEngagedWith();
+                // Returning from chaos may re-engage the same fight. Keep its pending cooldowns.
+                if (!_JustEngagedWith() || !events.Empty())
+                    return;
+
                 events.ScheduleEvent(EVENT_INCITE_CHAOS, 20000);
                 events.ScheduleEvent(EVENT_CHARGE_ATTACK, 5000);
                 events.ScheduleEvent(EVENT_WAR_STOMP, 15000);
@@ -92,6 +119,19 @@ class boss_blackheart_the_inciter : public CreatureScript
 
             void UpdateAI(uint32 diff) override
             {
+                // Charmed players are temporarily offline on the threat list. Losing the
+                // last uncharmed pet or totem here must not trigger an evade and full heal.
+                if (chaosTimer)
+                {
+                    if (chaosTimer > diff)
+                    {
+                        chaosTimer -= diff;
+                        return;
+                    }
+
+                    EndInciteChaos();
+                }
+
                 if (!UpdateVictim())
                     return;
 
