@@ -84,6 +84,7 @@ set(scripts_STAT_SRCS
   Outland/Auchindoun/AuchenaiCrypts/instance_auchenai_crypts.cpp
   Outland/Auchindoun/AuchenaiCrypts/auchenai_crypts.h
   Outland/Auchindoun/ManaTombs/boss_pandemonius.cpp
+  Outland/Auchindoun/ManaTombs/boss_tavarok.cpp
   Outland/Auchindoun/ManaTombs/boss_nexusprince_shaffar.cpp
   Outland/Auchindoun/ManaTombs/instance_mana_tombs.cpp
   Outland/Auchindoun/ManaTombs/mana_tombs.h
