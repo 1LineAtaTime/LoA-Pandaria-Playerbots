@@ -34,6 +34,7 @@
 #include "DebugStrategy.h"   // #611 (AC StrategyContext.h:25)
 #include "NonCombatStrategy.h"
 #include "CollisionStrategy.h"  // #271 (AC NonCombatStrategy.h:23-31)
+#include "PassiveStrategy.h"
 #include "PullStrategy.h"
 #include "QuestStrategies.h"
 #include "TankAssistStrategy.h"
@@ -98,6 +99,9 @@ public:
 
         creators["formation"] = &StrategyContext::combat_formation;
         creators["move from group"] = &StrategyContext::move_from_group;
+
+        // The chat shortcuts already add and remove "passive" by name ("flee"); this was the missing registration.
+        creators["passive"] = &StrategyContext::passive;
 
         creators["tank face"] = &StrategyContext::tank_face;
         creators["threat"] = &StrategyContext::threat;
@@ -211,6 +215,7 @@ private:
     static Strategy* emote(PlayerbotAI* botAI) { return new EmoteStrategy(botAI); }
     static Strategy* chat(PlayerbotAI* botAI) { return new ChatCommandHandlerStrategy(botAI); }
     static Strategy* combat_formation(PlayerbotAI* ai) { return new CombatFormationStrategy(ai); }
+    static Strategy* passive(PlayerbotAI* botAI) { return new PassiveStrategy(botAI); }
     static Strategy* move_from_group(PlayerbotAI* botAI) { return new MoveFromGroupStrategy(botAI); }
 
     static Strategy* tank_face(PlayerbotAI* botAI) { return new TankFaceStrategy(botAI); }

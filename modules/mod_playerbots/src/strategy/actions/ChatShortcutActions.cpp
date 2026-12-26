@@ -159,6 +159,9 @@ bool FleeChatShortcutAction::Execute(Event /*event*/)
         return false;
 
     botAI->Reset();
+    // Beyond AC: Reset() and "passive" stop new actions only; end the swing and auto shot that are already running.
+    bot->AttackStop();
+    bot->InterruptSpell(CURRENT_AUTOREPEAT_SPELL);
     botAI->ChangeStrategy("+follow,-stay,+passive", BOT_STATE_NON_COMBAT);
     botAI->ChangeStrategy("+follow,-stay,+passive", BOT_STATE_COMBAT);
 
