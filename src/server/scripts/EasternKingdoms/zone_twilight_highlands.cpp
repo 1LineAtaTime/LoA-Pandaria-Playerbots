@@ -35,6 +35,7 @@ enum Quests
     QUEST_TWILIGHT_TERROR       = 27868,
     QUEST_ONLY_HOMES_WE_HAVE    = 27804,
     QUEST_TOTAL_WAR                = 27747,
+    QUEST_TOTAL_WAR_DAILY          = 28872,
 };
 
 enum Creatures
@@ -1372,7 +1373,8 @@ class gob_thundermar_ale_keg : public GameObjectScript
 
         bool OnReportUse(Player* player, GameObject* go) override
         {
-            if (player->GetQuestStatus(QUEST_TOTAL_WAR) == QUEST_STATUS_INCOMPLETE)
+            if (player->GetQuestStatus(QUEST_TOTAL_WAR) == QUEST_STATUS_INCOMPLETE ||
+                player->GetQuestStatus(QUEST_TOTAL_WAR_DAILY) == QUEST_STATUS_INCOMPLETE)
             {
                 player->KilledMonsterCredit(46551);
                 go->ForcedDespawn();
