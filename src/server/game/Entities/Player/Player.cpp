@@ -19355,7 +19355,8 @@ bool Player::LoadFromDB(ObjectGuid guid, CharacterDatabaseQueryHolder const& hol
         SetSkill(SKILL_POLEARMS, 0, 0, 0);
 
     // must be before inventory (some items required reputation check)
-    m_reputationMgr->LoadFromDB(holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_REPUTATION));
+    m_reputationMgr->LoadFromDB(holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_REPUTATION),
+        holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_REPUTATION_BONUSES));
 
     _LoadInventory(holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_INVENTORY), time_diff);
 
