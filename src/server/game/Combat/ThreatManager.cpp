@@ -592,8 +592,22 @@ void ThreatManager::TauntUpdate()
             pair.second->UpdateTauntState();
     }
 
-    // taunt aura update also re-evaluates all suppressed states (retail behavior)
-    EvaluateSuppressed(true);
+    // a taunting victim is never suppressed (taunt under Divine Shield), once the taunt ends it can be again
+    for (auto const& pair : _myThreatListEntries)
+    {
+        ThreatReference* ref = pair.second;
+        bool const shouldBeSuppressed = ref->ShouldBeSuppressed();
+        if (ref->IsOnline() && shouldBeSuppressed)
+        {
+            ref->_online = ThreatReference::ONLINE_STATE_SUPPRESSED;
+            ref->HeapNotifyDecreased();
+        }
+        else if (ref->IsSuppressed() && !shouldBeSuppressed)
+        {
+            ref->_online = ThreatReference::ONLINE_STATE_ONLINE;
+            ref->HeapNotifyIncreased();
+        }
+    }
 }
 
 void ThreatManager::ResetAllThreat()
