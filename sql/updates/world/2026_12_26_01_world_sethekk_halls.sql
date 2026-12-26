@@ -517,6 +517,16 @@ UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 1.8 WHERE `entry` = 
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 12 WHERE `entry` = 18472 AND `item` IN (27916, 27917) AND `lootmode` = @NORMAL;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 6 WHERE `entry` = 18472 AND `item` IN (27916, 27917) AND `lootmode` = @HEROIC;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 25.5 WHERE `entry` = 18472 AND `item` = 27918 AND `lootmode` = @HEROIC;
+-- Talon King Ikiss: Netherweave Cloth 4% / 17.5%, missing; the three heroic gems together 27% (20 here); Primal Nether 3.9% on
+-- normal (5 here); Light Feather 1.6% / 8.1%, normal only here.
+DELETE FROM `creature_loot_template` WHERE `entry` = 18473 AND `item` IN (21877, 17056);
+INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`lootmode`,`groupid`,`mincountOrRef`,`maxcount`) VALUES
+(18473, 21877, 4, @NORMAL, 0, 2, 3),
+(18473, 21877, 17.5, @HEROIC, 0, 2, 3),
+(18473, 17056, 1.6, @NORMAL, 0, 1, 1),
+(18473, 17056, 8.1, @HEROIC, 0, 1, 1);
+UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 27 WHERE `entry` = 18473 AND `item` = 30553 AND `lootmode` = @HEROIC;
+UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 3.9 WHERE `entry` = 18473 AND `item` = 23572 AND `lootmode` = @NORMAL;
 
 -- =======================================================================================
 -- Trash loot
