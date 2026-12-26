@@ -763,57 +763,59 @@ bool CheckMountStateAction::Mount(bool preferFlying, float travelDist, std::stri
     return false;
 }
 
-// AC CheckMountStateAction::TryForms() (AC :395-443), minimal 5.4.8 adaptation. AC's three branches are
-// Travel Form (783 here, SPELL_TRAVEL_FORM), Flight Form (33943) and Swift Flight Form (40120); 5.4.8 has a
-// single Travel Form that covers ground/flying/aquatic, so only the first branch carries over faithfully.
-// The flight-form branches are not ported (their spells/masterMountType speed tiers have no 5.4.8
-// equivalent, and a druid bot that cannot fly here would be handed Travel Form instead of the mount AC
-// would choose); the flight-capable case falls through to FindMountSpell as before.
+static bool IsTravelOrFlightForm(ShapeshiftForm form)
+{
+    return form == FORM_TRAVEL || form == FORM_FLIGHT || form == FORM_FLIGHT_EPIC;
+}
+
+// Build 18414 still has separate druid flight forms. Let the auras apply their own speed.
 bool CheckMountStateAction::TryForms(float travelDist, std::string const& status)
 {
     if (!master || master == bot)
         return false;
 
-    constexpr uint32 SPELL_TRAVEL_FORM_MOP = 783;
+    if (!IsTravelOrFlightForm(masterInShapeshiftForm))
+        return false;
 
-    // AC :401-405: master and bot already in matching forms - nothing to do.
-    if (masterInShapeshiftForm == FORM_TRAVEL && botInShapeshiftForm == FORM_TRAVEL)
+    if (masterInShapeshiftForm == botInShapeshiftForm)
         return true;
 
-    // AC :407-414: master is in Travel Form and the bot can do the same.
-    if (botAI->CanCastSpell(SPELL_TRAVEL_FORM_MOP, bot, true) && masterInShapeshiftForm == FORM_TRAVEL &&
-        botInShapeshiftForm != FORM_TRAVEL)
+    uint32 spellId = 783; // Travel Form
+    if (masterInShapeshiftForm != FORM_TRAVEL)
     {
-        botAI->CastSpell(SPELL_TRAVEL_FORM_MOP, bot);
-        if (ShouldLogMountDiagnostics(bot))
-        TC_LOG_DEBUG("playerbots", "[MOUNT] %s mounting spell=%u travelDist=%.0f status=%s", bot->GetName().c_str(),
-                     SPELL_TRAVEL_FORM_MOP, travelDist, status.c_str());
-        return true;
+        if (bot->InBattleground() || !BotCanUseFlyingMount(bot))
+            return false;
+
+        spellId = masterInShapeshiftForm == FORM_FLIGHT_EPIC ? 40120 : 33943;
     }
 
-    return false;
+    if (!botAI->CanCastSpell(spellId, bot, true))
+        return false;
+
+    if (ShouldLogMountDiagnostics(bot))
+        TC_LOG_DEBUG("playerbots", "[MOUNT] %s mounting spell=%u travelDist=%.0f status=%s", bot->GetName().c_str(),
+                     spellId, travelDist, status.c_str());
+    return botAI->CastSpell(spellId, bot);
 }
 
-// #179 (AC CheckMountStateAction::ShouldFollowMasterMountState, trimmed to mounts only - see the
-// class comment in the header for what AC's shapeshift-form matching is left out: MoP's Travel Form
-// unifies ground/flying/aquatic in one spell, so AC's separate WotLK Flight Form (33943) / Swift
-// Flight Form (40120) model does not carry over as-is and needs its own MoP-content design).
 bool CheckMountStateAction::ShouldFollowMasterMountState(Player* master, bool noAttackers, bool shouldMount) const
 {
-    bool const isMasterMounted = master->IsMounted() || master->GetShapeshiftForm() == FORM_TRAVEL;
-    bool const isBotMountedOrForm = bot->IsMounted() || bot->GetShapeshiftForm() == FORM_TRAVEL;
+    bool const isMasterMounted = master->IsMounted() || IsTravelOrFlightForm(masterInShapeshiftForm);
+    bool const isBotMountedOrForm = bot->IsMounted() || IsTravelOrFlightForm(botInShapeshiftForm);
     return isMasterMounted && !isBotMountedOrForm && noAttackers && shouldMount && !bot->IsInCombat() &&
            botAI->GetState() != BOT_STATE_COMBAT;
 }
 
 bool CheckMountStateAction::ShouldDismountForMaster(Player* master) const
 {
-    bool const isMasterMounted = master->IsMounted() || master->GetShapeshiftForm() == FORM_TRAVEL;
-    return !isMasterMounted && bot->IsMounted();
+    return !master->IsMounted() && !IsTravelOrFlightForm(masterInShapeshiftForm) && bot->IsMounted();
 }
 
 bool CheckMountStateAction::MasterWantsFlying(Player* master) const
 {
+    if (masterInShapeshiftForm == FORM_FLIGHT || masterInShapeshiftForm == FORM_FLIGHT_EPIC)
+        return true;
+
     auto auraEffects = master->GetAuraEffectsByType(SPELL_AURA_MOUNTED);
     if (auraEffects.empty())
         return false;
