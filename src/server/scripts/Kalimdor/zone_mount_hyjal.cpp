@@ -40,6 +40,7 @@ enum Spells
 enum eQuests
 {
     QUEST_THROUGH_THE_DREAM = 25325,
+    QUEST_RETURN_TO_NORDRASSIL = 25578,
     QUEST_GRADUATION_SPEECH = 25315,
 };
 
@@ -1145,6 +1146,33 @@ class spell_hyjal_graduation_response : public SpellScript
     }
 };
 
+// Alysra (40178) is in the dream. Keep the phase through turn-in so she can
+// offer the follow-up. Shared and bot quests can skip her quest-accept SmartAI.
+class player_hyjal_emerald_dream : public PlayerScript
+{
+public:
+    player_hyjal_emerald_dream() : PlayerScript("player_hyjal_emerald_dream") { }
+
+    void OnQuestAdded(Player* player, Quest const* quest) override
+    {
+        if (quest->GetQuestId() == QUEST_RETURN_TO_NORDRASSIL)
+            player->RemoveAurasDueToSpell(SPELL_EMERALD_DREAM_EFF);
+    }
+
+    void OnQuestRewarded(Player* player, Quest const* quest) override
+    {
+        if (quest->GetQuestId() == QUEST_RETURN_TO_NORDRASSIL)
+            player->RemoveAurasDueToSpell(SPELL_EMERALD_DREAM_EFF);
+    }
+
+    void OnLogin(Player* player) override
+    {
+        // Repair saved auras for characters already past the dream, including offline bots.
+        if (player->HasAura(SPELL_EMERALD_DREAM_EFF) && player->GetQuestStatus(QUEST_RETURN_TO_NORDRASSIL) != QUEST_STATUS_NONE)
+            player->RemoveAurasDueToSpell(SPELL_EMERALD_DREAM_EFF);
+    }
+};
+
 // AreaTrigger 5876
 class AreaTrigger_at_hyjal_alysra : public AreaTriggerScript
 {
@@ -1231,5 +1259,6 @@ void AddSC_mount_hyjal()
     new aura_script<spell_twilight_firelance_equipped>("spell_twilight_firelance_equipped");
     new aura_script<spell_hyjal_graduation_speech>("spell_hyjal_graduation_speech");
     new spell_script<spell_hyjal_graduation_response>("spell_hyjal_graduation_response");
+    new player_hyjal_emerald_dream();
     new AreaTrigger_at_hyjal_alysra();
 }
