@@ -15,514 +15,620 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Arcatraz
-SD%Complete: 60
-SDComment: Warden Mellichar, event controller for Skyriss event. Millhouse Manastorm. @todo make better combatAI for Millhouse.
-SDCategory: Tempest Keep, The Arcatraz
-EndScriptData */
-
-/* ContentData
-npc_millhouse_manastorm
-npc_warden_mellichar
-npc_zerekethvoidzone
-EndContentData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "SpellAuraEffects.h"
+#include "SpellScript.h"
 #include "arcatraz.h"
-
-/*#####
-# npc_millhouse_manastorm
-#####*/
+#include "Player.h"
 
 enum MillhouseSays
 {
-    SAY_INTRO_1                = 0,
-    SAY_INTRO_2                = 1,
-    SAY_WATER                  = 2,
-    SAY_BUFFS                  = 3,
-    SAY_DRINK                  = 4,
-    SAY_READY                  = 5,
-    SAY_KILL                   = 6,
-    SAY_PYRO                   = 7,
-    SAY_ICEBLOCK               = 8,
-    SAY_LOWHP                  = 9,
-    SAY_DEATH                  = 10,
-    SAY_COMPLETE               = 11,
+    SAY_INTRO_1                 = 0,
+    SAY_INTRO_2                 = 1,
+    SAY_WATER                   = 2,
+    SAY_BUFFS                   = 3,
+    SAY_DRINK                   = 4,
+    SAY_READY                   = 5,
+    SAY_KILL                    = 6,
+    SAY_PYRO                    = 7,
+    SAY_ICEBLOCK                = 8,
+    SAY_LOWHP                   = 9,
+    SAY_DEATH                   = 10,
+    SAY_COMPLETE                = 11,
+    SAY_INTRO_3                 = 12,
+    SAY_INTRO_4                 = 13
 };
 
 enum MillhouseSpells
 {
-    SPELL_CONJURE_WATER        = 36879,
-    SPELL_ARCANE_INTELLECT     = 36880,
-    SPELL_ICE_ARMOR            = 36881,
-    SPELL_ARCANE_MISSILES      = 33833,
-    SPELL_CONE_OF_COLD         = 12611,
-    SPELL_FIRE_BLAST           = 13341,
-    SPELL_FIREBALL             = 14034,
-    SPELL_FROSTBOLT            = 15497,
-    SPELL_PYROBLAST            = 33975,
+    SPELL_CONJURE_WATER         = 36879,
+    SPELL_ARCANE_INTELLECT      = 36880,
+    SPELL_ICE_ARMOR             = 36881,
+    SPELL_ARCANE_MISSILES       = 33832,
+    SPELL_FIREBALL              = 14034,
+    SPELL_FROSTBOLT             = 15497,
+    SPELL_PYROBLAST             = 33975,
+    SPELL_ICEBLOCK              = 36911
 };
 
-class npc_millhouse_manastorm : public CreatureScript
+enum MillhouseEvents
 {
-    public:
-        npc_millhouse_manastorm() : CreatureScript("npc_millhouse_manastorm") { 
-        }
-        struct npc_millhouse_manastormAI : public ScriptedAI
+    EVENT_MILLHOUSE_INTRO1      = 1,
+    EVENT_MILLHOUSE_INTRO2      = 2,
+    EVENT_MILLHOUSE_INTRO3      = 3,
+    EVENT_MILLHOUSE_INTRO4      = 4,
+    EVENT_MILLHOUSE_INTRO5      = 5,
+    EVENT_MILLHOUSE_INTRO6      = 6,
+    EVENT_MILLHOUSE_INTRO7      = 7,
+    EVENT_MILLHOUSE_INTRO8      = 8,
+    EVENT_MILLHOUSE_INTRO9      = 9,
+    EVENT_SEARCH_FIGHT          = 10,
+    EVENT_TELEPORT_VISUAL       = 11,
+
+    EVENT_MILL_CHECK_HEALTH     = 20,
+    EVENT_MILL_PYROBLAST        = 21,
+    EVENT_MILL_BASE_SPELL       = 22
+};
+
+uint32 const UNIT_FLAG_IMMUNE_TO_ALL = UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC;
+
+// 20977 - Millhouse Manastorm, the one prisoner who helps
+struct npc_millhouse_manastorm : public ScriptedAI
+{
+    npc_millhouse_manastorm(Creature* creature) : ScriptedAI(creature) { }
+
+    void InitializeAI() override
+    {
+        ScriptedAI::InitializeAI();
+
+        me->SetReactState(REACT_PASSIVE);
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_ALL);
+        _introEvents.Reset();
+        _introEvents.ScheduleEvent(EVENT_TELEPORT_VISUAL, 1);
+        _introEvents.ScheduleEvent(EVENT_MILLHOUSE_INTRO1, 3000);
+    }
+
+    void Reset() override
+    {
+        _events.Reset();
+        _usedIceblock = false;
+    }
+
+    void AttackStart(Unit* who) override
+    {
+        if (who && me->Attack(who, true))
+            me->GetMotionMaster()->MoveChase(who, 20.0f);
+    }
+
+    void KilledUnit(Unit* /*victim*/) override
+    {
+        Talk(SAY_KILL);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        Talk(SAY_DEATH);
+    }
+
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        _events.ScheduleEvent(EVENT_MILL_CHECK_HEALTH, 1000);
+        _events.ScheduleEvent(EVENT_MILL_PYROBLAST, 30000);
+        _events.ScheduleEvent(EVENT_MILL_BASE_SPELL, 2000);
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        if (!_usedIceblock && me->HealthBelowPctDamaged(50, damage))
         {
-            npc_millhouse_manastormAI(Creature* creature) : ScriptedAI(creature) { }
+            _usedIceblock = true;
+            Talk(SAY_ICEBLOCK);
+            DoCast(me, SPELL_ICEBLOCK, true);
+        }
+    }
 
-            InstanceScript* instance;
+    void UpdateAI(uint32 diff) override
+    {
+        UpdateIntro(diff);
 
-            uint32 EventProgress_Timer;
-            uint32 Phase;
-            bool Init;
-            bool LowHp;
+        if (!UpdateVictim())
+            return;
 
-            uint32 Pyroblast_Timer;
-            uint32 Fireball_Timer;
+        _events.Update(diff);
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
 
-            void InitializeAI() override
-            {
-                instance = me->GetInstanceScript();
-                Reset();
-            }
-
-            void Reset() override
-            {
-                EventProgress_Timer = 2000;
-                LowHp = false;
-                Init = false;
-                Phase = 1;
-
-                Pyroblast_Timer = 1000;
-                Fireball_Timer = 2500;
-
-                if (instance)
-                {
-                    if (instance->GetData(TYPE_WARDEN_2) == DONE)
-                        Init = true;
-
-                    if (instance->GetData(TYPE_HARBINGERSKYRISS) == DONE)
-                        Talk(SAY_COMPLETE);
-                }
-            }
-
-            void AttackStart(Unit* who) override
-            {
-                if (me->Attack(who, true))
-                {
-                    me->GetThreatManager().AddThreat(who, 0.0f);
-                    me->SetInCombatWith(who);
-                    who->SetInCombatWith(me);
-                    me->GetMotionMaster()->MoveChase(who, 25.0f);
-                }
-            }
-
-            void JustEngagedWith(Unit* /*who*/)override { }
-
-            void KilledUnit(Unit* /*victim*/) override
-            {
-                Talk(SAY_KILL);
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                Talk(SAY_DEATH);
-
-                /*for questId 10886 (heroic mode only)
-                if (instance && instance->GetData(TYPE_HARBINGERSKYRISS) != DONE)
-                ->FailQuest();*/
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (!Init)
-                {
-                    if (EventProgress_Timer <= diff)
-                    {
-                        if (Phase < 8)
-                        {
-                            switch (Phase)
-                            {
-                            case 1:
-                                Talk(SAY_INTRO_1);
-                                EventProgress_Timer = 18000;
-                                break;
-                            case 2:
-                                Talk(SAY_INTRO_2);
-                                EventProgress_Timer = 18000;
-                                break;
-                            case 3:
-                                Talk(SAY_WATER);
-                                DoCast(me, SPELL_CONJURE_WATER);
-                                EventProgress_Timer = 7000;
-                                break;
-                            case 4:
-                                Talk(SAY_BUFFS);
-                                DoCast(me, SPELL_ICE_ARMOR);
-                                EventProgress_Timer = 7000;
-                                break;
-                            case 5:
-                                Talk(SAY_DRINK);
-                                DoCast(me, SPELL_ARCANE_INTELLECT);
-                                EventProgress_Timer = 7000;
-                                break;
-                            case 6:
-                                Talk(SAY_READY);
-                                EventProgress_Timer = 6000;
-                                break;
-                            case 7:
-                                if (instance)
-                                    instance->SetData(TYPE_WARDEN_2, DONE);
-                                Init = true;
-                                break;
-                            }
-                            ++Phase;
-                        }
-                    }
-                    else
-                        EventProgress_Timer -= diff;
-                }
-
-                if (!UpdateVictim())
-                    return;
-                if (!LowHp && HealthBelowPct(20))
+        switch (_events.ExecuteEvent())
+        {
+            case EVENT_MILL_CHECK_HEALTH:
+                if (HealthBelowPct(20))
                 {
                     Talk(SAY_LOWHP);
-                    LowHp = true;
+                    break;
                 }
-
-                if (Pyroblast_Timer <= diff)
-                {
-                    if (me->IsNonMeleeSpellCasted(false))
-                        return;
-
-                    Talk(SAY_PYRO);
-
-                    DoCastVictim(SPELL_PYROBLAST);
-                    Pyroblast_Timer = 40000;
-                }
-                else
-                    Pyroblast_Timer -=diff;
-
-                if (Fireball_Timer <= diff)
-                {
-                    DoCastVictim(SPELL_FIREBALL);
-                    Fireball_Timer = 4000;
-                }
-                else
-                    Fireball_Timer -=diff;
-
-                DoMeleeAttackIfReady();
+                _events.ScheduleEvent(EVENT_MILL_CHECK_HEALTH, 1000);
+                break;
+            case EVENT_MILL_PYROBLAST:
+                Talk(SAY_PYRO);
+                DoCastVictim(SPELL_PYROBLAST);
+                _events.ScheduleEvent(EVENT_MILL_PYROBLAST, 30000);
+                break;
+            case EVENT_MILL_BASE_SPELL:
+            {
+                uint32 spellId = RAND(SPELL_FIREBALL, SPELL_ARCANE_MISSILES, SPELL_FROSTBOLT);
+                DoCastVictim(spellId);
+                _events.ScheduleEvent(EVENT_MILL_BASE_SPELL, spellId == SPELL_ARCANE_MISSILES ? 9000 : 4000);
+                break;
             }
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new npc_millhouse_manastormAI(creature);
+            default:
+                break;
         }
+
+        DoMeleeAttackIfReady();
+    }
+
+private:
+    void UpdateIntro(uint32 diff)
+    {
+        _introEvents.Update(diff);
+        switch (_introEvents.ExecuteEvent())
+        {
+            case EVENT_TELEPORT_VISUAL:
+                DoCast(me, SPELL_TELEPORT_VISUAL, true);
+                break;
+            case EVENT_MILLHOUSE_INTRO1:
+                Talk(SAY_INTRO_1);
+                _introEvents.ScheduleEvent(EVENT_MILLHOUSE_INTRO2, 18000);
+                break;
+            case EVENT_MILLHOUSE_INTRO2:
+                Talk(SAY_INTRO_2);
+                _introEvents.ScheduleEvent(EVENT_MILLHOUSE_INTRO3, 8000);
+                break;
+            case EVENT_MILLHOUSE_INTRO3:
+                Talk(SAY_INTRO_3);
+                _introEvents.ScheduleEvent(EVENT_MILLHOUSE_INTRO4, 6000);
+                break;
+            case EVENT_MILLHOUSE_INTRO4:
+                Talk(SAY_INTRO_4);
+                _introEvents.ScheduleEvent(EVENT_MILLHOUSE_INTRO5, 8000);
+                break;
+            case EVENT_MILLHOUSE_INTRO5:
+                Talk(SAY_WATER);
+                DoCast(me, SPELL_CONJURE_WATER);
+                _introEvents.ScheduleEvent(EVENT_MILLHOUSE_INTRO6, 7000);
+                break;
+            case EVENT_MILLHOUSE_INTRO6:
+                Talk(SAY_BUFFS);
+                DoCast(me, SPELL_ICE_ARMOR);
+                _introEvents.ScheduleEvent(EVENT_MILLHOUSE_INTRO7, 7000);
+                break;
+            case EVENT_MILLHOUSE_INTRO7:
+                Talk(SAY_DRINK);
+                DoCast(me, SPELL_ARCANE_INTELLECT);
+                _introEvents.ScheduleEvent(EVENT_MILLHOUSE_INTRO8, 7000);
+                break;
+            case EVENT_MILLHOUSE_INTRO8:
+                Talk(SAY_READY);
+                me->GetMotionMaster()->MovePoint(1, 445.82f, -158.38f, 43.067f);
+                _introEvents.ScheduleEvent(EVENT_MILLHOUSE_INTRO9, 5000);
+                break;
+            case EVENT_MILLHOUSE_INTRO9:
+                me->SetFacingTo(float(M_PI) * 1.5f);
+                me->SetHomePosition(me->GetPositionX(), me->GetPositionY(), me->GetPositionZ(), float(M_PI) * 1.5f);
+                me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_ALL);
+                me->SetReactState(REACT_AGGRESSIVE);
+                _introEvents.ScheduleEvent(EVENT_SEARCH_FIGHT, 1000);
+                break;
+            case EVENT_SEARCH_FIGHT:
+                if (!me->IsInCombat() && !me->IsInEvadeMode())
+                    if (Unit* target = me->SelectNearbyTarget(nullptr, 30.0f))
+                        AttackStart(target);
+                _introEvents.ScheduleEvent(EVENT_SEARCH_FIGHT, 1000);
+                break;
+            default:
+                break;
+        }
+    }
+
+    EventMap _events;
+    EventMap _introEvents;
+    bool _usedIceblock = false;
 };
-/*#####
-# npc_warden_mellichar
-#####*/
 
 enum WardenSays
 {
-    YELL_INTRO1         = 0,
-    YELL_INTRO2         = 1,
-    YELL_RELEASE1       = 2,
-    YELL_RELEASE2A      = 3,
-    YELL_RELEASE2B      = 4,
-    YELL_RELEASE3       = 5,
-    YELL_RELEASE4       = 6,
-    YELL_WELCOME        = 7,
+    YELL_INTRO1                 = 0,
+    YELL_INTRO2                 = 1,
+    YELL_RELEASE1               = 2,
+    YELL_RELEASE2A              = 3,
+    YELL_RELEASE2B              = 4,
+    YELL_RELEASE3               = 5,
+    YELL_RELEASE4               = 6,
+    YELL_WELCOME                = 7,
+
+    SAY_HARBINGER_INTRO         = 0
 };
 
 enum WardenUnits
 {
-    //phase 2(acid mobs)
-    ENTRY_TRICKSTER    = 20905,
-    ENTRY_PH_HUNTER    = 20906,
-    //phase 3
-    ENTRY_MILLHOUSE    = 20977,
-    //phase 4(acid mobs)
-    ENTRY_AKKIRIS      = 20908,
-    ENTRY_SULFURON     = 20909,
-    //phase 5(acid mobs)
-    ENTRY_TW_DRAK      = 20910,
-    ENTRY_BL_DRAK      = 20911,
-    //phase 6
-    ENTRY_SKYRISS      = 20912,
+    NPC_TRICKSTER               = 20905,
+    NPC_PH_HUNTER               = 20906,
+    NPC_MILLHOUSE               = 20977,
+    NPC_AKKIRIS                 = 20908,
+    NPC_SULFURON                = 20909,
+    NPC_TW_DRAK                 = 20910,
+    NPC_BL_DRAK                 = 20911
 };
 
+// the pod each channel goes to is in `conditions`
 enum WardenSpells
 {
-    //TARGET_SCRIPT
-    SPELL_TARGET_ALPHA  = 36856,
-    SPELL_TARGET_BETA   = 36854,
-    SPELL_TARGET_DELTA  = 36857,
-    SPELL_TARGET_GAMMA  = 36858,
-    SPELL_TARGET_OMEGA  = 36852,
-    SPELL_BUBBLE_VISUAL = 36849,
+    SPELL_TARGET_ALPHA          = 36856,
+    SPELL_TARGET_BETA           = 36854,
+    SPELL_TARGET_DELTA          = 36857,
+    SPELL_TARGET_GAMMA          = 36858,
+    SPELL_TARGET_OMEGA          = 36852,
+    SPELL_BUBBLE_VISUAL         = 36849,
+
+    SPELL_WARDEN_MIND_REND      = 36859,
+    SPELL_QID10886              = 39564 // Trial of the Naaru: Tenacity
 };
 
-class npc_warden_mellichar : public CreatureScript
+enum WardenEvents
 {
-    public:
-        npc_warden_mellichar() : CreatureScript("npc_warden_mellichar") { }
-
-        struct npc_warden_mellicharAI : public ScriptedAI
-        {
-            npc_warden_mellicharAI(Creature* creature) : ScriptedAI(creature) { }
-
-            InstanceScript* instance;
-
-            bool IsRunning;
-            bool CanSpawn;
-
-            uint32 EventProgress_Timer;
-            uint32 Phase;
-
-            void InitializeAI() override
-            {
-                instance = me->GetInstanceScript();
-                Reset();
-            }
-
-            void Reset() override
-            {
-                IsRunning = false;
-                CanSpawn = false;
-
-                EventProgress_Timer = 22000;
-                Phase = 1;
-
-                me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
-                DoCast(me, SPELL_TARGET_OMEGA);
-
-                if (instance)
-                    instance->SetData(TYPE_HARBINGERSKYRISS, NOT_STARTED);
-            }
-
-            void MoveInLineOfSight(Unit* who) override
-            {
-                if (IsRunning)
-                    return;
-
-                if (!me->GetVictim() && me->CanCreatureAttack(who))
-                {
-                    if (!me->CanFly() && me->GetDistanceZ(who) > CREATURE_Z_ATTACK_RANGE)
-                        return;
-                    if (who->GetTypeId() != TYPEID_PLAYER)
-                        return;
-
-                    float attackRadius = me->GetAttackDistance(who)/10;
-                    if (me->IsWithinDistInMap(who, attackRadius) && me->IsWithinLOSInMap(who))
-                        JustEngagedWith(who);
-                }
-            }
-
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                Talk(YELL_INTRO1);
-                DoCast(me, SPELL_BUBBLE_VISUAL);
-
-                if (instance)
-                {
-                    instance->SetData(TYPE_HARBINGERSKYRISS, IN_PROGRESS);
-                    instance->HandleGameObject(instance->GetGuidData(DATA_SPHERE_SHIELD), false);
-                    IsRunning = true;
-                }
-            }
-
-            bool CanProgress()
-            {
-                if (instance)
-                {
-                    if (Phase == 7 && instance->GetData(TYPE_WARDEN_4) == DONE)
-                        return true;
-                    if (Phase == 6 && instance->GetData(TYPE_WARDEN_3) == DONE)
-                        return true;
-                    if (Phase == 5 && instance->GetData(TYPE_WARDEN_2) == DONE)
-                        return true;
-                    if (Phase == 4)
-                        return true;
-                    if (Phase == 3 && instance->GetData(TYPE_WARDEN_1) == DONE)
-                        return true;
-                    if (Phase == 2 && instance->GetData(TYPE_HARBINGERSKYRISS) == IN_PROGRESS)
-                        return true;
-                    if (Phase == 1 && instance->GetData(TYPE_HARBINGERSKYRISS) == IN_PROGRESS)
-                        return true;
-                    return false;
-                }
-                return false;
-            }
-
-            void DoPrepareForPhase()
-            {
-                if (instance)
-                {
-                    me->InterruptNonMeleeSpells(true);
-                    me->RemoveAurasByType(SPELL_AURA_DUMMY);
-
-                    switch (Phase)
-                    {
-                    case 2:
-                        DoCast(me, SPELL_TARGET_ALPHA);
-                        instance->SetData(TYPE_WARDEN_1, IN_PROGRESS);
-                        instance->HandleGameObject(instance->GetGuidData(DATA_SPHERE_SHIELD), false);
-                        break;
-                    case 3:
-                        DoCast(me, SPELL_TARGET_BETA);
-                        instance->SetData(TYPE_WARDEN_2, IN_PROGRESS);
-                        break;
-                    case 5:
-                        DoCast(me, SPELL_TARGET_DELTA);
-                        instance->SetData(TYPE_WARDEN_3, IN_PROGRESS);
-                        break;
-                    case 6:
-                        DoCast(me, SPELL_TARGET_GAMMA);
-                        instance->SetData(TYPE_WARDEN_4, IN_PROGRESS);
-                        break;
-                    case 7:
-                        instance->SetData(TYPE_WARDEN_5, IN_PROGRESS);
-                        break;
-                    }
-                    CanSpawn = true;
-                }
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (!IsRunning)
-                    return;
-
-                if (EventProgress_Timer <= diff)
-                {
-                    if (instance)
-                    {
-                        if (instance->GetData(TYPE_HARBINGERSKYRISS) == FAIL)
-                        {
-                            Reset();
-                            return;
-                        }
-                    }
-
-                    if (CanSpawn)
-                    {
-                        //continue beam omega pod, unless we are about to summon skyriss
-                        if (Phase != 7)
-                            DoCast(me, SPELL_TARGET_OMEGA);
-
-                        switch (Phase)
-                        {
-                        case 2:
-                            switch (urand(0, 1))
-                            {
-                            case 0:
-                                me->SummonCreature(ENTRY_TRICKSTER, 478.326f, -148.505f, 42.56f, 3.19f, TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 600000ms);
-                                break;
-                            case 1:
-                                me->SummonCreature(ENTRY_PH_HUNTER, 478.326f, -148.505f, 42.56f, 3.19f, TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 600000ms);
-                                break;
-                            }
-                            break;
-                        case 3:
-                            me->SummonCreature(ENTRY_MILLHOUSE, 413.292f, -148.378f, 42.56f, 6.27f, TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 600000ms);
-                            break;
-                        case 4:
-                            Talk(YELL_RELEASE2B);
-                            break;
-                        case 5:
-                            switch (urand(0, 1))
-                            {
-                            case 0:
-                                me->SummonCreature(ENTRY_AKKIRIS, 420.179f, -174.396f, 42.58f, 0.02f, TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 600000ms);
-                                break;
-                            case 1:
-                                me->SummonCreature(ENTRY_SULFURON, 420.179f, -174.396f, 42.58f, 0.02f, TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 600000ms);
-                                break;
-                            }
-                            break;
-                        case 6:
-                            switch (urand(0, 1))
-                            {
-                            case 0:
-                                me->SummonCreature(ENTRY_TW_DRAK, 471.795f, -174.58f, 42.58f, 3.06f, TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 600000ms);
-                                break;
-                            case 1:
-                                me->SummonCreature(ENTRY_BL_DRAK, 471.795f, -174.58f, 42.58f, 3.06f, TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 600000ms);
-                                break;
-                            }
-                            break;
-                        case 7:
-                            me->SummonCreature(ENTRY_SKYRISS, 445.763f, -191.639f, 44.64f, 1.60f, TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 600000ms);
-                            Talk(YELL_WELCOME);
-                            break;
-                        }
-                        CanSpawn = false;
-                        ++Phase;
-                    }
-                    if (CanProgress())
-                    {
-                        switch (Phase)
-                        {
-                        case 1:
-                            Talk(YELL_INTRO2);
-                            EventProgress_Timer = 10000;
-                            ++Phase;
-                            break;
-                        case 2:
-                            Talk(YELL_RELEASE1);
-                            DoPrepareForPhase();
-                            EventProgress_Timer = 7000;
-                            break;
-                        case 3:
-                            Talk(YELL_RELEASE2A);
-                            DoPrepareForPhase();
-                            EventProgress_Timer = 10000;
-                            break;
-                        case 4:
-                            DoPrepareForPhase();
-                            EventProgress_Timer = 15000;
-                            break;
-                        case 5:
-                            Talk(YELL_RELEASE3);
-                            DoPrepareForPhase();
-                            EventProgress_Timer = 15000;
-                            break;
-                        case 6:
-                            Talk(YELL_RELEASE4);
-                            DoPrepareForPhase();
-                            EventProgress_Timer = 15000;
-                            break;
-                        case 7:
-                            DoPrepareForPhase();
-                            EventProgress_Timer = 15000;
-                            break;
-                        }
-                    }
-                }
-                else
-                    EventProgress_Timer -= diff;
-            }
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new npc_warden_mellicharAI(creature);
-        }
+    EVENT_WARDEN_CHECK_PLAYERS  = 1,
+    EVENT_WARDEN_INTRO1,
+    EVENT_WARDEN_INTRO2,
+    EVENT_WARDEN_INTRO3,
+    EVENT_WARDEN_INTRO4,
+    EVENT_WARDEN_INTRO5,
+    EVENT_WARDEN_INTRO6,
+    EVENT_WARDEN_INTRO7,
+    EVENT_WARDEN_INTRO8,
+    EVENT_WARDEN_INTRO9,
+    EVENT_WARDEN_INTRO10,
+    EVENT_WARDEN_INTRO11,
+    EVENT_WARDEN_INTRO12,
+    EVENT_WARDEN_INTRO13,
+    EVENT_WARDEN_INTRO14,
+    EVENT_WARDEN_INTRO15,
+    EVENT_WARDEN_INTRO16,
+    EVENT_WARDEN_INTRO17,
+    EVENT_WARDEN_RELEASE_SKYRISS,
+    EVENT_WARDEN_INTRO19,
+    EVENT_WARDEN_INTRO20,
+    EVENT_WARDEN_INTRO21,
+    EVENT_WARDEN_INTRO22,
+    EVENT_WARDEN_INTRO23,
+    EVENT_WARDEN_INTRO24,
+    EVENT_WARDEN_INTRO25,
+    EVENT_WARDEN_INTRO26,
+    EVENT_WARDEN_INTRO27,
+    EVENT_WARDEN_INTRO28
 };
 
-/*#####
-# npc_zerekethvoidzone (this script probably not needed in future -> `creature_template_addon`.`auras`='36120 0')
-#####*/
+// 20904 - Warden Mellichar. A hit on him starts the event: he opens the pods one after another, the last holds Harbinger Skyriss
+struct npc_warden_mellichar : public BossAI
+{
+    npc_warden_mellichar(Creature* creature) : BossAI(creature, DATA_WARDEN_MELLICHAR) { }
+
+    // the prisoners find their targets themselves
+    void JustSummoned(Creature* summon) override
+    {
+        summons.Summon(summon);
+    }
+
+    void SummonedCreatureDies(Creature* summon, Unit* /*killer*/) override
+    {
+        if (summon->GetEntry() != NPC_HARBINGER_SKYRISS)
+            return;
+
+        instance->SetBossState(DATA_WARDEN_MELLICHAR, DONE);
+        me->setActive(false, ActiveFlags::Script);
+        me->Kill(me);
+
+        if (IsHeroic())
+            instance->DoCastSpellOnPlayers(SPELL_QID10886);
+
+        if (Creature* millhouse = GetSummon(NPC_MILLHOUSE))
+        {
+            if (millhouse->IsAlive())
+            {
+                millhouse->AI()->Talk(SAY_COMPLETE);
+                millhouse->SetUInt32Value(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
+            }
+        }
+    }
+
+    void MoveInLineOfSight(Unit* /*who*/) override { }
+    void AttackStart(Unit* /*who*/) override { }
+    void JustEngagedWith(Unit* /*who*/) override { }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        me->setActive(false, ActiveFlags::Script);
+    }
+
+    void Reset() override
+    {
+        _Reset();
+        me->setActive(false, ActiveFlags::Script);
+        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_ALL);
+        me->RemoveFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_DEAD);
+        me->RemoveFlag(UNIT_FIELD_FLAGS_2, UNIT_FLAG2_FEIGN_DEATH);
+        CastOnPod(SPELL_TARGET_OMEGA);
+        instance->HandleGameObject(instance->GetGuidData(DATA_WARDENS_SHIELD), true);
+    }
+
+    void DamageTaken(Unit* attacker, uint32& damage) override
+    {
+        // his own death at the end of the event
+        if (attacker == me)
+            return;
+
+        if (attacker && damage > 0 && attacker->GetCharmerOrOwnerPlayerOrPlayerItself() && instance->GetBossState(DATA_WARDEN_MELLICHAR) != IN_PROGRESS)
+        {
+            me->setActive(true, ActiveFlags::Script);
+            me->InterruptNonMeleeSpells(false);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_ALL);
+            events.ScheduleEvent(EVENT_WARDEN_INTRO1, 1500);
+            events.ScheduleEvent(EVENT_WARDEN_CHECK_PLAYERS, 1000);
+            instance->SetBossState(DATA_WARDEN_MELLICHAR, IN_PROGRESS);
+        }
+
+        damage = 0;
+    }
+
+    void SetData(uint32 type, uint32 data) override
+    {
+        if (data == FAIL)
+        {
+            // several prisoners can report the same wipe
+            if (instance->GetBossState(DATA_WARDEN_MELLICHAR) == IN_PROGRESS)
+                CreatureAI::EnterEvadeMode(EVADE_REASON_OTHER);
+            return;
+        }
+
+        if (data != DONE)
+            return;
+
+        switch (type)
+        {
+            case DATA_WARDEN_1:
+                events.ScheduleEvent(EVENT_WARDEN_INTRO8, 2000);
+                break;
+            case DATA_WARDEN_3:
+                events.ScheduleEvent(EVENT_WARDEN_INTRO19, 2000);
+                break;
+            case DATA_WARDEN_4:
+                events.ScheduleEvent(EVENT_WARDEN_INTRO24, 2000);
+                break;
+            default:
+                break;
+        }
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        events.Update(diff);
+        switch (events.ExecuteEvent())
+        {
+            case EVENT_WARDEN_CHECK_PLAYERS:
+                if (!FindPlayer(100.0f))
+                {
+                    CreatureAI::EnterEvadeMode(EVADE_REASON_NO_HOSTILES);
+                    return;
+                }
+                events.ScheduleEvent(EVENT_WARDEN_CHECK_PLAYERS, 1000);
+                break;
+            case EVENT_WARDEN_INTRO1:
+                Talk(YELL_INTRO1);
+                me->SetFacingTo(float(M_PI) / 2.0f);
+                DoCast(me, SPELL_BUBBLE_VISUAL);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO2, 1400);
+                break;
+            case EVENT_WARDEN_INTRO2:
+                instance->HandleGameObject(instance->GetGuidData(DATA_WARDENS_SHIELD), false);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO3, 20000);
+                break;
+            case EVENT_WARDEN_INTRO3:
+                Talk(YELL_INTRO2);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO4, 5000);
+                break;
+            case EVENT_WARDEN_INTRO4:
+                me->SetFacingTo(0.5f);
+                CastOnPod(SPELL_TARGET_ALPHA);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO5, 2000);
+                break;
+            case EVENT_WARDEN_INTRO5:
+                instance->SetData(DATA_WARDEN_1, IN_PROGRESS);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO6, 3000);
+                break;
+            case EVENT_WARDEN_INTRO6:
+                me->SetFacingTo(float(M_PI) * 1.5f);
+                CastOnPod(SPELL_TARGET_OMEGA);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO7, 5000);
+                break;
+            case EVENT_WARDEN_INTRO7:
+                me->SummonCreature(RAND(NPC_TRICKSTER, NPC_PH_HUNTER), 478.326f, -148.505f, 42.56f, 3.19f, TEMPSUMMON_MANUAL_DESPAWN);
+                // goes on when it is dead
+                break;
+            case EVENT_WARDEN_INTRO8:
+                Talk(YELL_RELEASE1);
+                me->InterruptNonMeleeSpells(false);
+                me->SetFacingTo(2.6f);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO9, 4000);
+                break;
+            case EVENT_WARDEN_INTRO9:
+                CastOnPod(SPELL_TARGET_BETA);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO10, 2000);
+                break;
+            case EVENT_WARDEN_INTRO10:
+                Talk(YELL_RELEASE2A);
+                instance->SetData(DATA_WARDEN_2, IN_PROGRESS);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO11, 2000);
+                break;
+            case EVENT_WARDEN_INTRO11:
+                me->SetFacingTo(float(M_PI) * 1.5f);
+                CastOnPod(SPELL_TARGET_OMEGA);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO12, 6000);
+                break;
+            case EVENT_WARDEN_INTRO12:
+                me->SummonCreature(NPC_MILLHOUSE, 413.292f, -148.378f, 42.56f, 6.27f, TEMPSUMMON_MANUAL_DESPAWN);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO13, 14000);
+                break;
+            case EVENT_WARDEN_INTRO13:
+                Talk(YELL_RELEASE2B);
+                me->InterruptNonMeleeSpells(false);
+                me->SetFacingTo(3.3f);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO14, 5000);
+                break;
+            case EVENT_WARDEN_INTRO14:
+                CastOnPod(SPELL_TARGET_DELTA);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO15, 2000);
+                break;
+            case EVENT_WARDEN_INTRO15:
+                instance->SetData(DATA_WARDEN_3, IN_PROGRESS);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO16, 2000);
+                break;
+            case EVENT_WARDEN_INTRO16:
+                me->SetFacingTo(float(M_PI) * 1.5f);
+                CastOnPod(SPELL_TARGET_OMEGA);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO17, 6000);
+                break;
+            case EVENT_WARDEN_INTRO17:
+                me->SummonCreature(RAND(NPC_AKKIRIS, NPC_SULFURON), 420.179f, -174.396f, 42.58f, 0.02f, TEMPSUMMON_MANUAL_DESPAWN);
+                // goes on when it is dead
+                break;
+            case EVENT_WARDEN_INTRO19:
+                Talk(YELL_RELEASE3);
+                me->InterruptNonMeleeSpells(false);
+                me->SetFacingTo(6.05f);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO20, 4000);
+                break;
+            case EVENT_WARDEN_INTRO20:
+                CastOnPod(SPELL_TARGET_GAMMA);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO21, 2000);
+                break;
+            case EVENT_WARDEN_INTRO21:
+                instance->SetData(DATA_WARDEN_4, IN_PROGRESS);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO22, 2000);
+                break;
+            case EVENT_WARDEN_INTRO22:
+                me->SetFacingTo(float(M_PI) * 1.5f);
+                CastOnPod(SPELL_TARGET_OMEGA);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO23, 6000);
+                break;
+            case EVENT_WARDEN_INTRO23:
+                me->SummonCreature(RAND(NPC_TW_DRAK, NPC_BL_DRAK), 471.795f, -174.58f, 42.58f, 3.06f, TEMPSUMMON_MANUAL_DESPAWN);
+                // goes on when it is dead
+                break;
+            case EVENT_WARDEN_INTRO24:
+                instance->SetData(DATA_WARDEN_5, IN_PROGRESS);
+                Talk(YELL_RELEASE4);
+                me->InterruptNonMeleeSpells(false);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO25, 8000);
+                break;
+            case EVENT_WARDEN_INTRO25:
+                if (Creature* skyriss = me->SummonCreature(NPC_HARBINGER_SKYRISS, 445.763f, -191.639f, 44.64f, 1.60f, TEMPSUMMON_MANUAL_DESPAWN))
+                {
+                    skyriss->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_ALL);
+                    skyriss->CastSpell(skyriss, SPELL_TELEPORT_VISUAL, true);
+                }
+                events.ScheduleEvent(EVENT_WARDEN_INTRO26, 1000);
+                break;
+            case EVENT_WARDEN_INTRO26:
+                if (Creature* skyriss = GetSummon(NPC_HARBINGER_SKYRISS))
+                    skyriss->AI()->Talk(SAY_HARBINGER_INTRO);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO27, 23000);
+                break;
+            case EVENT_WARDEN_INTRO27:
+                Talk(YELL_WELCOME);
+                events.ScheduleEvent(EVENT_WARDEN_INTRO28, 5000);
+                break;
+            case EVENT_WARDEN_INTRO28:
+                instance->HandleGameObject(instance->GetGuidData(DATA_WARDENS_SHIELD), true);
+                if (Creature* skyriss = GetSummon(NPC_HARBINGER_SKYRISS))
+                    skyriss->CastSpell((Unit*)nullptr, SPELL_WARDEN_MIND_REND, false);
+                events.ScheduleEvent(EVENT_WARDEN_RELEASE_SKYRISS, 4000);
+                break;
+            case EVENT_WARDEN_RELEASE_SKYRISS:
+                // Skyriss has no more use for him and turns on the players
+                events.Reset();
+                me->SetFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_DEAD);
+                me->SetFlag(UNIT_FIELD_FLAGS_2, UNIT_FLAG2_FEIGN_DEATH);
+                if (Creature* skyriss = GetSummon(NPC_HARBINGER_SKYRISS))
+                {
+                    skyriss->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_ALL);
+                    if (Player* player = FindPlayer(50.0f))
+                        skyriss->AI()->AttackStart(player);
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+private:
+    void CastOnPod(uint32 spellId)
+    {
+        me->CastSpell((Unit*)nullptr, spellId, false);
+    }
+
+    Creature* GetSummon(uint32 entry) const
+    {
+        for (ObjectGuid const& guid : summons)
+            if (Creature* summon = ObjectAccessor::GetCreature(*me, guid))
+                if (summon->GetEntry() == entry)
+                    return summon;
+
+        return nullptr;
+    }
+
+    Player* FindPlayer(float range) const
+    {
+        for (auto const& ref : me->GetMap()->GetPlayers())
+            if (Player* player = ref.GetSource())
+                if (player->IsAlive() && !player->IsGameMaster() && me->IsWithinDistInMap(player, range))
+                    return player;
+
+        return nullptr;
+    }
+};
+
+enum SoulStealSpells
+{
+    SPELL_SOUL_STEAL            = 36782
+};
+
+// 36778 - Soul Steal: what the victim loses goes to the Soul-Eater for as long as it lasts
+class spell_arcatraz_soul_steal_aura : public AuraScript
+{
+    PrepareAuraScript(spell_arcatraz_soul_steal_aura);
+
+    void HandleEffectApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (Unit* caster = GetCaster())
+            caster->CastSpell(caster, SPELL_SOUL_STEAL, true);
+    }
+
+    void HandleEffectRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (Unit* caster = GetCaster())
+            caster->RemoveAurasDueToSpell(SPELL_SOUL_STEAL);
+    }
+
+    void Register() override
+    {
+        OnEffectApply += AuraEffectApplyFn(spell_arcatraz_soul_steal_aura::HandleEffectApply, EFFECT_0, SPELL_AURA_MOD_DAMAGE_PERCENT_DONE, AURA_EFFECT_HANDLE_REAL);
+        OnEffectRemove += AuraEffectRemoveFn(spell_arcatraz_soul_steal_aura::HandleEffectRemove, EFFECT_0, SPELL_AURA_MOD_DAMAGE_PERCENT_DONE, AURA_EFFECT_HANDLE_REAL);
+    }
+};
 
 void AddSC_arcatraz()
 {
-    new npc_millhouse_manastorm();
-    new npc_warden_mellichar();
+    RegisterArcatrazCreatureAI(npc_millhouse_manastorm);
+    RegisterArcatrazCreatureAI(npc_warden_mellichar);
+    new aura_script<spell_arcatraz_soul_steal_aura>("spell_arcatraz_soul_steal_aura");
 }
