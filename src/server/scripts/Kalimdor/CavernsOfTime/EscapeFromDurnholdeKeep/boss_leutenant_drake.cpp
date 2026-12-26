@@ -15,184 +15,179 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_Luetenant_Drake
-SD%Complete: 70
-SDComment: Missing proper code for patrolling area after being spawned. Script for GO (barrels) quest 10283
-SDCategory: Caverns of Time, Old Hillsbrad Foothills
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "GameObject.h"
+#include "InstanceScript.h"
+#include "Player.h"
 #include "old_hillsbrad.h"
-#include "ScriptedEscortAI.h"
 
-/*######
-## go_barrel_old_hillsbrad
-######*/
+enum Yells
+{
+    SAY_ENTER                   = 0,
+    SAY_AGGRO                   = 1,
+    SAY_SLAY                    = 2,
+    SAY_MORTAL                  = 3,
+    SAY_SHOUT                   = 4,
+    SAY_DEATH                   = 5
+};
+
+enum Spells
+{
+    SPELL_WHIRLWIND             = 31909,
+    SPELL_EXPLODING_SHOT        = 33792,
+    SPELL_HAMSTRING             = 9080,
+    SPELL_MORTAL_STRIKE         = 31911,
+    SPELL_FRIGHTENING_SHOUT     = 33789
+};
+
+enum Events
+{
+    EVENT_WHIRLWIND             = 1,
+    EVENT_FRIGHTENING_SHOUT     = 2,
+    EVENT_MORTAL_STRIKE         = 3,
+    EVENT_HAMSTRING             = 4,
+    EVENT_EXPLODING_SHOT        = 5
+};
+
+enum DrakeMisc
+{
+    PATH_ENTER                  = 178480,   // from the keep down to the burning lodges
+    PATH_PATROL                 = 178481,   // up and down between them
+
+    PATH_ENTER_POINT_YELL       = 7,
+    PATH_ENTER_LAST_POINT       = 10
+};
 
 class go_barrel_old_hillsbrad : public GameObjectScript
 {
-public:
-    go_barrel_old_hillsbrad() : GameObjectScript("go_barrel_old_hillsbrad") { }
+    public:
+        go_barrel_old_hillsbrad() : GameObjectScript("go_barrel_old_hillsbrad") { }
 
-    bool OnGossipHello(Player* /*player*/, GameObject* go) override
-    {
-        if (InstanceScript* instance = go->GetInstanceScript())
+        bool OnGossipHello(Player* /*player*/, GameObject* go) override
         {
-            if (instance->GetData(TYPE_BARREL_DIVERSION) == DONE)
-                return false;
+            // One bomb per barrel
+            if (go->HasFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE))
+                return true;
 
-            instance->SetData(TYPE_BARREL_DIVERSION, IN_PROGRESS);
-        }
-
-        return false;
-    }
-
-};
-
-/*######
-## boss_lieutenant_drake
-######*/
-
-enum LieutenantDrake
-{
-    SAY_ENTER               = 0,
-    SAY_AGGRO               = 1,
-    SAY_SLAY                = 2,
-    SAY_MORTAL              = 3,
-    SAY_SHOUT               = 4,
-    SAY_DEATH               = 5,
-
-    SPELL_WHIRLWIND         = 31909,
-    SPELL_HAMSTRING         = 9080,
-    SPELL_MORTAL_STRIKE     = 31911,
-    SPELL_FRIGHTENING_SHOUT = 33789
-};
-
-struct Location
-{
-    uint32 wpId;
-    float x;
-    float y;
-    float z;
-};
-
-static Location DrakeWP[]=
-{
-    {0, 2125.84f, 88.2535f, 54.8830f},
-    {1, 2111.01f, 93.8022f, 52.6356f},
-    {2, 2106.70f, 114.753f, 53.1965f},
-    {3, 2107.76f, 138.746f, 52.5109f},
-    {4, 2114.83f, 160.142f, 52.4738f},
-    {5, 2125.24f, 178.909f, 52.7283f},
-    {6, 2151.02f, 208.901f, 53.1551f},
-    {7, 2177.00f, 233.069f, 52.4409f},
-    {8, 2190.71f, 227.831f, 53.2742f},
-    {9, 2178.14f, 214.219f, 53.0779f},
-    {10, 2154.99f, 202.795f, 52.6446f},
-    {11, 2132.00f, 191.834f, 52.5709f},
-    {12, 2117.59f, 166.708f, 52.7686f},
-    {13, 2093.61f, 139.441f, 52.7616f},
-    {14, 2086.29f, 104.950f, 52.9246f},
-    {15, 2094.23f, 81.2788f, 52.6946f},
-    {16, 2108.70f, 85.3075f, 53.3294f},
-    {17, 2125.50f, 88.9481f, 54.7953f},
-    {18, 2128.20f, 70.9763f, 64.4221f}
-};
-
-class boss_lieutenant_drake : public CreatureScript
-{
-public:
-    boss_lieutenant_drake() : CreatureScript("boss_lieutenant_drake") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new boss_lieutenant_drakeAI(creature);
-    }
-
-    struct boss_lieutenant_drakeAI : public ScriptedAI
-    {
-        boss_lieutenant_drakeAI(Creature* creature) : ScriptedAI(creature) { }
-
-        bool CanPatrol;
-        uint32 wpId;
-
-        uint32 Whirlwind_Timer;
-        uint32 Fear_Timer;
-        uint32 MortalStrike_Timer;
-        uint32 ExplodingShout_Timer;
-
-        void Reset() override
-        {
-            CanPatrol = true;
-            wpId = 0;
-
-            Whirlwind_Timer = 20000;
-            Fear_Timer = 30000;
-            MortalStrike_Timer = 45000;
-            ExplodingShout_Timer = 25000;
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            Talk(SAY_AGGRO);
-        }
-
-        void KilledUnit(Unit* /*victim*/) override
-        {
-            Talk(SAY_SLAY);
-        }
-
-        void JustDied(Unit* /*killer*/) override
-        {
-            Talk(SAY_DEATH);
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            /// @todo make this work
-            if (CanPatrol && wpId == 0)
+            if (InstanceScript* instance = go->GetInstanceScript())
             {
-                me->GetMotionMaster()->MovePoint(DrakeWP[0].wpId, DrakeWP[0].x, DrakeWP[0].y, DrakeWP[0].z);
-                ++wpId;
+                if (instance->GetData(DATA_ESCORT_PROGRESS) != ENCOUNTER_PROGRESS_NONE)
+                    return true;
+
+                go->SetFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
+                instance->SetData(DATA_BOMBS_PLACED, 1);
             }
 
-            //Return since we have no target
-            if (!UpdateVictim())
-                return;
-
-            //Whirlwind
-            if (Whirlwind_Timer <= diff)
-            {
-                DoCastVictim(SPELL_WHIRLWIND);
-                Whirlwind_Timer = 20000+rand()%5000;
-            } else Whirlwind_Timer -= diff;
-
-            //Fear
-            if (Fear_Timer <= diff)
-            {
-                Talk(SAY_SHOUT);
-                DoCastVictim(SPELL_FRIGHTENING_SHOUT);
-                Fear_Timer = 25000+rand()%10000;
-            } else Fear_Timer -= diff;
-
-            //Mortal Strike
-            if (MortalStrike_Timer <= diff)
-            {
-                Talk(SAY_MORTAL);
-                DoCastVictim(SPELL_MORTAL_STRIKE);
-                MortalStrike_Timer = 20000+rand()%10000;
-            } else MortalStrike_Timer -= diff;
-
-            DoMeleeAttackIfReady();
+            return false;
         }
-    };
+};
 
+struct boss_lieutenant_drake : public BossAI
+{
+    boss_lieutenant_drake(Creature* creature) : BossAI(creature, DATA_LIEUTENANT_DRAKE), _entering(true), _startPatrol(false) { }
+
+    void InitializeAI() override
+    {
+        BossAI::InitializeAI();
+        me->GetMotionMaster()->MovePath(PATH_ENTER, false);
+    }
+
+    void MovementInform(uint32 type, uint32 pointId) override
+    {
+        if (type != WAYPOINT_MOTION_TYPE || !_entering)
+            return;
+
+        switch (pointId)
+        {
+            case PATH_ENTER_POINT_YELL:
+                Talk(SAY_ENTER);
+                break;
+            case PATH_ENTER_LAST_POINT:
+                _entering = false;
+                _startPatrol = true;
+                break;
+            default:
+                break;
+        }
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        BossAI::JustEngagedWith(who);
+        Talk(SAY_AGGRO);
+
+        events.ScheduleEvent(EVENT_EXPLODING_SHOT, 1000);
+        events.ScheduleEvent(EVENT_WHIRLWIND, 4000);
+        events.ScheduleEvent(EVENT_MORTAL_STRIKE, 9000);
+        events.ScheduleEvent(EVENT_FRIGHTENING_SHOUT, 14000);
+        events.ScheduleEvent(EVENT_HAMSTRING, 18000);
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
+            Talk(SAY_SLAY);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _JustDied();
+        Talk(SAY_DEATH);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_startPatrol && !me->IsInCombat())
+        {
+            _startPatrol = false;
+            me->GetMotionMaster()->MovePath(PATH_PATROL, true);
+        }
+
+        BossAI::UpdateAI(diff);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_WHIRLWIND:
+                DoCast(me, SPELL_WHIRLWIND);
+                events.ScheduleEvent(EVENT_WHIRLWIND, 25000);
+                break;
+            case EVENT_FRIGHTENING_SHOUT:
+                if (roll_chance_i(40))
+                    Talk(SAY_SHOUT);
+                DoCastVictim(SPELL_FRIGHTENING_SHOUT);
+                events.ScheduleEvent(EVENT_FRIGHTENING_SHOUT, 25000);
+                break;
+            case EVENT_MORTAL_STRIKE:
+                if (roll_chance_i(40))
+                    Talk(SAY_MORTAL);
+                DoCastVictim(SPELL_MORTAL_STRIKE);
+                events.ScheduleEvent(EVENT_MORTAL_STRIKE, 10000);
+                break;
+            case EVENT_HAMSTRING:
+                DoCastVictim(SPELL_HAMSTRING);
+                events.ScheduleEvent(EVENT_HAMSTRING, 25000);
+                break;
+            case EVENT_EXPLODING_SHOT:
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 40.0f))
+                    DoCast(target, SPELL_EXPLODING_SHOT);
+                events.ScheduleEvent(EVENT_EXPLODING_SHOT, 25000);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private:
+        bool _entering;
+        bool _startPatrol;
 };
 
 void AddSC_boss_lieutenant_drake()
 {
     new go_barrel_old_hillsbrad();
-    new boss_lieutenant_drake();
+    RegisterOldHillsbradCreatureAI(boss_lieutenant_drake);
 }
