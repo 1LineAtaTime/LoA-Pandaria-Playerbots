@@ -22,22 +22,63 @@
 #include <cctype>
 #include <cmath>
 
-bool WaitForAttackKeepSafeDistanceAction::IsNearOtherEnemy(Position const& point, GuidVector const& enemies)
+std::vector<WaitForAttackKeepSafeDistanceAction::OtherEnemy> WaitForAttackKeepSafeDistanceAction::GetOtherEnemies()
 {
-    for (ObjectGuid const& guid : enemies)
+    std::vector<OtherEnemy> enemies;
+    for (ObjectGuid const& guid : AI_VALUE(GuidVector, "possible targets no los"))
     {
-        Unit* enemy = botAI->GetUnit(guid);
-        if (!enemy || !enemy->IsAlive() || !enemy->IsHostileTo(bot))
+        Unit* unit = botAI->GetUnit(guid);
+        if (!unit || !unit->IsAlive() || !unit->IsHostileTo(bot))
             continue;
 
-        // Beyond AC, which only avoids melee range: stay out of the aggro range of packs that are not fighting yet.
-        float range = enemy->GetCombatReach() + ATTACK_DISTANCE;
-        if (Creature* creature = enemy->ToCreature())
-            if (!creature->IsInCombat())
-                range = std::max(range, creature->GetAttackDistance(bot));
+        OtherEnemy enemy{ unit, unit->GetCombatReach() + ATTACK_DISTANCE, 0.0f };
 
-        if (enemy->GetExactDist(&point) <= range)
+        // Beyond AC, which only avoids melee range: stay out of the aggro range of packs that are not fighting yet.
+        // Same distance as Creature::CanStartAttack, which measures between the edges of the two units.
+        Creature* creature = unit->ToCreature();
+        if (creature && !creature->IsInCombat())
+        {
+            float const aggroRange = creature->GetAttackDistance(bot) + creature->m_CombatDistance +
+                                     creature->GetObjectSize() + bot->GetObjectSize();
+            enemy.pointRange = std::max(enemy.pointRange, aggroRange);
+
+            // A bot that already stands in range may walk out of it, but not closer.
+            enemy.routeRange = std::min(aggroRange, bot->GetExactDist(creature) - 0.5f);
+        }
+
+        enemies.push_back(enemy);
+    }
+
+    return enemies;
+}
+
+bool WaitForAttackKeepSafeDistanceAction::IsNearOtherEnemy(Position const& point, std::vector<OtherEnemy> const& enemies)
+{
+    for (OtherEnemy const& enemy : enemies)
+        if (enemy.unit->GetExactDist(&point) <= enemy.pointRange)
             return true;
+
+    return false;
+}
+
+bool WaitForAttackKeepSafeDistanceAction::RoutePullsOtherEnemy(PathGenerator const& path,
+                                                               std::vector<OtherEnemy> const& enemies)
+{
+    float const sampleDistance = 2.0f;
+
+    Movement::PointsArray const& points = path.GetPath();
+    for (size_t i = 1; i < points.size(); ++i)
+    {
+        G3D::Vector3 const segment = points[i] - points[i - 1];
+        int const samples = std::max(1, static_cast<int>(std::ceil(segment.length() / sampleDistance)));
+        for (int sample = 1; sample <= samples; ++sample)
+        {
+            G3D::Vector3 const spot = points[i - 1] + segment * (static_cast<float>(sample) / samples);
+            for (OtherEnemy const& enemy : enemies)
+                if (enemy.unit->GetExactDist(spot.x, spot.y, spot.z) < enemy.routeRange &&
+                    enemy.unit->IsWithinLOS(spot.x, spot.y, spot.z))
+                    return true;
+        }
     }
 
     return false;
@@ -52,7 +93,7 @@ bool WaitForAttackKeepSafeDistanceAction::FindSafePoint(Unit* anchor, float minD
 
     WorldPosition botPosition(bot);
     WorldPosition anchorPosition(anchor);
-    GuidVector const enemies = AI_VALUE(GuidVector, "possible targets no los");
+    std::vector<OtherEnemy> const enemies = GetOtherEnemies();
 
     // Start on the bot's side of the anchor and fan out to both sides. The jitter keeps bots from stacking.
     float const startAngle = anchorPosition.getAngleTo(botPosition) + frand(-step / 2.0f, step / 2.0f);
@@ -87,6 +128,10 @@ bool WaitForAttackKeepSafeDistanceAction::FindSafePoint(Unit* anchor, float minD
             PathGenerator path(bot);
             path.CalculatePath(x, y, z);
             if ((path.GetPathType() & PATHFIND_INCOMPLETE) || !PathTypeIsWalkable(path, bot))
+                continue;
+
+            // The spot can be clear while the way to it runs through another pack.
+            if (RoutePullsOtherEnemy(path, enemies))
                 continue;
 
             point.Relocate(x, y, z);
