@@ -8,14 +8,12 @@
 #define PLAYERBOTS_BWLHELPERS_H
 
 class GameObject;
-class PlayerbotAI;
+class Player;
 
 namespace BlackwingLairHelpers
 {
-    // The closest Suppression Device that is on and that the bot can switch off without pulling anything new.
-    GameObject* FindSuppressionDevice(PlayerbotAI* botAI);
-
-    bool IsInReach(GameObject const* device, PlayerbotAI* botAI);
+    // AC BWLHelpers.cpp:13-20
+    bool IsActiveSuppressionDeviceInRange(GameObject const* go, Player const* bot);
 }
 
 #endif

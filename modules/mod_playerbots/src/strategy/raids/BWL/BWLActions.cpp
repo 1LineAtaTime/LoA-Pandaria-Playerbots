@@ -10,16 +10,21 @@
 #include "GameObject.h"
 #include "Playerbots.h"
 
+// AC BWLActions.cpp:43-55: every active device in range, from where the bot stands.
 bool BwlTurnOffSuppressionDeviceAction::Execute(Event /*event*/)
 {
-    GameObject* device = BlackwingLairHelpers::FindSuppressionDevice(botAI);
-    if (!device)
-        return false;
+    bool used = false;
+    GuidVector const objects = AI_VALUE(GuidVector, "nearest game objects");
+    for (ObjectGuid const& guid : objects)
+    {
+        GameObject* device = botAI->GetGameObject(guid);
+        if (!BlackwingLairHelpers::IsActiveSuppressionDeviceInRange(device, bot))
+            continue;
 
-    if (!BlackwingLairHelpers::IsInReach(device, botAI))
-        return MoveTo(device, 2.0f, MovementPriority::MOVEMENT_COMBAT);
+        // go_suppression_device::OnGossipHello switches it off and schedules its return
+        device->Use(bot);
+        used = true;
+    }
 
-    // go_suppression_device::OnGossipHello switches it off. No spell cast, so a bot is never left with a loot window.
-    device->Use(bot);
-    return true;
+    return used;
 }

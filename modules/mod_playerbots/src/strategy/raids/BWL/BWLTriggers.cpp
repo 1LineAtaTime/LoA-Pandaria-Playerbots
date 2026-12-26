@@ -7,10 +7,19 @@
 #include "BWLTriggers.h"
 
 #include "BWLHelpers.h"
+#include "CataSfkShared.h"
 #include "Playerbots.h"
 
-// Any class can switch the devices off in 5.4.8. Only rogues leave the fight for it, so the others keep their role.
+// AC BWLTriggers.cpp:15-30: rogues, or any bot when the raid cheat is on (AiPlayerbot.BotCheats).
 bool BwlSuppressionDeviceTrigger::IsActive()
 {
-    return bot->GetClass() == CLASS_ROGUE && bot->IsAlive() && BlackwingLairHelpers::FindSuppressionDevice(botAI);
+    if (!CataSfk::HasRaidCheat() && bot->GetClass() != CLASS_ROGUE)
+        return false;
+
+    GuidVector const objects = AI_VALUE(GuidVector, "nearest game objects");
+    for (ObjectGuid const& guid : objects)
+        if (BlackwingLairHelpers::IsActiveSuppressionDeviceInRange(botAI->GetGameObject(guid), bot))
+            return true;
+
+    return false;
 }

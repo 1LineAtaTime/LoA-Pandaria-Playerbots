@@ -7,13 +7,12 @@
 #ifndef PLAYERBOTS_BWLACTIONS_H
 #define PLAYERBOTS_BWLACTIONS_H
 
-#include "MovementActions.h"
+#include "Action.h"
 
-// Walks to the closest Suppression Device and clicks it.
-class BwlTurnOffSuppressionDeviceAction : public MovementAction
+class BwlTurnOffSuppressionDeviceAction : public Action
 {
 public:
-    BwlTurnOffSuppressionDeviceAction(PlayerbotAI* botAI) : MovementAction(botAI, "bwl turn off suppression device") {}
+    BwlTurnOffSuppressionDeviceAction(PlayerbotAI* botAI) : Action(botAI, "bwl turn off suppression device") {}
     bool Execute(Event event) override;
 };
 
