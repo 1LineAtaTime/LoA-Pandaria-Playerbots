@@ -40,18 +40,14 @@ public:
     void InitMultipliers(std::vector<Multiplier*>& multipliers) override;
 };
 
-// Suppresses every combat action while ShouldWait() is true, except an allow-list. Beyond AC's list (movement to the safe
-// distance, target selection, pulls) this also lets heals, cures, protective spells, health items and the master's own
-// orders through: AC blocks those too, which leaves the tank unhealed and drops chat commands during the wait.
+// Suppresses every action while ShouldWait() is true, except AC's own list: the move to the safe distance, target
+// selection and pulls.
 class WaitForAttackMultiplier : public Multiplier
 {
 public:
     WaitForAttackMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "wait for attack") {}
 
     float GetValue(Action* action) override;
-
-private:
-    static bool IsAllowedWhileWaiting(Action* action);
 };
 
 #endif

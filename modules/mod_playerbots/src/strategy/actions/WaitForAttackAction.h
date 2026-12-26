@@ -12,10 +12,8 @@
 
 #include "MovementActions.h"
 
-#include <vector>
-
-class PathGenerator;
 class PlayerbotAI;
+class WorldPosition;
 
 class WaitForAttackKeepSafeDistanceAction : public MovementAction
 {
@@ -26,18 +24,7 @@ public:
     bool Execute(Event event) override;
 
 private:
-    struct OtherEnemy
-    {
-        Unit* unit;
-        float pointRange;  // the bot must not stop this close
-        float routeRange;  // the bot must not walk this close in line of sight
-    };
-
-    // Finds a reachable point between minDistance and maxDistance of the anchor; false when there is none.
-    bool FindSafePoint(Unit* anchor, float minDistance, float maxDistance, Position& point);
-    std::vector<OtherEnemy> GetOtherEnemies();
-    bool IsNearOtherEnemy(Position const& point, std::vector<OtherEnemy> const& enemies);
-    bool RoutePullsOtherEnemy(PathGenerator const& path, std::vector<OtherEnemy> const& enemies);
+    bool GetBestPoint(Unit* target, float minDistance, float maxDistance, WorldPosition& bestPoint);
 };
 
 class SetWaitForAttackTimeAction : public Action

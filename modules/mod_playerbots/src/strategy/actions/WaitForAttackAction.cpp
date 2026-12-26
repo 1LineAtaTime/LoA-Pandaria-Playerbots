@@ -8,15 +8,12 @@
 
 #include "WaitForAttackAction.h"
 
-#include "Creature.h"
 #include "Event.h"
-#include "Map.h"  // INVALID_HEIGHT, liquid flags
+#include "Map.h"  // INVALID_HEIGHT
 #include "PathGenerator.h"
-#include "PetDefines.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
-#include "TemporarySummon.h"
 #include "WaitForAttackStrategy.h"
 #include "WorldPosition.h"
 
@@ -24,130 +21,59 @@
 #include <cctype>
 #include <cmath>
 
-std::vector<WaitForAttackKeepSafeDistanceAction::OtherEnemy> WaitForAttackKeepSafeDistanceAction::GetOtherEnemies()
+// AC GetBestPoint: a point at the safe distance from the target, starting on the bot's side of it.
+bool WaitForAttackKeepSafeDistanceAction::GetBestPoint(Unit* target, float minDistance, float maxDistance,
+                                                       WorldPosition& bestPoint)
 {
-    std::vector<OtherEnemy> enemies;
-
-    // The pet follows at the side of the bot, so it can walk into a pack that the bot passes at a safe distance.
-    Unit* pet = bot->GetGuardianPet();
-    if (pet && !pet->IsAlive())
-        pet = nullptr;
-
-    float const petRoom = pet ? PET_FOLLOW_DIST + bot->GetCombatReach() + pet->GetCombatReach() : 0.0f;
-
-    for (ObjectGuid const& guid : AI_VALUE(GuidVector, "possible targets no los"))
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive() || !unit->IsHostileTo(bot))
-            continue;
-
-        OtherEnemy enemy{ unit, unit->GetCombatReach() + ATTACK_DISTANCE, 0.0f };
-
-        // Beyond AC, which only avoids melee range: stay out of the aggro range of packs that are not fighting yet.
-        // Same distance as Creature::CanStartAttack, which measures between the edges of the two units.
-        Creature* creature = unit->ToCreature();
-        if (creature && !creature->IsInCombat())
-        {
-            float aggroRange = creature->GetAttackDistance(bot) + bot->GetObjectSize();
-            if (pet)
-                aggroRange = std::max(aggroRange, creature->GetAttackDistance(pet) + pet->GetObjectSize() + petRoom);
-
-            aggroRange += creature->m_CombatDistance + creature->GetObjectSize();
-            enemy.pointRange = std::max(enemy.pointRange, aggroRange);
-
-            // A bot that already stands in range may walk out of it, but not closer.
-            enemy.routeRange = std::min(aggroRange, bot->GetExactDist(creature) - 0.5f);
-        }
-
-        enemies.push_back(enemy);
-    }
-
-    return enemies;
-}
-
-bool WaitForAttackKeepSafeDistanceAction::IsNearOtherEnemy(Position const& point, std::vector<OtherEnemy> const& enemies)
-{
-    for (OtherEnemy const& enemy : enemies)
-        if (enemy.unit->GetExactDist(&point) <= enemy.pointRange)
-            return true;
-
-    return false;
-}
-
-bool WaitForAttackKeepSafeDistanceAction::RoutePullsOtherEnemy(PathGenerator const& path,
-                                                               std::vector<OtherEnemy> const& enemies)
-{
-    float const sampleDistance = 2.0f;
-
-    Movement::PointsArray const& points = path.GetPath();
-    for (size_t i = 1; i < points.size(); ++i)
-    {
-        G3D::Vector3 const segment = points[i] - points[i - 1];
-        int const samples = std::max(1, static_cast<int>(std::ceil(segment.length() / sampleDistance)));
-        for (int sample = 1; sample <= samples; ++sample)
-        {
-            G3D::Vector3 const spot = points[i - 1] + segment * (static_cast<float>(sample) / samples);
-            for (OtherEnemy const& enemy : enemies)
-                if (enemy.unit->GetExactDist(spot.x, spot.y, spot.z) < enemy.routeRange &&
-                    enemy.unit->IsWithinLOS(spot.x, spot.y, spot.z))
-                    return true;
-        }
-    }
-
-    return false;
-}
-
-bool WaitForAttackKeepSafeDistanceAction::FindSafePoint(Unit* anchor, float minDistance, float maxDistance,
-                                                        Position& point)
-{
-    // AC tries every 5 degrees; 15 keeps the number of path searches per tick low in a full raid.
-    float const step = static_cast<float>(M_PI) / 12.0f;
-    float const maxHeightDifference = 15.0f;
-
     WorldPosition botPosition(bot);
-    WorldPosition anchorPosition(anchor);
-    std::vector<OtherEnemy> const enemies = GetOtherEnemies();
+    WorldPosition targetPosition(target);
 
-    // Start on the bot's side of the anchor and fan out to both sides. The jitter keeps bots from stacking.
-    float const startAngle = anchorPosition.getAngleTo(botPosition) + frand(-step / 2.0f, step / 2.0f);
+    int8 const startDir = urand(0, 1) * 2 - 1;
+    float const radiansIncrement = (5.0f / 180.0f) * static_cast<float>(M_PI);
+    float const startAngle = targetPosition.getAngleTo(botPosition) + frand(0.0f, radiansIncrement) * startDir;
     float const distance = frand(minDistance, maxDistance);
-    float const firstSide = urand(0, 1) ? 1.0f : -1.0f;
 
-    for (int i = 0; i <= 12; ++i)
+    GuidVector const enemies = AI_VALUE(GuidVector, "possible targets no los");
+
+    for (float tryAngle = 0.0f; tryAngle < static_cast<float>(M_PI); tryAngle += radiansIncrement)
     {
-        for (int side = 0; side < (i ? 2 : 1); ++side)
+        for (int8 tryDir = -1; tryAngle && tryDir < 1; tryDir += 2)
         {
-            float const angle = startAngle + i * step * (side ? -firstSide : firstSide);
-            float const x = anchor->GetPositionX() + distance * std::cos(angle);
-            float const y = anchor->GetPositionY() + distance * std::sin(angle);
-            float const z = bot->GetMapHeight(x, y, anchor->GetPositionZ() + 1.0f);
-
-            if (z <= INVALID_HEIGHT || std::fabs(z - anchor->GetPositionZ()) > maxHeightDifference)
+            float const pointAngle = startAngle + tryAngle * startDir * tryDir;
+            float const x = target->GetPositionX() + distance * std::cos(pointAngle);
+            float const y = target->GetPositionY() + distance * std::sin(pointAngle);
+            float const z = bot->GetMapHeight(x, y, target->GetPositionZ() + 1.0f);
+            if (z <= INVALID_HEIGHT)
                 continue;
 
-            if (bot->GetMap()->GetLiquidStatus(bot->GetPhaseMask(), x, y, z, MAP_LIQUID_TYPE_MAGMA | MAP_LIQUID_TYPE_SLIME,
-                                               nullptr, bot->GetCollisionHeight()) & MAP_LIQUID_STATUS_IN_CONTACT)
+            // Check line of sight to target
+            if (!target->IsWithinLOS(x, y, z + bot->GetCollisionHeight()))
                 continue;
 
-            if (!anchor->IsWithinLOS(x, y, z + bot->GetCollisionHeight()))
+            // Check if enemies are close to this point
+            bool enemyClose = false;
+            for (ObjectGuid const& guid : enemies)
+            {
+                Unit* enemy = botAI->GetUnit(guid);
+                if (enemy && enemy->IsWithinLOSInMap(bot) && enemy->IsHostileTo(bot) &&
+                    enemy->GetExactDist(x, y, z) <= enemy->GetCombatReach() + ATTACK_DISTANCE)
+                {
+                    enemyClose = true;
+                    break;
+                }
+            }
+
+            if (enemyClose)
                 continue;
 
-            Position const candidate(x, y, z);
-            if (IsNearOtherEnemy(candidate, enemies))
-                continue;
-
-            // AC asks WorldPosition::canPathTo here. This fork's getPathStepFrom paths from the bot to the start position,
-            // its own, so that refuses every point. A partial path is refused too: it can end at a ledge or the lava.
+            // AC asks WorldPosition::canPathTo here. Its getPathStepFrom, the same in AC and in this fork, paths from
+            // the bot to the start position, which is the bot's own, so it refuses every point. Path to the point.
             PathGenerator path(bot);
             path.CalculatePath(x, y, z);
             if ((path.GetPathType() & PATHFIND_INCOMPLETE) || !PathTypeIsWalkable(path, bot))
                 continue;
 
-            // The spot can be clear while the way to it runs through another pack.
-            if (RoutePullsOtherEnemy(path, enemies))
-                continue;
-
-            point.Relocate(x, y, z);
+            bestPoint = WorldPosition(target->GetMapId(), x, y, z);
             return true;
         }
     }
@@ -158,32 +84,34 @@ bool WaitForAttackKeepSafeDistanceAction::FindSafePoint(Unit* anchor, float minD
 bool WaitForAttackKeepSafeDistanceAction::Execute(Event /*event*/)
 {
     Unit* target = AI_VALUE(Unit*, "current target");
-    if (!target || !target->IsAlive())
+    if (!target)
         return false;
 
     // Still walking to the last point: skip the search, MoveTo would refuse the new one anyway.
     if (IsWaitingForLastMove(MovementPriority::MOVEMENT_COMBAT))
         return false;
 
-    // If the target is running towards a unit that stands still (the tank), keep the distance from that unit.
-    Unit* anchor = target;
+    // If our target is moving towards a stationary unit, use that unit as anchor
     if (!target->IsStopped())
     {
-        Unit* victim = botAI->GetUnit(target->GetTarget());
-        if (victim && victim != bot && victim->IsStopped())
-            anchor = victim;
+        Unit* targetsTarget = botAI->GetUnit(target->GetTarget());
+        if (targetsTarget && targetsTarget->IsStopped())
+            target = targetsTarget;
     }
 
-    float const safeDistance = std::max(anchor->GetCombatReach() + ATTACK_DISTANCE,
+    if (!target->IsAlive())
+        return false;
+
+    float const safeDistance = std::max(target->GetCombatReach() + ATTACK_DISTANCE,
                                         WaitForAttackStrategy::GetSafeDistance());
 
-    Position point;
-    if (!FindSafePoint(anchor, safeDistance - WaitForAttackStrategy::GetSafeDistanceThreshold(), safeDistance, point))
+    WorldPosition bestPoint;
+    if (!GetBestPoint(target, safeDistance - WaitForAttackStrategy::GetSafeDistanceThreshold(), safeDistance, bestPoint))
         return false;
 
     // Combat priority: AttackAction::Attack cancels anything lower each time "dps assist" selects a target.
-    return MoveTo(bot->GetMapId(), point.GetPositionX(), point.GetPositionY(), point.GetPositionZ(), false, false, false,
-                  false, MovementPriority::MOVEMENT_COMBAT);
+    return MoveTo(bestPoint.getMapId(), bestPoint.getX(), bestPoint.getY(), bestPoint.getZ(), false, false, false, false,
+                  MovementPriority::MOVEMENT_COMBAT);
 }
 
 bool SetWaitForAttackTimeAction::Execute(Event event)

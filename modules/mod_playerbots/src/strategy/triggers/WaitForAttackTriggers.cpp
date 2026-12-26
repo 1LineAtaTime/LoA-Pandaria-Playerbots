@@ -7,7 +7,6 @@
 
 #include "WaitForAttackTriggers.h"
 
-#include "PlayerbotSpec.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
 #include "WaitForAttackStrategy.h"
@@ -27,10 +26,6 @@ bool WaitForAttackSafeDistanceTrigger::IsActive()
 
     Unit* target = AI_VALUE(Unit*, "current target");
     if (!target)
-        return false;
-
-    // Beyond AC: heals are allowed during the wait here, so do not walk a healer away from someone who needs one.
-    if (PlayerBotSpec::IsHeal(bot) && AI_VALUE(Unit*, "party member to heal"))
         return false;
 
     float const safeDistance = WaitForAttackStrategy::GetSafeDistance();
