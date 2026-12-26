@@ -45,9 +45,7 @@ enum Spells
     // Blackhand Incarcerator Spells
     SPELL_ENCAGE_EMBERSEER          = 15281, // Emberseer on spawn
     SPELL_STRIKE                    = 15580, // Combat
-    SPELL_ENCAGE                    = 16045, // Combat
-    // Cast on player by altar
-    SPELL_EMBERSEER_OBJECT_VISUAL   = 16532
+    SPELL_ENCAGE                    = 16045 // Combat
 };
 
 enum Events
@@ -63,9 +61,7 @@ enum Events
     EVENT_PYROBLAST                 = 6,
     // Hack due to trigger spell not in dbc
     EVENT_FIRE_SHIELD               = 7,
-    // Make sure all players have aura from altar
-    EVENT_PLAYER_CHECK              = 8,
-    EVENT_ENTER_COMBAT              = 9
+    EVENT_ENTER_COMBAT              = 8
 };
 
 class boss_pyroguard_emberseer : public CreatureScript
@@ -103,7 +99,9 @@ public:
             switch (data)
             {
                 case 1:
-                    events.ScheduleEvent(EVENT_PLAYER_CHECK, 5000);
+                    // The ritual already checked its required participants before sending event 4884.
+                    events.ScheduleEvent(EVENT_PRE_FIGHT_1, 2000);
+                    instance->SetBossState(DATA_PYROGAURD_EMBERSEER, IN_PROGRESS);
                     break;
                 case 2:
                    // Close these two doors on Blackhand Incarcerators aggro
@@ -227,7 +225,7 @@ public:
                                     {
                                         creatureList->Respawn();
                                     }
-                                    creatureList->AI()->SetData(1, 1);
+                                    creatureList->AI()->SetData(1, 2);
                                 }
                             me->AddAura(SPELL_ENCAGED_EMBERSEER, me);
                             instance->SetBossState(DATA_PYROGAURD_EMBERSEER, NOT_STARTED);
@@ -243,7 +241,7 @@ public:
                                 if (Creature* creatureList = *itr)
                                     creatureList->AI()->SetData(1, 1);
                             }
-                            events.ScheduleEvent(EVENT_PRE_FIGHT_2, 32000);
+                            events.ScheduleEvent(EVENT_PRE_FIGHT_2, 2000);
                             break;
                         }
                         case EVENT_PRE_FIGHT_2:
@@ -256,23 +254,6 @@ public:
                             DoCast(me, SPELL_FIRE_SHIELD);
                             events.ScheduleEvent(EVENT_FIRE_SHIELD, 3000);
                             break;
-                        case EVENT_PLAYER_CHECK:
-                        {
-                            // Check to see if all players in instance have aura SPELL_EMBERSEER_START before starting event
-                            bool _hasAura = true;
-                            Map::PlayerList const &players = me->GetMap()->GetPlayers();
-                            for (Map::PlayerList::const_iterator itr = players.begin(); itr != players.end(); ++itr)
-                                if (Player* player = itr->GetSource()->ToPlayer())
-                                    if (!player->HasAura(SPELL_EMBERSEER_OBJECT_VISUAL))
-                                        _hasAura = false;
-
-                            if (_hasAura)
-                            {
-                                events.ScheduleEvent(EVENT_PRE_FIGHT_1, 1000);
-                                instance->SetBossState(DATA_PYROGAURD_EMBERSEER, IN_PROGRESS);
-                            }
-                            break;
-                        }
                         case EVENT_ENTER_COMBAT:
                             AttackStart(me->SelectNearestPlayer(30.0f));
                             break;
