@@ -338,9 +338,9 @@ INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type
 -- =======================================================================================
 -- Boss loot
 -- =======================================================================================
--- Wowhead's rates: gems 35% (Chrono Lord Deja) and 29% (Aeonus), Primal Nether 10% and 80%.
+-- Wowhead's rates: gems 35% (Chrono Lord Deja) and 29% (Temporus, Aeonus), Primal Nether 10% and 80%.
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 35 WHERE `entry` = 17879 AND `item` = 30555 AND `lootmode` = @HEROIC;
-UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 32 WHERE `entry` = 17880 AND `item` = 30555 AND `lootmode` = @HEROIC;
+UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 29.3 WHERE `entry` = 17880 AND `item` = 30555 AND `lootmode` = @HEROIC;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 29 WHERE `entry` = 17881 AND `item` = 30555 AND `lootmode` = @HEROIC;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 9.7 WHERE `entry` = 17881 AND `item` = 23572 AND `lootmode` = @NORMAL;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 80 WHERE `entry` = 17881 AND `item` = 23572 AND `lootmode` = @HEROIC;
@@ -355,14 +355,14 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 -- Trash loot
 -- =======================================================================================
 -- Rates of the Rift Lord on Wowhead (no Netherweave before, too few greens). The second Rift Lord and Rift Keeper had no loot
--- at all, nor had the crocolisks; the animals dropped nothing on heroic. The dragonkin that keep coming have no loot (AC).
-UPDATE `creature_template` SET `lootid` = `entry` WHERE `entry` IN (20075, 21140, 21148);
+-- at all; the animals dropped nothing on heroic. The crocolisks have none on Wowhead and in AC either. The dragonkin that keep coming have no loot (AC).
+UPDATE `creature_template` SET `lootid` = `entry` WHERE `entry` IN (21140, 21148);
 DELETE FROM `creature_loot_template` WHERE `entry` IN (21140, 21148) AND `item` = 31753;
 INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`lootmode`,`groupid`,`mincountOrRef`,`maxcount`) VALUES
 (21140, 31753, -40, '', 0, 1, 1), -- Essence of Infinity, as on the first two keepers
 (21148, 31753, -40, '', 0, 1, 1);
-DELETE FROM `creature_loot_template` WHERE `entry` IN (17839, 18982, 18983, 20075, 21104, 21140, 21148) AND `lootmode` = @HEROIC;
-DELETE FROM `creature_loot_template` WHERE `entry` IN (17839, 18982, 18983, 20075, 21104, 21140, 21148) AND `lootmode` IN ('', @NORMAL) AND `item` IN
+DELETE FROM `creature_loot_template` WHERE `entry` IN (17839, 18982, 18983, 21104, 21140, 21148) AND `lootmode` = @HEROIC;
+DELETE FROM `creature_loot_template` WHERE `entry` IN (17839, 18982, 18983, 21104, 21140, 21148) AND `lootmode` IN ('', @NORMAL) AND `item` IN
 (21877, 21881, 25418, 25421, 25730, 23802, 24576, 25341, 25397, 24605, 24613, 24621, 24629, 24637, 24645, 24653, 24661, 24669, 24677, 24685);
 INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`lootmode`,`groupid`,`mincountOrRef`,`maxcount`) VALUES
 (17839, 21877, 39.2, @NORMAL, 0, 2, 3),
@@ -441,18 +441,6 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 (18982, 24677, 1.067, @HEROIC, 0, -24677, 1),
 (18982, 24685, 1.067, @HEROIC, 0, -24685, 1),
 (18982, 23802, 0.1, @HEROIC, 0, -23802, 1),
-(20075, 25418, 78.4, @NORMAL, 1, 1, 1),
-(20075, 25421, 18.2, @NORMAL, 1, 1, 1),
-(20075, 24637, 1.067, @NORMAL, 0, -24637, 1),
-(20075, 24645, 1.067, @NORMAL, 0, -24645, 1),
-(20075, 24653, 1.067, @NORMAL, 0, -24653, 1),
-(20075, 23802, 0.1, @NORMAL, 0, -23802, 1),
-(20075, 25418, 78.4, @HEROIC, 1, 1, 1),
-(20075, 25421, 18.2, @HEROIC, 1, 1, 1),
-(20075, 24669, 1.067, @HEROIC, 0, -24669, 1),
-(20075, 24677, 1.067, @HEROIC, 0, -24677, 1),
-(20075, 24685, 1.067, @HEROIC, 0, -24685, 1),
-(20075, 23802, 0.1, @HEROIC, 0, -23802, 1),
 (18983, 21881, 79.2, @NORMAL, 0, 1, 1),
 (18983, 25341, 10, @NORMAL, 0, -25341, 1),
 (18983, 25397, 10, @NORMAL, 0, -25397, 1),
