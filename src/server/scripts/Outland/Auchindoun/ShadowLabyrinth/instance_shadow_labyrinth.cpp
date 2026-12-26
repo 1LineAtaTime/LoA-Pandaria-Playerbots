@@ -18,6 +18,8 @@
 #include "ScriptMgr.h"
 #include "InstanceScript.h"
 #include "ScriptedCreature.h"
+#include "SpellAuraEffects.h"
+#include "SpellScript.h"
 #include "shadow_labyrinth.h"
 
 static std::vector<DoorData> const doorData =
@@ -38,9 +40,8 @@ class instance_shadow_labyrinth : public InstanceMapScript
                 SetBossNumber(EncounterCount);
                 LoadDoorData(doorData);
 
-                AmbassadorHellmawGUID = ObjectGuid::Empty;
-                GrandmasterVorpilGUID = ObjectGuid::Empty;
-                FelOverseerCount      = 0;
+                _ritualistsAlive = 0;
+                _ritualistsDone = false;
             }
 
             void OnCreatureCreate(Creature* creature) override
@@ -48,18 +49,11 @@ class instance_shadow_labyrinth : public InstanceMapScript
                 switch (creature->GetEntry())
                 {
                     case NPC_AMBASSADOR_HELLMAW:
-                        AmbassadorHellmawGUID = creature->GetGUID();
+                        _hellmawGUID = creature->GetGUID();
                         break;
-                    case NPC_GRANDMASTER_VORPIL:
-                        GrandmasterVorpilGUID = creature->GetGUID();
-                        break;
-                    case NPC_FEL_OVERSEER:
+                    case NPC_CABAL_RITUALIST:
                         if (creature->IsAlive())
-                        {
-                            ++FelOverseerCount;
-                            if (Creature* hellmaw = instance->GetCreature(AmbassadorHellmawGUID))
-                                hellmaw->AI()->DoAction(ACTION_AMBASSADOR_HELLMAW_BANISH);
-                        }
+                            ++_ritualistsAlive;
                         break;
                     default:
                         break;
@@ -81,43 +75,28 @@ class instance_shadow_labyrinth : public InstanceMapScript
 
             void OnUnitDeath(Unit* unit) override
             {
-                Creature* creature = unit->ToCreature();
-                if (!creature)
+                if (unit->GetEntry() != NPC_CABAL_RITUALIST || _ritualistsDone)
                     return;
 
-                if (creature->GetEntry() == NPC_FEL_OVERSEER)
-                {
-                    if (FelOverseerCount)
-                        --FelOverseerCount;
+                if (_ritualistsAlive)
+                    --_ritualistsAlive;
 
-                    if (!FelOverseerCount)
-                        if (Creature* hellmaw = instance->GetCreature(AmbassadorHellmawGUID))
-                            hellmaw->AI()->DoAction(ACTION_AMBASSADOR_HELLMAW_INTRO);
+                // The last of the Ritualists holding Hellmaw: he is free
+                if (!_ritualistsAlive)
+                {
+                    _ritualistsDone = true;
+                    SaveToDB();
+                    if (Creature* hellmaw = instance->GetCreature(_hellmawGUID))
+                        hellmaw->AI()->DoAction(ACTION_AMBASSADOR_HELLMAW_INTRO);
                 }
             }
 
             uint32 GetData(uint32 type) const override
             {
-                switch (type)
-                {
-                    case DATA_FEL_OVERSEER:
-                        return !FelOverseerCount ? 1 : 0;
-                    default:
-                        break;
-                }
-                return 0;
-            }
+                if (type == DATA_CABAL_RITUALISTS)
+                    return _ritualistsDone ? DONE : NOT_STARTED;
 
-            ObjectGuid GetGuidData(uint32 type) const override
-            {
-                switch (type)
-                {
-                    case DATA_GRANDMASTER_VORPIL:
-                        return GrandmasterVorpilGUID;
-                    default:
-                        break;
-                }
-                return ObjectGuid::Empty;
+                return 0;
             }
 
             std::string GetSaveData() override
@@ -125,7 +104,7 @@ class instance_shadow_labyrinth : public InstanceMapScript
                 OUT_SAVE_INST_DATA;
 
                 std::ostringstream saveStream;
-                saveStream << "S L " << GetBossSaveData();
+                saveStream << "S L " << GetBossSaveData() << uint32(_ritualistsDone);
 
                 OUT_SAVE_INST_DATA_COMPLETE;
                 return saveStream.str();
@@ -156,6 +135,11 @@ class instance_shadow_labyrinth : public InstanceMapScript
                             tmpState = NOT_STARTED;
                         SetBossState(i, EncounterState(tmpState));
                     }
+
+                    // Saves from before this value was added don't have it
+                    uint32 ritualists = 0;
+                    if (loadStream >> ritualists)
+                        _ritualistsDone = ritualists != 0;
                 }
                 else
                     OUT_LOAD_INST_DATA_FAIL;
@@ -163,10 +147,10 @@ class instance_shadow_labyrinth : public InstanceMapScript
                 OUT_LOAD_INST_DATA_COMPLETE;
             }
 
-        protected:
-            ObjectGuid AmbassadorHellmawGUID;
-            ObjectGuid GrandmasterVorpilGUID;
-            uint32 FelOverseerCount;
+        private:
+            ObjectGuid _hellmawGUID;
+            uint32 _ritualistsAlive;
+            bool _ritualistsDone;
         };
 
         InstanceScript* GetInstanceScript(InstanceMap* map) const override
@@ -175,7 +159,33 @@ class instance_shadow_labyrinth : public InstanceMapScript
         }
 };
 
+enum MarkOfMalice
+{
+    SPELL_MARK_OF_MALICE_TRIGGERED = 33494
+};
+
+// 33493 - Mark of Malice: the last charge blows up
+class spell_mark_of_malice : public AuraScript
+{
+    PrepareAuraScript(spell_mark_of_malice);
+
+    void HandleProc(AuraEffect const* /*aurEff*/, ProcEventInfo& /*eventInfo*/)
+    {
+        PreventDefaultAction();
+        if (GetCharges() > 1)
+            return;
+
+        GetTarget()->CastSpell(GetTarget(), SPELL_MARK_OF_MALICE_TRIGGERED, true);
+    }
+
+    void Register() override
+    {
+        OnEffectProc += AuraEffectProcFn(spell_mark_of_malice::HandleProc, EFFECT_0, SPELL_AURA_DUMMY);
+    }
+};
+
 void AddSC_instance_shadow_labyrinth()
 {
     new instance_shadow_labyrinth();
+    new aura_script<spell_mark_of_malice>("spell_mark_of_malice");
 }
