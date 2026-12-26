@@ -30,29 +30,25 @@ EndContentData */
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
 #include "Player.h"
-#include "SpellInfo.h"
+#include "magisters_terrace.h"
 
 /*######
 ## npc_kalecgos
 ######*/
 
-enum Spells
+enum KalecgosSpells
 {
-    SPELL_TRANSFORM_TO_KAEL     = 44670,
-    SPELL_ORB_KILL_CREDIT       = 46307
+    SPELL_CAMERA_SHAKE          = 44762,
+    SPELL_ORB_KILL_CREDIT       = 46307,
+    SPELL_TRANSFORM_VISUAL      = 24085,
+    SPELL_TRANSFORM_TO_KALEC    = 44670
 };
 
-enum Creatures
+enum KalecgosMisc
 {
-    NPC_KAEL                    = 24848 //human form entry
+    // the sixth point of his flight, counted from 0
+    POINT_LANDED                = 5
 };
-
-enum Misc
-{
-    POINT_ID_LAND               = 1
-};
-
-const float afKaelLandPoint[] = {225.045f, -276.236f, -5.434f};
 
 #define GOSSIP_ITEM_KAEL_1      "Who are you?"
 #define GOSSIP_ITEM_KAEL_2      "What can we do to assist you?"
@@ -60,8 +56,7 @@ const float afKaelLandPoint[] = {225.045f, -276.236f, -5.434f};
 #define GOSSIP_ITEM_KAEL_4      "You're not alone here?"
 #define GOSSIP_ITEM_KAEL_5      "What would Kil'jaeden want with a mortal woman?"
 
-// This is friendly keal that appear after used Orb.
-// If we assume DB handle summon, summon appear somewhere outside the platform where Orb is
+// Flies in one minute after the Scrying Orb was used, lands beside it and turns into a blood elf (24848)
 class npc_kalecgos : public CreatureScript
 {
 public:
@@ -116,68 +111,28 @@ public:
     {
         npc_kalecgosAI(Creature* creature) : ScriptedAI(creature) { }
 
-        uint32 m_uiTransformTimer;
-
-        void Reset() override
+        void MovementInform(uint32 type, uint32 pointId) override
         {
-            m_uiTransformTimer = 0;
-
-            // we must assume he appear as dragon somewhere outside the platform of orb, and then move directly to here
-            if (me->GetEntry() != NPC_KAEL)
-                me->GetMotionMaster()->MovePoint(POINT_ID_LAND, afKaelLandPoint[0], afKaelLandPoint[1], afKaelLandPoint[2]);
-        }
-
-        void MovementInform(uint32 uiType, uint32 uiPointId) override
-        {
-            if (uiType != POINT_MOTION_TYPE)
+            if (type != WAYPOINT_MOTION_TYPE || pointId < POINT_LANDED || _landed)
                 return;
 
-            if (uiPointId == POINT_ID_LAND)
-                m_uiTransformTimer = MINUTE*IN_MILLISECONDS;
-        }
-
-        // some targeting issues with the spell, so use this workaround as temporary solution
-        void DoWorkaroundForQuestCredit()
-        {
-            Map* map = me->GetMap();
-
-            if (!map || map->IsHeroic())
-                return;
-
-            Map::PlayerList const &lList = map->GetPlayers();
-
-            if (lList.isEmpty())
-                return;
-
-            SpellInfo const* spell = sSpellMgr->GetSpellInfo(SPELL_ORB_KILL_CREDIT);
-
-            for (Map::PlayerList::const_iterator i = lList.begin(); i != lList.end(); ++i)
+            _landed = true;
+            me->HandleEmoteCommand(EMOTE_ONESHOT_LAND);
+            me->SetHover(false);
+            me->m_Events.AddLambdaEventAtOffset([this]() { DoCast(me, SPELL_CAMERA_SHAKE); }, 2000);
+            me->m_Events.AddLambdaEventAtOffset([this]()
             {
-                if (Player* player = i->GetSource())
-                {
-                    if (spell && spell->Effects[0].MiscValue)
-                        player->KilledMonsterCredit(spell->Effects[0].MiscValue, ObjectGuid::Empty);
-                }
-            }
+                DoCast(me, SPELL_ORB_KILL_CREDIT, true);
+                DoCast(me, SPELL_TRANSFORM_VISUAL, true);
+                DoCast(me, SPELL_TRANSFORM_TO_KALEC, true);
+                me->UpdateEntry(NPC_KALECGOS);
+            }, 3000);
         }
 
-        void UpdateAI(uint32 uiDiff) override
-        {
-            if (m_uiTransformTimer)
-            {
-                if (m_uiTransformTimer <= uiDiff)
-                {
-                    DoCast(me, SPELL_ORB_KILL_CREDIT, false);
-                    DoWorkaroundForQuestCredit();
+        void UpdateAI(uint32 /*diff*/) override { }
 
-                    // Transform and update entry, now ready for quest/read gossip
-                    DoCast(me, SPELL_TRANSFORM_TO_KAEL, false);
-                    me->UpdateEntry(NPC_KAEL);
-
-                    m_uiTransformTimer = 0;
-                } else m_uiTransformTimer -= uiDiff;
-            }
-        }
+    private:
+        bool _landed = false;
     };
 };
 

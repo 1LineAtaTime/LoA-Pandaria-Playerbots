@@ -15,668 +15,543 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_Felblood_Kaelthas
-SD%Complete: 80
-SDComment: Normal and Heroic Support. Issues: Arcane Spheres do not initially follow targets.
-SDCategory: Magisters' Terrace
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "SpellScript.h"
+#include "Player.h"
 #include "magisters_terrace.h"
-#include "WorldPacket.h"
-#include "Opcodes.h"
 
 enum Says
 {
-    SAY_AGGRO                   = 0,                //This yell should be done when the room is cleared. For now, set it as a movelineofsight yell.
-    SAY_PHOENIX                 = 1,
-    SAY_FLAMESTRIKE             = 2,
-    SAY_GRAVITY_LAPSE           = 3,
-    SAY_TIRED                   = 4,
-    SAY_RECAST_GRAVITY          = 5,
-    SAY_DEATH                   = 6
+    SAY_INTRO                       = 0,
+    SAY_PHOENIX                     = 1,
+    SAY_FLAMESTRIKE                 = 2,
+    SAY_GRAVITY_LAPSE               = 3,
+    SAY_TIRED                       = 4,
+    SAY_RECAST_GRAVITY              = 5,
+    SAY_DEATH                       = 6,
+    SAY_INTRO_2                     = 7,
+    EMOTE_PYROBLAST                 = 8
 };
-
 
 enum Spells
 {
-    // Phase 1 spells
-    SPELL_FIREBALL_NORMAL         = 44189,                 // Deals 2700-3300 damage at current target
-    SPELL_FIREBALL_HEROIC         = 46164,                 //       4950-6050
+    // Phase 1
+    SPELL_FIREBALL                  = 44189,
+    SPELL_FIREBALL_H                = 46164,
+    SPELL_FLAMESTRIKE_SUMMON        = 44192,
+    SPELL_PHOENIX                   = 44194,
+    SPELL_SHOCK_BARRIER_H           = 46165,
+    SPELL_PYROBLAST_H               = 36819,
 
-    SPELL_PHOENIX                 = 44194,                 // Summons a phoenix (Doesn't work?)
-    SPELL_PHOENIX_BURN            = 44197,                 // A spell Phoenix uses to damage everything around
-    SPELL_REBIRTH_DMG             = 44196,                 // DMG if a Phoenix rebirth happen
+    // Phase 2
+    SPELL_TELEPORT_CENTER           = 44218,
+    SPELL_GRAVITY_LAPSE_INITIAL     = 44224,
+    SPELL_GRAVITY_LAPSE_PLAYER      = 44219, // to 44223, one for each of the five players
+    SPELL_GRAVITY_LAPSE_DOT         = 44226, // knocks up
+    SPELL_GRAVITY_LAPSE_FLY         = 44227,
+    SPELL_GRAVITY_LAPSE_CHANNEL     = 44251,
+    SPELL_SUMMON_ARCANE_SPHERE      = 44265,
+    SPELL_POWER_FEEDBACK            = 44233, // also opens the statues beside him
 
-    SPELL_FLAMESTRIKE1_NORMAL     = 44190,                 // Damage part
-    SPELL_FLAMESTRIKE1_HEROIC     = 46163,                 // Heroic damage part
-    SPELL_FLAMESTRIKE2            = 44191,                 // Flamestrike indicator before the damage
-    SPELL_FLAMESTRIKE3            = 44192,                 // Summons the trigger + animation (projectile)
+    // Death
+    SPELL_EMOTE_EXCLAMATION         = 48348,
+    SPELL_EMOTE_POINT               = 48349,
+    SPELL_EMOTE_ROAR                = 48350,
 
-    SPELL_SHOCK_BARRIER           = 46165,                 // Heroic only; 10k damage shield, followed by Pyroblast
-    SPELL_PYROBLAST               = 36819,                 // Heroic only; 45-55k fire damage
+    // Phoenix
+    SPELL_REBIRTH                   = 44196,
+    SPELL_BURN                      = 44197,
+    SPELL_EMBER_BLAST               = 44199,
+    SPELL_PHOENIX_FIREBALL          = 44202,
 
-// Phase 2 spells
-    SPELL_GRAVITY_LAPSE_INITIAL   = 44224,                 // Cast at the beginning of every Gravity Lapse
-    SPELL_GRAVITY_LAPSE_CHANNEL   = 44251,                 // Channeled; blue beam animation to every enemy in range
-    SPELL_TELEPORT_CENTER         = 44218,                 // Should teleport people to the center. Requires DB entry in spell_target_position.
-    SPELL_GRAVITY_LAPSE_FLY       = 44227,                 // Hastens flyspeed and allows flying for 1 minute. For some reason removes 44226.
-    SPELL_GRAVITY_LAPSE_DOT       = 44226,                 // Knocks up in the air and applies a 300 DPS DoT.
-    SPELL_ARCANE_SPHERE_PASSIVE   = 44263,                 // Passive auras on Arcane Spheres
-    SPELL_POWER_FEEDBACK          = 44233                 // Stuns him, making him take 50% more damage for 10 seconds. Cast after Gravity Lapse
+    // Flame Strike
+    SPELL_FLAMESTRIKE_VISUAL        = 44191,
+    SPELL_FLAMESTRIKE_DAMAGE        = 44190,
+    SPELL_FLAMESTRIKE_DAMAGE_H      = 46163
 };
 
-
-
-enum Creatures
+enum Events
 {
-    CREATURE_PHOENIX              = 24674,
-    CREATURE_PHOENIX_EGG          = 24675,
-    CREATURE_ARCANE_SPHERE        = 24708
+    EVENT_FIREBALL                  = 1,
+    EVENT_PHOENIX                   = 2,
+    EVENT_FLAMESTRIKE               = 3,
+    EVENT_PYROBLAST                 = 4,
+
+    // Phase 2, these go on while he channels
+    EVENT_TELEPORT_PLAYERS          = 5,
+    EVENT_KNOCK_UP                  = 6,
+    EVENT_START_FLIGHT              = 7,
+    EVENT_END_FLIGHT                = 8,
+    EVENT_NEXT_GRAVITY_LAPSE        = 9,
+    EVENT_SUMMONS_CHASE             = 10
 };
 
+uint8 const MaxGravityLapsePlayers = 5;
 
-/** Locations **/
-float KaelLocations[3][2]=
+struct boss_felblood_kaelthas : public BossAI
 {
-    {148.744659f, 181.377426f},
-    {140.823883f, 195.403046f},
-    {156.574188f, 195.650482f},
-};
+    boss_felblood_kaelthas(Creature* creature) : BossAI(creature, DATA_KAELTHAS) { }
 
-#define LOCATION_Z                  -16.727455f
-
-class boss_felblood_kaelthas : public CreatureScript
-{
-public:
-    boss_felblood_kaelthas() : CreatureScript("boss_felblood_kaelthas") { }
-
-    CreatureAI* GetAI(Creature* c) const override
+    void Reset() override
     {
-        return new boss_felblood_kaelthasAI(c);
+        _Reset();
+        _lapseEvents.Reset();
+        _phaseTwo = false;
+        _dying = false;
+        SetCombatMovement(true);
+        me->setRegeneratingHealth(true);
+        me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_INTERRUPT_CAST, false);
     }
 
-    struct boss_felblood_kaelthasAI : public ScriptedAI
+    void JustEngagedWith(Unit* /*who*/) override
     {
-        boss_felblood_kaelthasAI(Creature* creature) : ScriptedAI(creature)
+        _JustEngagedWith();
+        events.ScheduleEvent(EVENT_FIREBALL, 1);
+        events.ScheduleEvent(EVENT_PHOENIX, 15000);
+        events.ScheduleEvent(EVENT_FLAMESTRIKE, 22000);
+        if (IsHeroic())
+            events.ScheduleEvent(EVENT_PYROBLAST, 50000);
+    }
+
+    void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
+    {
+        if (_dying)
+            return;
+
+        MovePlayers(EVENT_END_FLIGHT);
+        BossAI::EnterEvadeMode(why);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _JustDied();
+    }
+
+    // The guards in front of him are dead
+    void DoAction(int32 action) override
+    {
+        if (action != ACTION_KAEL_INTRO || me->IsInCombat() || _introDone)
+            return;
+
+        _introDone = true;
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+        me->SetEmoteState(EMOTE_STATE_TALK);
+        Talk(SAY_INTRO);
+        me->m_Events.AddLambdaEventAtOffset([this]() { me->HandleEmoteCommand(EMOTE_ONESHOT_LAUGH_NO_SHEATHE); }, 15000);
+        me->m_Events.AddLambdaEventAtOffset([this]() { Talk(SAY_INTRO_2); }, 20000);
+        me->m_Events.AddLambdaEventAtOffset([this]()
         {
-            instance = creature->GetInstanceScript();
+            me->SetEmoteState(EMOTE_ONESHOT_NONE);
+            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+        }, 35000);
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        if (_dying)
+        {
+            damage = 0;
+            return;
         }
 
-        InstanceScript* instance;
-
-        uint32 FireballTimer;
-        uint32 PhoenixTimer;
-        uint32 FlameStrikeTimer;
-        uint32 CombatPulseTimer;
-
-        //Heroic only
-        uint32 PyroblastTimer;
-
-        uint32 GravityLapseTimer;
-        uint32 GravityLapsePhase;
-        // 0 = No Gravity Lapse
-        // 1 = Casting Gravity Lapse visual
-        // 2 = Teleported people to self
-        // 3 = Knocked people up in the air
-        // 4 = Applied an aura that allows them to fly, channeling visual, relased Arcane Orbs.
-
-        bool FirstGravityLapse;
-        bool HasTaunted;
-
-        uint8 Phase;
-        // 0 = Not started
-        // 1 = Fireball; Summon Phoenix; Flamestrike
-        // 2 = Gravity Lapses
-
-        void Reset() override
+        if (damage >= me->GetHealth())
         {
-            /// @todo Timers
-            FireballTimer = 0;
-            PhoenixTimer = 10000;
-            FlameStrikeTimer = 25000;
-            CombatPulseTimer = 0;
-
-            PyroblastTimer = 60000;
-
-            GravityLapseTimer = 0;
-            GravityLapsePhase = 0;
-
-            FirstGravityLapse = true;
-            HasTaunted = false;
-
-            Phase = 0;
-
-            if (instance)
-                instance->SetData(DATA_KAELTHAS_EVENT, NOT_STARTED);
+            damage = me->GetHealth() - 1;
+            StartDeathScene();
         }
+        else if (!_phaseTwo && me->HealthBelowPctDamaged(50, damage))
+            StartPhaseTwo();
+    }
 
-        void JustDied(Unit* /*killer*/) override
+    void UpdateAI(uint32 diff) override
+    {
+        if (_dying)
+            return;
+
+        if (me->IsInCombat())
         {
-            Talk(SAY_DEATH);
-
-            if (!instance)
+            if (!IsInRoom())
+            {
+                EnterEvadeMode(EVADE_REASON_OTHER);
                 return;
-
-            instance->SetData(DATA_KAELTHAS_EVENT, DONE);
-
-            // Enable the Translocation Orb Exit
-            if (GameObject* escapeOrb = ObjectAccessor::GetGameObject(*me, instance->GetGuidData(DATA_ESCAPE_ORB)))
-                escapeOrb->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
-        }
-
-        void DamageTaken(Unit* /*done_by*/, uint32 &damage) override
-        {
-            if (damage > me->GetHealth())
-                RemoveGravityLapse(); // Remove Gravity Lapse so that players fall to ground if they kill him when in air.
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            if (!instance)
-                return;
-
-            instance->SetData(DATA_KAELTHAS_EVENT, IN_PROGRESS);
-        }
-
-        void MoveInLineOfSight(Unit* who) override
-
-        {
-            if (!HasTaunted && me->IsWithinDistInMap(who, 40.0f))
-            {
-                Talk(SAY_AGGRO);
-                HasTaunted = true;
             }
 
-            ScriptedAI::MoveInLineOfSight(who);
+            _lapseEvents.Update(diff);
+            while (uint32 eventId = _lapseEvents.ExecuteEvent())
+                ExecuteLapseEvent(eventId);
         }
 
-        void SetThreatList(Creature* summonedUnit)
+        BossAI::UpdateAI(diff);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
         {
-            if (!summonedUnit)
-                return;
-
-            auto threatlist = me->GetThreatManager().GetUnsortedThreatList();
-            for (ThreatReference const* ref : threatlist)
-            {
-                Unit* unit = Unit::GetUnit(*me, ref->GetVictim()->GetGUID());
-                if (unit && unit->IsAlive())
-                {
-                    float threat = me->GetThreatManager().GetThreat(unit);
-                    summonedUnit->GetThreatManager().AddThreat(unit, threat);
-                }
-            }
-        }
-
-        void TeleportPlayersToSelf()
-        {
-            float x = KaelLocations[0][0];
-            float y = KaelLocations[0][1];
-            me->SetPosition(x, y, LOCATION_Z, 0.0f);
-            auto threatlist = me->GetThreatManager().GetUnsortedThreatList();
-            for (ThreatReference const* ref : threatlist)
-            {
-                Unit* unit = Unit::GetUnit(*me, ref->GetVictim()->GetGUID());
-                if (unit && (unit->GetTypeId() == TYPEID_PLAYER))
-                    unit->CastSpell(unit, SPELL_TELEPORT_CENTER, true);
-            }
-            DoCast(me, SPELL_TELEPORT_CENTER, true);
-        }
-
-        void CastGravityLapseKnockUp()
-        {
-            auto threatlist = me->GetThreatManager().GetUnsortedThreatList();
-            for (ThreatReference const* ref : threatlist)
-            {
-                Unit* unit = Unit::GetUnit(*me, ref->GetVictim()->GetGUID());
-                if (unit && (unit->GetTypeId() == TYPEID_PLAYER))
-                    // Knockback into the air
-                    unit->CastSpell(unit, SPELL_GRAVITY_LAPSE_DOT, true, 0, 0, me->GetGUID());
-            }
-        }
-
-        void CastGravityLapseFly()                              // Use Fly Packet hack for now as players can't cast "fly" spells unless in map 530. Has to be done a while after they get knocked into the air...
-        {
-            auto threatlist = me->GetThreatManager().GetUnsortedThreatList();
-            for (ThreatReference const* ref : threatlist)
-            {
-                Unit* unit = Unit::GetUnit(*me, ref->GetVictim()->GetGUID());
-                if (unit && (unit->GetTypeId() == TYPEID_PLAYER))
-                {
-                    // Also needs an exception in spell system.
-                    unit->CastSpell(unit, SPELL_GRAVITY_LAPSE_FLY, true, 0, 0, me->GetGUID());
-                    // Use packet hack
-                    WorldPacket data(SMSG_MOVE_SET_CAN_FLY, 8 + 4);
-                    unit->WriteMovementInfo(data);
-                    unit->SendMessageToSet(&data, true);
-                }
-            }
-        }
-
-        void RemoveGravityLapse()
-        {
-            auto threatlist = me->GetThreatManager().GetUnsortedThreatList();
-            for (ThreatReference const* ref : threatlist)
-            {
-                Unit* unit = Unit::GetUnit(*me, ref->GetVictim()->GetGUID());
-                if (unit && (unit->GetTypeId() == TYPEID_PLAYER))
-                {
-                    unit->RemoveAurasDueToSpell(SPELL_GRAVITY_LAPSE_FLY);
-                    unit->RemoveAurasDueToSpell(SPELL_GRAVITY_LAPSE_DOT);
-
-                    WorldPacket data(SMSG_MOVE_UNSET_CAN_FLY, 8 + 4);
-                    unit->WriteMovementInfo(data);
-                    unit->SendMessageToSet(&data, true);
-                }
-            }
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            //Return since we have no target
-            if (!UpdateVictim())
-                return;
-
-            switch (Phase)
-            {
-                case 0:
-                {
-                    // *Heroic mode only:
-                    if (IsHeroic())
-                    {
-                        if (PyroblastTimer <= diff)
-                        {
-                            me->InterruptSpell(CURRENT_CHANNELED_SPELL);
-                            me->InterruptSpell(CURRENT_GENERIC_SPELL);
-                            DoCast(me, SPELL_SHOCK_BARRIER, true);
-                            DoCastVictim(SPELL_PYROBLAST);
-                            PyroblastTimer = 60000;
-                        } else PyroblastTimer -= diff;
-                    }
-
-                    if (FireballTimer <= diff)
-                    {
-                        DoCastVictim(SPELL_FIREBALL_NORMAL);
-                        FireballTimer = urand(2000, 6000);
-                    } else FireballTimer -= diff;
-
-                    if (PhoenixTimer <= diff)
-                    {
-                        Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1);
-
-                        uint8 random = urand(1, 2);
-                        float x = KaelLocations[random][0];
-                        float y = KaelLocations[random][1];
-
-                        Creature* Phoenix = me->SummonCreature(CREATURE_PHOENIX, x, y, LOCATION_Z, 0, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 60000ms);
-                        if (Phoenix)
-                        {
-                            Phoenix->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE + UNIT_FLAG_NON_ATTACKABLE);
-                            SetThreatList(Phoenix);
-                            Phoenix->AI()->AttackStart(target);
-                        }
-
-                        Talk(SAY_PHOENIX);
-
-                        PhoenixTimer = 60000;
-                    } else PhoenixTimer -= diff;
-
-                    if (FlameStrikeTimer <= diff)
-                    {
-                        if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 100, true))
-                        {
-                            me->InterruptSpell(CURRENT_CHANNELED_SPELL);
-                            me->InterruptSpell(CURRENT_GENERIC_SPELL);
-                            DoCast(target, SPELL_FLAMESTRIKE3, true);
-                            Talk(SAY_FLAMESTRIKE);
-                        }
-                        FlameStrikeTimer = urand(15000, 25000);
-                    } else FlameStrikeTimer -= diff;
-
-                    // Below 50%
-                    if (HealthBelowPct(50))
-                    {
-                        me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_INTERRUPT_CAST, true);
-                        me->StopMoving();
-                        me->GetMotionMaster()->Clear();
-                        me->GetMotionMaster()->MoveIdle();
-                        GravityLapseTimer = 0;
-                        GravityLapsePhase = 0;
-                        Phase = 1;
-                    }
-
-                    DoMeleeAttackIfReady();
-                }
+            case EVENT_FIREBALL:
+                DoCastVictim(DUNGEON_MODE<uint32>(SPELL_FIREBALL, SPELL_FIREBALL_H));
+                events.ScheduleEvent(EVENT_FIREBALL, urand(3000, 4500));
                 break;
-
-                case 1:
-                {
-                    if (GravityLapseTimer <= diff)
-                    {
-                        switch (GravityLapsePhase)
-                        {
-                            case 0:
-                                if (FirstGravityLapse)          // Different yells at 50%, and at every following Gravity Lapse
-                                {
-                                    Talk(SAY_GRAVITY_LAPSE);
-                                    FirstGravityLapse = false;
-
-                                    if (instance)
-                                        instance->SetData(DATA_KAELTHAS_STATUES, 1);
-                                }
-                                else
-                                    Talk(SAY_RECAST_GRAVITY);
-
-                                DoCast(me, SPELL_GRAVITY_LAPSE_INITIAL);
-                                GravityLapseTimer = 2000 + diff;// Don't interrupt the visual spell
-                                GravityLapsePhase = 1;
-                                break;
-
-                            case 1:
-                                TeleportPlayersToSelf();
-                                GravityLapseTimer = 1000;
-                                GravityLapsePhase = 2;
-                                break;
-
-                            case 2:
-                                CastGravityLapseKnockUp();
-                                GravityLapseTimer = 1000;
-                                GravityLapsePhase = 3;
-                                break;
-
-                            case 3:
-                                CastGravityLapseFly();
-                                GravityLapseTimer = 30000;
-                                GravityLapsePhase = 4;
-
-                                for (uint8 i = 0; i < 3; ++i)
-                                {
-                                    Unit* target = NULL;
-                                    target = SelectTarget(SELECT_TARGET_RANDOM, 0);
-
-                                    Creature* Orb = DoSpawnCreature(CREATURE_ARCANE_SPHERE, 5, 5, 0, 0, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 30000ms);
-                                    if (Orb && target)
-                                    {
-                                        Orb->SetSpeed(MOVE_RUN, 0.5f);
-                                        Orb->GetThreatManager().AddThreat(target, 1000000.0f);
-                                        Orb->AI()->AttackStart(target);
-                                    }
-                                }
-
-                                DoCast(me, SPELL_GRAVITY_LAPSE_CHANNEL);
-                                break;
-
-                            case 4:
-                                me->InterruptNonMeleeSpells(false);
-                                Talk(SAY_TIRED);
-                                DoCast(me, SPELL_POWER_FEEDBACK);
-                                RemoveGravityLapse();
-                                GravityLapseTimer = 10000;
-                                GravityLapsePhase = 0;
-                                break;
-                        }
-                    } else GravityLapseTimer -= diff;
-                }
+            case EVENT_PHOENIX:
+                Talk(SAY_PHOENIX);
+                DoCast(me, SPELL_PHOENIX);
+                events.ScheduleEvent(EVENT_PHOENIX, 60000);
                 break;
-            }
+            case EVENT_FLAMESTRIKE:
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 100.0f, true))
+                {
+                    DoCast(target, SPELL_FLAMESTRIKE_SUMMON);
+                    Talk(SAY_FLAMESTRIKE);
+                }
+                events.ScheduleEvent(EVENT_FLAMESTRIKE, 25000);
+                break;
+            case EVENT_PYROBLAST:
+                DoCast(me, SPELL_SHOCK_BARRIER_H, true);
+                Talk(EMOTE_PYROBLAST);
+                me->CastCustomSpell(SPELL_PYROBLAST_H, SPELLVALUE_MAX_TARGETS, 1, nullptr, false);
+                events.ScheduleEvent(EVENT_PYROBLAST, 50000);
+                break;
+            default:
+                break;
         }
-    };
-};
-
-class npc_felkael_flamestrike : public CreatureScript
-{
-public:
-    npc_felkael_flamestrike() : CreatureScript("npc_felkael_flamestrike") { }
-
-    CreatureAI* GetAI(Creature* c) const override
-    {
-        return new npc_felkael_flamestrikeAI(c);
     }
 
-    struct npc_felkael_flamestrikeAI : public ScriptedAI
+private:
+    bool IsInRoom() const
     {
-        npc_felkael_flamestrikeAI(Creature* creature) : ScriptedAI(creature)
-        {
-        }
-
-        uint32 FlameStrikeTimer;
-
-        void Reset() override
-        {
-            FlameStrikeTimer = 5000;
-
-            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-            me->SetFaction(14);
-
-            DoCast(me, SPELL_FLAMESTRIKE2, true);
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override { }
-        void MoveInLineOfSight(Unit* /*who*/) override { }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (FlameStrikeTimer <= diff)
-            {
-                DoCast(me, SPELL_FLAMESTRIKE1_NORMAL, true);
-                me->Kill(me);
-            } else FlameStrikeTimer -= diff;
-        }
-    };
-};
-
-class npc_felkael_phoenix : public CreatureScript
-{
-public:
-    npc_felkael_phoenix() : CreatureScript("npc_felkael_phoenix") { }
-
-    CreatureAI* GetAI(Creature* c) const override
-    {
-        return new npc_felkael_phoenixAI(c);
+        return me->GetPositionX() > 118.64f && me->GetPositionX() < 178.63f
+            && me->GetPositionY() > 125.69f && me->GetPositionY() < 210.70f;
     }
 
-    struct npc_felkael_phoenixAI : public ScriptedAI
+    void StartPhaseTwo()
     {
-        npc_felkael_phoenixAI(Creature* creature) : ScriptedAI(creature)
+        _phaseTwo = true;
+        events.Reset();
+        me->CastStop();
+        me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_INTERRUPT_CAST, true);
+        DoCast(me, SPELL_TELEPORT_CENTER, true);
+
+        SetCombatMovement(false);
+        me->StopMoving();
+        me->GetMotionMaster()->Clear();
+        me->GetMotionMaster()->MoveIdle();
+
+        _lapseEvents.ScheduleEvent(EVENT_SUMMONS_CHASE, 5000);
+        GravityLapse(true);
+    }
+
+    void GravityLapse(bool first)
+    {
+        Talk(first ? SAY_GRAVITY_LAPSE : SAY_RECAST_GRAVITY);
+        DoCast(me, SPELL_GRAVITY_LAPSE_INITIAL);
+        _lapseEvents.ScheduleEvent(EVENT_TELEPORT_PLAYERS, 2000);
+        _lapseEvents.ScheduleEvent(EVENT_KNOCK_UP, 3000);
+        _lapseEvents.ScheduleEvent(EVENT_START_FLIGHT, 4000);
+        _lapseEvents.ScheduleEvent(EVENT_END_FLIGHT, 34000);
+        _lapseEvents.ScheduleEvent(EVENT_NEXT_GRAVITY_LAPSE, 44000);
+    }
+
+    void ExecuteLapseEvent(uint32 eventId)
+    {
+        switch (eventId)
         {
-            instance = creature->GetInstanceScript();
-        }
-
-        InstanceScript* instance;
-        uint32 BurnTimer;
-        uint32 Death_Timer;
-        bool Rebirth;
-        bool FakeDeath;
-
-        void Reset() override
-        {
-            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE + UNIT_FLAG_NON_ATTACKABLE);
-            me->SetDisableGravity(true);
-            DoCast(me, SPELL_PHOENIX_BURN, true);
-            BurnTimer = 2000;
-            Death_Timer = 3000;
-            Rebirth = false;
-            FakeDeath = false;
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override { }
-
-        void DamageTaken(Unit* /*killer*/, uint32 &damage) override
-        {
-            if (damage < me->GetHealth())
-                return;
-
-            //Prevent glitch if in fake death
-            if (FakeDeath)
-            {
-                damage = 0;
-                return;
-            }
-            //Don't really die in all phases of Kael'Thas
-            if (instance && instance->GetData(DATA_KAELTHAS_EVENT) == 0)
-            {
-                //prevent death
-                damage = 0;
-                FakeDeath = true;
-
+            case EVENT_TELEPORT_PLAYERS:
+            case EVENT_KNOCK_UP:
+                MovePlayers(eventId);
+                break;
+            case EVENT_START_FLIGHT:
+                MovePlayers(eventId);
+                for (uint8 i = 0; i < 3; ++i)
+                    DoCast(me, SPELL_SUMMON_ARCANE_SPHERE, true);
+                DoCast(me, SPELL_GRAVITY_LAPSE_CHANNEL);
+                break;
+            case EVENT_END_FLIGHT:
+                MovePlayers(eventId);
                 me->InterruptNonMeleeSpells(false);
-                me->SetHealth(0);
-                me->StopMoving();
-                me->ClearComboPointHolders();
-                me->RemoveAllAurasOnDeath();
-                me->ModifyAuraState(AURA_STATE_HEALTHLESS_20_PERCENT, false);
-                me->ModifyAuraState(AURA_STATE_HEALTHLESS_35_PERCENT, false);
-                me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-                me->ClearAllReactives();
-                me->SetTarget(ObjectGuid::Empty);
-                me->GetMotionMaster()->Clear();
-                me->GetMotionMaster()->MoveIdle();
-                me->SetStandState(UNIT_STAND_STATE_DEAD);
-           }
+                Talk(SAY_TIRED);
+                DoCast(me, SPELL_POWER_FEEDBACK);
+                break;
+            case EVENT_NEXT_GRAVITY_LAPSE:
+                GravityLapse(false);
+                break;
+            case EVENT_SUMMONS_CHASE:
+                for (ObjectGuid const& guid : summons)
+                    if (Creature* summon = ObjectAccessor::GetCreature(*me, guid))
+                        if (summon->IsAlive() && !summon->HasReactState(REACT_PASSIVE))
+                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
+                                summon->GetMotionMaster()->MoveChase(target);
+                _lapseEvents.ScheduleEvent(EVENT_SUMMONS_CHASE, urand(10000, 15000));
+                break;
+            default:
+                break;
         }
+    }
 
-        void JustDied(Unit* /*killer*/) override
+    // One step of the gravity lapse for everybody in the dungeon
+    void MovePlayers(uint32 step)
+    {
+        uint8 counter = 0;
+        Map::PlayerList const& players = me->GetMap()->GetPlayers();
+        for (Map::PlayerList::const_iterator itr = players.begin(); itr != players.end(); ++itr)
         {
-            me->SummonCreature(CREATURE_PHOENIX_EGG, 0.0f, 0.0f, 0.0f, 0.0f, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 45000ms);
-        }
+            Player* player = itr->GetSource();
+            if (!player || player->IsGameMaster())
+                continue;
 
-        void UpdateAI(uint32 diff) override
-        {
-            //If we are fake death, we cast revbirth and after that we kill the phoenix to spawn the egg.
-            if (FakeDeath)
+            switch (step)
             {
-                if (!Rebirth)
-                {
-                    DoCast(me, SPELL_REBIRTH_DMG);
-                    Rebirth = true;
-                }
-
-                if (Rebirth)
-                {
-                    if (Death_Timer <= diff)
-                    {
-                        me->SummonCreature(CREATURE_PHOENIX_EGG, 0.0f, 0.0f, 0.0f, 0.0f, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 45000ms);
-                        me->DisappearAndDie();
-                        Rebirth = false;
-                    } else Death_Timer -= diff;
-                }
+                case EVENT_TELEPORT_PLAYERS:
+                    if (counter < MaxGravityLapsePlayers)
+                        DoCast(player, SPELL_GRAVITY_LAPSE_PLAYER + counter, true);
+                    break;
+                case EVENT_KNOCK_UP:
+                    player->CastSpell(player, SPELL_GRAVITY_LAPSE_DOT, true, nullptr, nullptr, me->GetGUID());
+                    break;
+                case EVENT_START_FLIGHT:
+                    player->CastSpell(player, SPELL_GRAVITY_LAPSE_FLY, true, nullptr, nullptr, me->GetGUID());
+                    break;
+                case EVENT_END_FLIGHT:
+                    player->RemoveAurasDueToSpell(SPELL_GRAVITY_LAPSE_FLY);
+                    player->RemoveAurasDueToSpell(SPELL_GRAVITY_LAPSE_DOT);
+                    break;
+                default:
+                    break;
             }
+            ++counter;
+        }
+    }
 
-            if (!UpdateVictim())
+    // His last words take eleven seconds
+    void StartDeathScene()
+    {
+        _dying = true;
+        events.Reset();
+        _lapseEvents.Reset();
+        me->CastStop();
+        me->setRegeneratingHealth(false);
+        me->SetReactState(REACT_PASSIVE);
+        me->AttackStop();
+        me->StopMoving();
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISABLE_MOVE | UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+        MovePlayers(EVENT_END_FLIGHT);
+        summons.DespawnAll();
+
+        Talk(SAY_DEATH);
+        DoCast(me, SPELL_EMOTE_EXCLAMATION);
+        me->m_Events.AddLambdaEventAtOffset([this]() { DoCast(me, SPELL_EMOTE_POINT); }, 3000);
+        me->m_Events.AddLambdaEventAtOffset([this]() { DoCast(me, SPELL_EMOTE_ROAR); }, 7000);
+        me->m_Events.AddLambdaEventAtOffset([this]() { DoCast(me, SPELL_EMOTE_ROAR); }, 9000);
+        me->m_Events.AddLambdaEventAtOffset([this]() { me->Kill(me); }, 11000);
+    }
+
+    EventMap _lapseEvents;
+    bool _phaseTwo = false;
+    bool _dying = false;
+    bool _introDone = false;
+};
+
+// Burns itself down to 5% health and leaves an egg. The phoenix is back 15 seconds later unless the egg is destroyed.
+struct npc_felkael_phoenix : public ScriptedAI
+{
+    npc_felkael_phoenix(Creature* creature) : ScriptedAI(creature) { }
+
+    void IsSummonedBy(Unit* /*summoner*/) override
+    {
+        DoCast(me, SPELL_REBIRTH);
+    }
+
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        DoCast(me, SPELL_BURN, true);
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        if (_isEgg)
+        {
+            damage = 0;
+            return;
+        }
+
+        uint32 const minHealth = me->CountPctFromMaxHealth(5);
+        if (me->GetHealth() <= damage + minHealth)
+        {
+            damage = me->GetHealth() > minHealth ? me->GetHealth() - minHealth : 0;
+            _burnedDown = true;
+        }
+    }
+
+    void SummonedCreatureDies(Creature* /*summon*/, Unit* /*killer*/) override
+    {
+        _rebirthTimer = 0;
+        me->DespawnOrUnsummon(3000);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_isEgg)
+        {
+            if (!_rebirthTimer)
                 return;
 
-            if (BurnTimer <= diff)
-            {
-                //spell Burn should possible do this, but it doesn't, so do this for now.
-                uint16 dmg = urand(1650, 2050);
-                me->DealDamage(me, dmg, 0, DOT, SPELL_SCHOOL_MASK_FIRE, NULL, false);
-                BurnTimer += 2000;
-            } BurnTimer -= diff;
-
-            DoMeleeAttackIfReady();
-        }
-    };
-};
-
-class npc_felkael_phoenix_egg : public CreatureScript
-{
-public:
-    npc_felkael_phoenix_egg() : CreatureScript("npc_felkael_phoenix_egg") { }
-
-    CreatureAI* GetAI(Creature* c) const override
-    {
-        return new npc_felkael_phoenix_eggAI(c);
-    }
-
-    struct npc_felkael_phoenix_eggAI : public ScriptedAI
-    {
-        npc_felkael_phoenix_eggAI(Creature* creature) : ScriptedAI(creature) { }
-
-        uint32 HatchTimer;
-
-        void Reset() override
-        {
-            HatchTimer = 10000;
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override { }
-        void MoveInLineOfSight(Unit* /*who*/) override { }
-
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (HatchTimer <= diff)
-            {
-                me->SummonCreature(CREATURE_PHOENIX, 0.0f, 0.0f, 0.0f, 0.0f, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 60000ms);
-                me->Kill(me);
-            } else HatchTimer -= diff;
-        }
-    };
-};
-
-class npc_arcane_sphere : public CreatureScript
-{
-public:
-    npc_arcane_sphere() : CreatureScript("npc_arcane_sphere") { }
-
-    CreatureAI* GetAI(Creature* c) const override
-    {
-        return new npc_arcane_sphereAI(c);
-    }
-
-    struct npc_arcane_sphereAI : public ScriptedAI
-    {
-        npc_arcane_sphereAI(Creature* creature) : ScriptedAI(creature) { Reset(); }
-
-        uint32 DespawnTimer;
-        uint32 ChangeTargetTimer;
-
-        void Reset() override
-        {
-            DespawnTimer = 30000;
-            ChangeTargetTimer = urand(6000, 12000);
-
-            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-            me->SetDisableGravity(true);
-            me->SetFaction(14);
-            DoCast(me, SPELL_ARCANE_SPHERE_PASSIVE, true);
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override { }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (DespawnTimer <= diff)
-                me->Kill(me);
+            if (_rebirthTimer <= diff)
+                LeaveEgg();
             else
-                DespawnTimer -= diff;
-
-            //Return since we have no target
-            if (!UpdateVictim())
-                return;
-
-            if (ChangeTargetTimer <= diff)
-            {
-                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 100, true))
-                {
-                    me->GetThreatManager().AddThreat(target, 1.0f);
-                    me->GetThreatManager().TauntUpdate();
-                    AttackStart(target);
-                }
-
-                ChangeTargetTimer = urand(5000, 15000);
-            } else ChangeTargetTimer -= diff;
+                _rebirthTimer -= diff;
+            return;
         }
-    };
+
+        if (_burnedDown)
+        {
+            TurnIntoEgg();
+            return;
+        }
+
+        if (!UpdateVictim())
+            return;
+
+        if (_fireballTimer <= diff)
+        {
+            // only reaches for players who are floating
+            if (me->GetVictim()->HasAura(SPELL_GRAVITY_LAPSE_DOT) && !me->HasUnitState(UNIT_STATE_CASTING))
+            {
+                DoCastVictim(SPELL_PHOENIX_FIREBALL);
+                _fireballTimer = 5000;
+            }
+        }
+        else
+            _fireballTimer -= diff;
+
+        DoMeleeAttackIfReady();
+    }
+
+private:
+    void TurnIntoEgg()
+    {
+        _isEgg = true;
+        _burnedDown = false;
+        _rebirthTimer = 15000;
+        me->InterruptNonMeleeSpells(false);
+        me->RemoveAurasDueToSpell(SPELL_BURN);
+        DoCast(me, SPELL_EMBER_BLAST, true);
+        me->SetReactState(REACT_PASSIVE);
+        me->AttackStop();
+        me->GetMotionMaster()->Clear();
+        me->GetMotionMaster()->MoveIdle();
+        if (Creature* egg = me->SummonCreature(NPC_PHOENIX_EGG, me->GetPosition(), TEMPSUMMON_TIMED_DESPAWN, 20000ms))
+            _eggGUID = egg->GetGUID();
+        me->SetVisible(false);
+    }
+
+    void LeaveEgg()
+    {
+        _isEgg = false;
+        if (Creature* egg = ObjectAccessor::GetCreature(*me, _eggGUID))
+            egg->DespawnOrUnsummon();
+        me->SetFullHealth();
+        me->RemoveAurasDueToSpell(SPELL_EMBER_BLAST);
+        me->SetVisible(true);
+        me->SetReactState(REACT_AGGRESSIVE);
+        DoZoneInCombat();
+        DoCast(me, SPELL_BURN, true);
+    }
+
+    ObjectGuid _eggGUID;
+    uint32 _rebirthTimer = 0;
+    uint32 _fireballTimer = 0;
+    bool _burnedDown = false;
+    bool _isEgg = false;
+};
+
+// Marks the spot, burns it five seconds later
+struct npc_felkael_flamestrike : public ScriptedAI
+{
+    npc_felkael_flamestrike(Creature* creature) : ScriptedAI(creature)
+    {
+        me->SetReactState(REACT_PASSIVE);
+    }
+
+    void IsSummonedBy(Unit* /*summoner*/) override
+    {
+        DoCast(me, SPELL_FLAMESTRIKE_VISUAL, true);
+    }
+
+    void AttackStart(Unit* /*who*/) override { }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!_timer)
+            return;
+
+        if (_timer > diff)
+        {
+            _timer -= diff;
+            return;
+        }
+
+        _timer = 0;
+        DoCast(me, DUNGEON_MODE<uint32>(SPELL_FLAMESTRIKE_DAMAGE, SPELL_FLAMESTRIKE_DAMAGE_H), true);
+        me->DespawnOrUnsummon(2000);
+    }
+
+private:
+    uint32 _timer = 5000;
+};
+
+// Floats after the players during the gravity lapse
+struct npc_arcane_sphere : public ScriptedAI
+{
+    npc_arcane_sphere(Creature* creature) : ScriptedAI(creature) { }
+
+    void IsSummonedBy(Unit* /*summoner*/) override
+    {
+        me->SetWalk(true);
+        DoZoneInCombat();
+        me->DespawnOrUnsummon(30000);
+    }
+
+    void EnterEvadeMode(EvadeReason /*why*/) override { }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_targetTimer > diff)
+        {
+            _targetTimer -= diff;
+            return;
+        }
+
+        _targetTimer = 10000;
+        if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 50.0f, true))
+            AttackStart(target);
+    }
+
+private:
+    uint32 _targetTimer = 200;
+};
+
+// 44198 - Burn
+class spell_mt_phoenix_burn : public SpellScript
+{
+    PrepareSpellScript(spell_mt_phoenix_burn);
+
+    void HandleAfterCast()
+    {
+        if (Unit* caster = GetCaster())
+            caster->DealDamage(caster, caster->CountPctFromMaxHealth(5));
+    }
+
+    void Register() override
+    {
+        AfterCast += SpellCastFn(spell_mt_phoenix_burn::HandleAfterCast);
+    }
 };
 
 void AddSC_boss_felblood_kaelthas()
 {
-    new boss_felblood_kaelthas();
-    new npc_arcane_sphere();
-    new npc_felkael_phoenix();
-    new npc_felkael_phoenix_egg();
-    new npc_felkael_flamestrike();
+    RegisterMagistersTerraceCreatureAI(boss_felblood_kaelthas);
+    RegisterMagistersTerraceCreatureAI(npc_felkael_phoenix);
+    RegisterMagistersTerraceCreatureAI(npc_felkael_flamestrike);
+    RegisterMagistersTerraceCreatureAI(npc_arcane_sphere);
+    new spell_script<spell_mt_phoenix_burn>("spell_mt_phoenix_burn");
 }
