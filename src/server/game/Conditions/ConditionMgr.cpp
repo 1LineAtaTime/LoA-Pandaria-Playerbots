@@ -2426,8 +2426,9 @@ bool ConditionMgr::isConditionTypeValid(Condition* cond) const
                 TC_LOG_ERROR("sql.sql", "NearCreature condition has non existing creature template entry (%u), skipped", cond->ConditionValue1);
                 return false;
             }
-            if (cond->ConditionValue3)
-                TC_LOG_ERROR("sql.sql", "NearCreature condition has useless data in value3 (%u)!", cond->ConditionValue3);
+            // Value 3 selects a dead creature (1) instead of a live one (0).
+            if (cond->ConditionValue3 > 1)
+                TC_LOG_ERROR("sql.sql", "NearCreature condition has invalid dead-state selector in value3 (%u)!", cond->ConditionValue3);
             break;
         }
         case CONDITION_NEAR_GAMEOBJECT:
