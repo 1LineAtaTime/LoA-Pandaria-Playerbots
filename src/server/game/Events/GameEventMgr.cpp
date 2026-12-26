@@ -46,7 +46,7 @@ static time_t GetTimeSinceStart(GameEventData const& event, time_t now)
         tm startTime, nowTime;
         localtime_r(&event.start, &startTime);
         localtime_r(&now, &nowTime);
-        elapsed += (int(nowTime.tm_isdst > 0) - int(startTime.tm_isdst > 0)) * HOUR;
+        elapsed += time_t(int(nowTime.tm_isdst > 0) - int(startTime.tm_isdst > 0)) * HOUR; // HOUR is unsigned
     }
     return elapsed;
 }
