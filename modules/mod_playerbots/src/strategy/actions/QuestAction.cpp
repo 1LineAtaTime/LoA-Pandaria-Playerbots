@@ -489,6 +489,9 @@ bool QuestAction::AcceptQuest(Quest const* quest, ObjectGuid questGiver)
             Object* pObject = ObjectAccessor::GetObjectByTypeMask(
                 *bot, questGiver, TYPEMASK_UNIT | TYPEMASK_GAMEOBJECT | TYPEMASK_ITEM);
             bot->AddQuest(quest, pObject);
+            // Sync can bypass the session's completion check. Match shared quest acceptance.
+            if (bot->CanCompleteQuest(questId))
+                bot->CompleteQuest(questId);
         }
 
         if (bot->GetQuestStatus(questId) != QUEST_STATUS_NONE && bot->GetQuestStatus(questId) != QUEST_STATUS_REWARDED)
