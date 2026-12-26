@@ -51,6 +51,8 @@ class PetAI : public CreatureAI
 
         void SpellRequiresMovement(Unit* target, Spell* spell) override;
         void OnPetCommand(CommandStates) override;
+        // Temporary orders must not change the react state saved with the pet.
+        void SetHoldFire(bool hold) { m_holdFire = hold; }
         void JustAppeared() override { } // we will control following manually
 
     private:
@@ -81,6 +83,7 @@ class PetAI : public CreatureAI
         void RestoreLastActionIfNeed();
 
         bool m_pureCaster = false;
+        bool m_holdFire = false;
         AssistBehavior m_assist{ me };
 
         enum class LastActionType

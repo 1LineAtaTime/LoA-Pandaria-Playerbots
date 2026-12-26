@@ -107,6 +107,7 @@ bool PlayerbotAIConfig::Initialize()
     shootDistance = sConfigMgr->GetFloatDefault("AiPlayerbot.ShootDistance", 25.0f);
     healDistance = sConfigMgr->GetFloatDefault("AiPlayerbot.HealDistance", 25.0f);
     lootDistance = sConfigMgr->GetFloatDefault("AiPlayerbot.LootDistance", 15.0f);
+    fleeStopAttack = sConfigMgr->GetBoolDefault("AiPlayerbot.FleeStopAttack", false);
     fleeDistance = sConfigMgr->GetFloatDefault("AiPlayerbot.FleeDistance", 7.5f);
     aggroDistance = sConfigMgr->GetFloatDefault("AiPlayerbot.AggroDistance", 22.0f);
     tooCloseDistance = sConfigMgr->GetFloatDefault("AiPlayerbot.TooCloseDistance", 5.0f);
