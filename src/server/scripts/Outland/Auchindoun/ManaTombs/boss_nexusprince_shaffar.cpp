@@ -15,20 +15,17 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_NexusPrince_Shaffar
-SD%Complete: 80
-SDComment: Need more tuning of spell timers, it should not be as linear fight as current. Also should possibly find a better way to deal with his three initial beacons to make sure all aggro.
-SDCategory: Auchindoun, Mana Tombs
-EndScriptData */
-
 /* ContentData
 boss_nexusprince_shaffar
 npc_ethereal_beacon
+npc_ethereal_apprentice
+npc_yor
+go_shaffars_stasis_chamber
 EndContentData */
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "mana_tombs.h"
 
 enum Yells
 {
@@ -57,173 +54,121 @@ enum Spells
 enum Creatures
 {
     NPC_BEACON                      = 18431,
-    NPC_SHAFFAR                     = 18344
+    NPC_SHAFFAR                     = 18344,
+    NPC_YOR                         = 22930
 };
 
-enum Misc
+enum Events
 {
-    NR_INITIAL_BEACONS              = 3
+    EVENT_BEACON                    = 1,
+    EVENT_BOLT                      = 2,
+    EVENT_FROST_NOVA                = 3,
+    EVENT_BLINK                     = 4
 };
 
-class boss_nexusprince_shaffar : public CreatureScript
+// Where his three beacons stand before the pull. He puts them out himself, on every reset: a static spawn
+// would kill itself on a wipe and stay gone.
+Position const InitialBeaconPos[3] =
 {
-public:
-    boss_nexusprince_shaffar() : CreatureScript("boss_nexusprince_shaffar") { }
+    { -205.883f,  4.85276f, 16.8206f, 3.21254f },
+    { -196.795f,  8.37212f, 16.7753f, 3.14396f },
+    { -204.532f, 12.112f,   16.813f,  3.17066f }
+};
 
-    CreatureAI* GetAI(Creature* creature) const override
+struct boss_nexusprince_shaffar : public BossAI
+{
+    boss_nexusprince_shaffar(Creature* creature) : BossAI(creature, DATA_NEXUSPRINCE_SHAFFAR), _hasTaunted(false) { }
+
+    void Reset() override
     {
-        return new boss_nexusprince_shaffarAI(creature);
+        _Reset();
+
+        if (!me->IsAlive())
+            return;
+
+        for (Position const& pos : InitialBeaconPos)
+            me->SummonCreature(NPC_BEACON, pos, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 10000ms);
     }
 
-    struct boss_nexusprince_shaffarAI : public ScriptedAI
+    void MoveInLineOfSight(Unit* who) override
     {
-        boss_nexusprince_shaffarAI(Creature* creature) : ScriptedAI(creature), summons(me) { HasTaunted = false; }
-
-        uint32 Blink_Timer;
-        uint32 Beacon_Timer;
-        uint32 FireBall_Timer;
-        uint32 Frostbolt_Timer;
-        uint32 FrostNova_Timer;
-
-        SummonList summons;
-
-        bool HasTaunted;
-        bool CanBlink;
-
-        void Reset() override
+        if (!_hasTaunted && who->GetTypeId() == TYPEID_PLAYER && me->IsWithinDistInMap(who, 100.0f))
         {
-            Blink_Timer = 1500;
-            Beacon_Timer = 10000;
-            FireBall_Timer = 8000;
-            Frostbolt_Timer = 4000;
-            FrostNova_Timer = 15000;
-
-            CanBlink = false;
-
-            float dist = 8.0f;
-            float posX, posY, posZ, angle;
-            me->GetHomePosition(posX, posY, posZ, angle);
-
-            me->SummonCreature(NPC_BEACON, posX - dist, posY - dist, posZ, angle, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 7200000ms);
-            me->SummonCreature(NPC_BEACON, posX - dist, posY + dist, posZ, angle, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 7200000ms);
-            me->SummonCreature(NPC_BEACON, posX + dist, posY, posZ, angle, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 7200000ms);
+            _hasTaunted = true;
+            Talk(SAY_INTRO);
         }
+    }
 
-        void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
-        {
-            summons.DespawnAll();
-            ScriptedAI::EnterEvadeMode();
-        }
+    void JustEngagedWith(Unit* who) override
+    {
+        BossAI::JustEngagedWith(who);
+        Talk(SAY_AGGRO);
+        summons.DoZoneInCombat();
 
-        void MoveInLineOfSight(Unit* who) override
+        // AC's timers
+        events.ScheduleEvent(EVENT_BOLT, 4000);
+        events.ScheduleEvent(EVENT_BEACON, 10000);
+        events.ScheduleEvent(EVENT_FROST_NOVA, 15000);
+    }
 
-        {
-            if (!HasTaunted && who->GetTypeId() == TYPEID_PLAYER && me->IsWithinDistInMap(who, 100.0f))
-            {
-                Talk(SAY_INTRO);
-                HasTaunted = true;
-            }
-        }
+    void JustSummoned(Creature* summon) override
+    {
+        summons.Summon(summon);
 
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            Talk(SAY_AGGRO);
+        if (summon->GetEntry() != NPC_BEACON)
+            return;
 
-            DoZoneInCombat();
-            summons.DoZoneInCombat();
-        }
+        summon->CastSpell(summon, SPELL_ETHEREAL_BEACON_VISUAL, false);
 
-        void JustSummoned(Creature* summoned) override
-        {
-            if (summoned->GetEntry() == NPC_BEACON)
-            {
-                summoned->CastSpell(summoned, SPELL_ETHEREAL_BEACON_VISUAL, false);
+        if (me->IsInCombat())
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
+                summon->AI()->AttackStart(target);
+    }
 
-                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                    summoned->AI()->AttackStart(target);
-            }
-
-            summons.Summon(summoned);
-        }
-
-        void SummonedCreatureDespawn(Creature* summon) override
-        {
-            summons.Despawn(summon);
-        }
-
-        void KilledUnit(Unit* /*victim*/) override
-        {
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
             Talk(SAY_SLAY);
-        }
+    }
 
-        void JustDied(Unit* /*killer*/) override
+    void JustDied(Unit* killer) override
+    {
+        BossAI::JustDied(killer);
+        Talk(SAY_DEAD);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
         {
-            Talk(SAY_DEAD);
-            summons.DespawnAll();
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            if (FrostNova_Timer <= diff)
-            {
-                if (me->IsNonMeleeSpellCasted(false))
-                    me->InterruptNonMeleeSpells(true);
-
-                DoCast(me, SPELL_FROSTNOVA);
-                FrostNova_Timer  = urand(17500, 25000);
-                CanBlink = true;
-            } else FrostNova_Timer -= diff;
-
-            if (Frostbolt_Timer <= diff)
-            {
-                DoCastVictim(SPELL_FROSTBOLT);
-                Frostbolt_Timer = urand(4500, 6000);
-            } else Frostbolt_Timer -= diff;
-
-            if (FireBall_Timer <= diff)
-            {
-                DoCastVictim(SPELL_FIREBALL);
-                FireBall_Timer = urand(4500, 6000);
-            } else FireBall_Timer -= diff;
-
-            if (CanBlink)
-            {
-                if (Blink_Timer <= diff)
-                {
-                    if (me->IsNonMeleeSpellCasted(false))
-                        me->InterruptNonMeleeSpells(true);
-
-                    //expire movement, will prevent from running right back to victim after cast
-                    //(but should MoveChase be used again at a certain time or should he not move?)
-                    if (me->GetMotionMaster()->GetCurrentMovementGeneratorType() == CHASE_MOTION_TYPE)
-                        me->GetMotionMaster()->MovementExpired();
-
-                    DoCast(me, SPELL_BLINK);
-                    Blink_Timer = urand(1000, 2500);
-                    CanBlink = false;
-                } else Blink_Timer -= diff;
-            }
-
-            if (Beacon_Timer <= diff)
-            {
-                if (me->IsNonMeleeSpellCasted(false))
-                    me->InterruptNonMeleeSpells(true);
-
+            case EVENT_BEACON:
                 if (!urand(0, 3))
                     Talk(SAY_SUMMON);
 
                 DoCast(me, SPELL_ETHEREAL_BEACON, true);
-
-                Beacon_Timer = 10000;
-            } else Beacon_Timer -= diff;
-
-            DoMeleeAttackIfReady();
+                events.ScheduleEvent(EVENT_BEACON, 10000);
+                break;
+            case EVENT_BOLT:
+                DoCastVictim(urand(0, 1) ? SPELL_FROSTBOLT : SPELL_FIREBALL);
+                events.ScheduleEvent(EVENT_BOLT, urand(3000, 4000));
+                break;
+            case EVENT_FROST_NOVA:
+                // Freezes the group, then blinks away from it; no bolt in between.
+                DoCast(me, SPELL_FROSTNOVA);
+                events.DelayEvents(1500);
+                events.ScheduleEvent(EVENT_BLINK, 1500);
+                events.ScheduleEvent(EVENT_FROST_NOVA, urand(16000, 23000));
+                break;
+            case EVENT_BLINK:
+                DoCast(me, SPELL_BLINK);
+                break;
+            default:
+                break;
         }
-    };
+    }
 
+private:
+    bool _hasTaunted;
 };
 
 class npc_ethereal_beacon : public CreatureScript
@@ -367,62 +312,73 @@ public:
 enum Yor
 {
     SPELL_DOUBLE_BREATH          = 38361,
-    EVENT_DOUBLE_BREATH          = 1
+    SPELL_STOMP                  = 36405,
+
+    EVENT_DOUBLE_BREATH          = 1,
+    EVENT_STOMP                  = 2
 };
 
-class npc_yor : public CreatureScript
+struct npc_yor : public BossAI
+{
+    npc_yor(Creature* creature) : BossAI(creature, DATA_YOR) { }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        BossAI::JustEngagedWith(who);
+
+        // AC's timers
+        events.ScheduleEvent(EVENT_STOMP, urand(12000, 18000));
+        events.ScheduleEvent(EVENT_DOUBLE_BREATH, urand(25500, 30500));
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_DOUBLE_BREATH:
+                if (me->IsWithinDist(me->GetVictim(), ATTACK_DISTANCE))
+                    DoCastVictim(SPELL_DOUBLE_BREATH);
+                events.ScheduleEvent(EVENT_DOUBLE_BREATH, urand(10000, 20000));
+                break;
+            case EVENT_STOMP:
+                DoCastAOE(SPELL_STOMP);
+                events.ScheduleEvent(EVENT_STOMP, urand(14000, 24000));
+                break;
+            default:
+                break;
+        }
+    }
+};
+
+// Shaffar's Stasis Chamber (185522, heroic): opening it with Shaffar's Stasis Chamber Key or The Eye of Haramad
+// lets Yor out, once per instance.
+class go_shaffars_stasis_chamber : public GameObjectScript
 {
 public:
-    npc_yor() : CreatureScript("npc_yor") { }
+    go_shaffars_stasis_chamber() : GameObjectScript("go_shaffars_stasis_chamber") { }
 
-    struct npc_yorAI : public ScriptedAI
+    void OnLootStateChanged(GameObject* go, uint32 state, Unit* /*unit*/) override
     {
-        npc_yorAI(Creature* creature) : ScriptedAI(creature) { }
+        if (state != GO_ACTIVATED)
+            return;
 
-        void Reset() override { }
+        InstanceScript* instance = go->GetInstanceScript();
+        if (!instance || instance->GetBossState(DATA_YOR) == DONE)
+            return;
 
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            events.ScheduleEvent(EVENT_DOUBLE_BREATH, urand(6000,9000));
-        }
+        // A wipe leaves him standing here.
+        if (go->FindNearestCreature(NPC_YOR, 200.0f, true))
+            return;
 
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            events.Update(diff);
-
-            while (uint32 eventId = events.ExecuteEvent())
-            {
-                switch (eventId)
-                {
-                    case EVENT_DOUBLE_BREATH:
-                        if (me->IsWithinDist(me->GetVictim(), ATTACK_DISTANCE))
-                            DoCastVictim(SPELL_DOUBLE_BREATH);
-                        events.ScheduleEvent(EVENT_DOUBLE_BREATH, urand(6000,9000));
-                        break;
-                    default:
-                        break;
-                }
-            }
-            DoMeleeAttackIfReady();
-        }
-
-        private:
-            EventMap events;
-    };
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new npc_yorAI(creature);
+        go->SummonCreature(NPC_YOR, *go, TEMPSUMMON_MANUAL_DESPAWN);
     }
 };
 
 void AddSC_boss_nexusprince_shaffar()
 {
-    new boss_nexusprince_shaffar();
+    RegisterManaTombsCreatureAI(boss_nexusprince_shaffar);
     new npc_ethereal_beacon();
     new npc_ethereal_apprentice();
-    new npc_yor();
+    RegisterManaTombsCreatureAI(npc_yor);
+    new go_shaffars_stasis_chamber();
 }

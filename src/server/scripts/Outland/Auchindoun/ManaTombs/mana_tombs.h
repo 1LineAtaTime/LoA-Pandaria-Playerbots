@@ -31,18 +31,12 @@ enum DataTypes
     DATA_YOR                    = 3
 };
 
-enum CreatureIds
-{
-};
-
-enum GameObjectIds
-{
-};
-
 template<class AI>
 AI* GetManaTombsAI(Creature* creature)
 {
     return GetInstanceAI<AI>(creature, MTScriptName);
 }
+
+#define RegisterManaTombsCreatureAI(ai_name) RegisterCreatureAIWithFactory(ai_name, GetManaTombsAI)
 
 #endif // MANA_TOMBS_H_

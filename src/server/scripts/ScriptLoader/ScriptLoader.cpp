@@ -720,6 +720,7 @@ void AddSC_instance_auchenai_crypts();
 
 // Auchindoun - Mana Tombs
 void AddSC_boss_pandemonius();
+void AddSC_boss_tavarok();
 void AddSC_boss_nexusprince_shaffar();
 void AddSC_instance_mana_tombs();
 
@@ -1597,6 +1598,7 @@ void AddOutlandScripts()
 
     // Auchindoun - Mana Tombs
     AddSC_boss_pandemonius();
+    AddSC_boss_tavarok();
     AddSC_boss_nexusprince_shaffar();
     AddSC_instance_mana_tombs();
 
