@@ -15,253 +15,197 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: npc_anubisath_sentinel
-SD%Complete: 95
-SDComment: Shadow storm is not properly implemented in core it should only target ppl outside of melee range.
-SDCategory: Temple of Ahn'Qiraj
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
-#include "WorldPacket.h"
-
-#include "Item.h"
-#include "Player.h"
-#include "Spell.h"
-
-#include "Cell.h"
-#include "CellImpl.h"
-#include "GridNotifiers.h"
-#include "GridNotifiersImpl.h"
+#include "SpellAuraEffects.h"
+#include "SpellScript.h"
+#include "temple_of_ahnqiraj.h"
 
 enum Spells
 {
-    SPELL_MENDING_BUFF     = 2147,
+    SPELL_MENDING                       = 2147,
+    SPELL_PERIODIC_KNOCK_AWAY           = 21737,
+    SPELL_PERIODIC_MANA_BURN            = 812,
+    SPELL_MANA_BURN                     = 25779,
+    SPELL_REFLECT_ARCANE_FIRE           = 13022,
+    SPELL_REFLECT_FROST_SHADOW          = 19595,
+    SPELL_THORNS                        = 25777,
+    SPELL_PERIODIC_THUNDERCLAP          = 2834,
+    SPELL_PERIODIC_MORTAL_STRIKE        = 9347,
+    SPELL_PERIODIC_SHADOW_STORM         = 2148,
 
-    SPELL_KNOCK_BUFF       = 21737,
-    SPELL_KNOCK            = 25778,
-    SPELL_MANAB_BUFF       = 812,
-    SPELL_MANAB            = 25779,
+    SPELL_TRANSFER_POWER                = 2400,
+    SPELL_HEAL_BRETHREN                 = 26565,
+    SPELL_ENRAGE                        = 8599,
 
-    SPELL_REFLECTAF_BUFF   = 13022,
-    SPELL_REFLECTSFr_BUFF  = 19595,
-    SPELL_THORNS_BUFF      = 25777,
-
-    SPELL_THUNDER_BUFF     = 2834,
-    SPELL_THUNDER          = 8732,
-
-    SPELL_MSTRIKE_BUFF     = 9347,
-    SPELL_MSTRIKE          = 24573,
-
-    SPELL_STORM_BUFF       = 2148,
-    SPELL_STORM            = 26546
+    TALK_ENRAGE                         = 0,
+    TALK_SHARE_BUFFS                    = 1
 };
 
-class npc_anubisath_sentinel : public CreatureScript
+static uint32 const SentinelAbilities[9] =
 {
-public:
-    npc_anubisath_sentinel() : CreatureScript("npc_anubisath_sentinel") { }
+    SPELL_MENDING, SPELL_PERIODIC_KNOCK_AWAY, SPELL_PERIODIC_MANA_BURN, SPELL_REFLECT_ARCANE_FIRE, SPELL_REFLECT_FROST_SHADOW,
+    SPELL_THORNS, SPELL_PERIODIC_THUNDERCLAP, SPELL_PERIODIC_MORTAL_STRIKE, SPELL_PERIODIC_SHADOW_STORM
+};
 
-    CreatureAI* GetAI(Creature* creature) const override
+static float const SentinelPackRange = 100.0f;
+
+// 15264 - Anubisath Sentinel: every sentinel of a pack has its own ability, and hands it to the others when it dies
+struct npc_anubisath_sentinel : public ScriptedAI
+{
+    npc_anubisath_sentinel(Creature* creature) : ScriptedAI(creature), _ability(0), _enraged(false) { }
+
+    void Reset() override
     {
-        return new aqsentinelAI(creature);
+        _ability = 0;
+        _enraged = false;
+
+        // a pack that resets is complete again
+        for (ObjectGuid const& guid : _pack)
+            if (Creature* sentinel = ObjectAccessor::GetCreature(*me, guid))
+                if (me->IsAlive() && !sentinel->IsAlive())
+                    sentinel->Respawn(true);
+        _pack.clear();
     }
 
-    struct aqsentinelAI : public ScriptedAI
+    void JustEngagedWith(Unit* who) override
     {
-        uint32 ability;
-        int abselected;
+        if (!_ability)
+            StartPack(who);
 
-        void selectAbility(int asel)
+        me->AddAura(_ability, me);
+        DoZoneInCombat();
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        if (!_enraged && me->IsInCombat() && damage < me->GetHealth() && me->HealthBelowPctDamaged(50, damage))
         {
-            switch (asel)
-            {
-                case 0: ability = SPELL_MENDING_BUFF;break;
-                case 1: ability = SPELL_KNOCK_BUFF;break;
-                case 2: ability = SPELL_MANAB_BUFF;break;
-                case 3: ability = SPELL_REFLECTAF_BUFF;break;
-                case 4: ability = SPELL_REFLECTSFr_BUFF;break;
-                case 5: ability = SPELL_THORNS_BUFF;break;
-                case 6: ability = SPELL_THUNDER_BUFF;break;
-                case 7: ability = SPELL_MSTRIKE_BUFF;break;
-                case 8: ability = SPELL_STORM_BUFF;break;
-            }
+            _enraged = true;
+            DoCastSelf(SPELL_ENRAGE, true);
+            Talk(TALK_ENRAGE);
         }
+    }
 
-        aqsentinelAI(Creature* creature) : ScriptedAI(creature)
-        {
-            ClearBuddyList();
-            abselected = 0;                                     // just initialization of variable
-        }
-
-        ObjectGuid NearbyGUID[3];
-
-        void ClearBuddyList()
-        {
-            NearbyGUID[0] = NearbyGUID[1] = NearbyGUID[2] = ObjectGuid::Empty;
-        }
-
-        void AddBuddyToList(ObjectGuid CreatureGUID)
-        {
-            if (CreatureGUID == me->GetGUID())
-                return;
-
-            for (int i=0; i<3; ++i)
-            {
-                if (NearbyGUID[i] == CreatureGUID)
-                    return;
-                if (!NearbyGUID[i])
+    void JustDied(Unit* /*killer*/) override
+    {
+        bool shared = false;
+        for (ObjectGuid const& guid : _pack)
+            if (Creature* sentinel = ObjectAccessor::GetCreature(*me, guid))
+                if (sentinel->IsAlive())
                 {
-                    NearbyGUID[i] = CreatureGUID;
-                    return;
+                    shared = true;
+                    DoCast(sentinel, SPELL_HEAL_BRETHREN, true);
+                    DoCast(sentinel, SPELL_TRANSFER_POWER, true);
+                    if (_ability)
+                        sentinel->AddAura(_ability, sentinel);
                 }
-            }
+
+        if (shared)
+            Talk(TALK_SHARE_BUFFS);
+
+        // 27627, a server-side spell that 5.4.8 does not have
+        me->SummonGameObject(GO_SMALL_OBSIDIAN_CHUNK, me->GetPositionX(), me->GetPositionY(), me->GetPositionZ(), me->GetOrientation(), { }, 2 * HOUR, GO_SUMMON_TIMED_DESPAWN);
+    }
+
+    void UpdateAI(uint32 /*diff*/) override
+    {
+        if (UpdateVictim())
+            DoMeleeAttackIfReady();
+    }
+
+private:
+    void StartPack(Unit* who)
+    {
+        std::vector<uint32> abilities(std::begin(SentinelAbilities), std::end(SentinelAbilities));
+        auto pick = [&abilities]()
+        {
+            uint32 const index = urand(0, abilities.size() - 1);
+            uint32 const ability = abilities[index];
+            abilities.erase(abilities.begin() + index);
+            return ability;
+        };
+
+        std::list<Creature*> nearby;
+        me->GetCreatureListWithEntryInGrid(nearby, NPC_ANUBISATH_SENTINEL, SentinelPackRange);
+
+        std::vector<Creature*> pack;
+        pack.push_back(me);
+        for (Creature* sentinel : nearby)
+            if (sentinel != me && sentinel->IsAlive() && !sentinel->IsInCombat() && pack.size() < 9)
+                pack.push_back(sentinel);
+
+        for (Creature* sentinel : pack)
+        {
+            npc_anubisath_sentinel* ai = CAST_AI(npc_anubisath_sentinel, sentinel->AI());
+            ai->_ability = pick();
+            ai->_pack.clear();
+            for (Creature* other : pack)
+                if (other != sentinel)
+                    ai->_pack.push_back(other->GetGUID());
         }
 
-        void GiveBuddyMyList(Creature* c)
-        {
-            aqsentinelAI* cai = CAST_AI(aqsentinelAI, (c)->AI());
-            for (int i=0; i<3; ++i)
-                if (NearbyGUID[i] && NearbyGUID[i] != c->GetGUID())
-                    cai->AddBuddyToList(NearbyGUID[i]);
-            cai->AddBuddyToList(me->GetGUID());
-        }
-
-        void SendMyListToBuddies()
-        {
-            for (int i=0; i<3; ++i)
-                if (Creature* pNearby = Unit::GetCreature(*me, NearbyGUID[i]))
-                    GiveBuddyMyList(pNearby);
-        }
-
-        void CallBuddiesToAttack(Unit* who)
-        {
-            for (int i=0; i<3; ++i)
+        for (Creature* sentinel : pack)
+            if (sentinel != me)
             {
-                Creature* c = Unit::GetCreature(*me, NearbyGUID[i]);
-                if (c)
-                {
-                    if (!c->IsInCombat())
-                    {
-                        c->SetNoCallAssistance(true);
-                        if (c->AI())
-                            c->AI()->AttackStart(who);
-                    }
-                }
+                sentinel->SetNoCallAssistance(true);
+                sentinel->AI()->AttackStart(who);
             }
-        }
+    }
 
-        void AddSentinelsNear(Unit* /*nears*/)
-        {
-            std::list<Creature*> assistList;
-            me->GetCreatureListWithEntryInGrid(assistList, 15264, 70.0f);
+    uint32 _ability;
+    bool _enraged;
+    std::vector<ObjectGuid> _pack;
+};
 
-            if (assistList.empty())
-                return;
+// 9347 - Mortal Strike: strikes the victim, not the sentinel itself
+class spell_anubisath_mortal_strike : public AuraScript
+{
+    PrepareAuraScript(spell_anubisath_mortal_strike);
 
-            for (std::list<Creature*>::const_iterator iter = assistList.begin(); iter != assistList.end(); ++iter)
-                AddBuddyToList((*iter)->GetGUID());
-        }
+    void OnPeriodic(AuraEffect const* aurEff)
+    {
+        PreventDefaultAction();
+        Unit* owner = GetTarget();
+        if (Unit* victim = owner->GetVictim())
+            if (owner->IsWithinMeleeRange(victim))
+                owner->CastSpell(victim, GetSpellInfo()->Effects[aurEff->GetEffIndex()].TriggerSpell, true);
+    }
 
-        int pickAbilityRandom(bool *chosenAbilities)
-        {
-            for (int t = 0; t < 2; ++t)
-            {
-                for (int i = !t ? (rand()%9) : 0; i < 9; ++i)
-                {
-                    if (!chosenAbilities[i])
-                    {
-                        chosenAbilities[i] = true;
-                        return i;
-                    }
-                }
-            }
-            return 0;                                           // should never happen
-        }
+    void Register() override
+    {
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_anubisath_mortal_strike::OnPeriodic, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+    }
+};
 
-        void GetOtherSentinels(Unit* who)
-        {
-            bool *chosenAbilities = new bool[9];
-            memset(chosenAbilities, 0, 9*sizeof(bool));
-            selectAbility(pickAbilityRandom(chosenAbilities));
+// 812 - Periodic Mana Burn: the area spell it triggers (26626) does not exist in 5.4.8
+class spell_anubisath_mana_burn : public AuraScript
+{
+    PrepareAuraScript(spell_anubisath_mana_burn);
 
-            ClearBuddyList();
-            AddSentinelsNear(me);
-            int bli;
-            for (bli = 0; bli < 3; ++bli)
-            {
-                if (!NearbyGUID[bli])
-                    break;
+    void OnPeriodic(AuraEffect const* /*aurEff*/)
+    {
+        PreventDefaultAction();
+        Unit* owner = GetTarget();
+        if (!owner->IsInCombat())
+            return;
 
-                Creature* pNearby = Unit::GetCreature(*me, NearbyGUID[bli]);
-                if (!pNearby)
-                    break;
+        Map::PlayerList const& players = owner->GetMap()->GetPlayers();
+        for (Map::PlayerList::const_iterator itr = players.begin(); itr != players.end(); ++itr)
+            if (Player* player = itr->GetSource())
+                if (player->IsAlive() && !player->IsGameMaster() && player->GetPowerType() == POWER_MANA && owner->IsWithinDistInMap(player, 30.0f))
+                    owner->CastSpell(player, SPELL_MANA_BURN, true);
+    }
 
-                AddSentinelsNear(pNearby);
-                CAST_AI(aqsentinelAI, pNearby->AI())->gatherOthersWhenAggro = false;
-                CAST_AI(aqsentinelAI, pNearby->AI())->selectAbility(pickAbilityRandom(chosenAbilities));
-            }
-            /*if (bli < 3)
-                DoYell("I dont have enough buddies.", LANG_NEUTRAL, 0);*/
-            SendMyListToBuddies();
-            CallBuddiesToAttack(who);
-
-            delete[] chosenAbilities;
-        }
-
-        bool gatherOthersWhenAggro;
-
-        void Reset() override
-        {
-            if (!me->isDead())
-            {
-                for (int i=0; i<3; ++i)
-                {
-                    if (!NearbyGUID[i])
-                        continue;
-                    if (Creature* pNearby = Unit::GetCreature(*me, NearbyGUID[i]))
-                    {
-                        if (pNearby->isDead())
-                            pNearby->Respawn();
-                    }
-                }
-            }
-            ClearBuddyList();
-            gatherOthersWhenAggro = true;
-        }
-
-        void GainSentinelAbility(uint32 id)
-        {
-            me->AddAura(id, me);
-        }
-
-        void JustEngagedWith(Unit* who) override
-        {
-            if (gatherOthersWhenAggro)
-                GetOtherSentinels(who);
-
-            GainSentinelAbility(ability);
-            DoZoneInCombat();
-        }
-
-        void JustDied(Unit* /*killer*/) override
-        {
-            for (int ni=0; ni<3; ++ni)
-            {
-                Creature* sent = Unit::GetCreature(*me, NearbyGUID[ni]);
-                if (!sent)
-                    continue;
-                if (sent->isDead())
-                    continue;
-                sent->ModifyHealth(int32(sent->CountPctFromMaxHealth(50)));
-                CAST_AI(aqsentinelAI, sent->AI())->GainSentinelAbility(ability);
-            }
-        }
-    };
+    void Register() override
+    {
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_anubisath_mana_burn::OnPeriodic, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+    }
 };
 
 void AddSC_npc_anubisath_sentinel()
 {
-    new npc_anubisath_sentinel();
+    RegisterCreatureAI(npc_anubisath_sentinel);
+    RegisterSpellScript(spell_anubisath_mortal_strike);
+    RegisterSpellScript(spell_anubisath_mana_burn);
 }

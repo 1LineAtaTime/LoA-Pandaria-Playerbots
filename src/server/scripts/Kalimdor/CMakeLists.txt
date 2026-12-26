@@ -110,6 +110,7 @@ set(scripts_STAT_SRCS
   Kalimdor/TempleOfAhnQiraj/boss_twinemperors.cpp
   Kalimdor/TempleOfAhnQiraj/boss_sartura.cpp
   Kalimdor/TempleOfAhnQiraj/boss_cthun.cpp
+  Kalimdor/TempleOfAhnQiraj/temple_of_ahnqiraj.cpp
   Kalimdor/TempleOfAhnQiraj/temple_of_ahnqiraj.h
   Kalimdor/TempleOfAhnQiraj/boss_skeram.cpp
   Kalimdor/TempleOfAhnQiraj/boss_ouro.cpp

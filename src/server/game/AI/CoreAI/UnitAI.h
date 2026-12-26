@@ -328,6 +328,9 @@ class TC_GAME_API UnitAI
         // for attack reaction use AttackedBy called for not DOT damage in Unit::DealDamage also
         virtual void DamageTaken(Unit* /*attacker*/, uint32& /*damage*/) { }
 
+        // Called for a melee swing (no spell or ability) that lands, right before its DamageTaken
+        virtual void MeleeDamageTaken(Unit* /*attacker*/) { }
+
         // Called when the creature receives heal
         virtual void HealReceived(Unit* /*done_by*/, uint32& /*addhealth*/) { }
 

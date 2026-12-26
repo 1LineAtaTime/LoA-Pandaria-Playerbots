@@ -1351,6 +1351,16 @@ DBC.EnforceItemAttributes = 1
 AccountInstancesPerHour = 5
 
 #
+#   TempleOfAhnQiraj.Viscidus.ScaleHitsToRaidSize
+#        Description: Viscidus freezes after 200 frost hits and bursts after 150 melee swings within 15 seconds, numbers
+#                     made for 40 players. With this option a smaller raid needs proportionally fewer hits, down to a
+#                     quarter for 10 players. Beyond AzerothCore.
+#        Default:     0 - (Disabled, always the full numbers)
+#                     1 - (Enabled)
+
+TempleOfAhnQiraj.Viscidus.ScaleHitsToRaidSize = 0
+
+#
 #   BirthdayTime
 #        Description: Set to date of project's birth in UNIX time. By default the date when TrinityCore was started (Thu Oct 2, 2008)
 #        Default:     1222964635

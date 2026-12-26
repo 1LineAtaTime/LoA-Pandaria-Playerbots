@@ -15,36 +15,35 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include "Config.h"
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
-#include "SpellInfo.h"
 #include "temple_of_ahnqiraj.h"
 
 enum Spells
 {
     SPELL_POISON_SHOCK          = 25993,
     SPELL_POISONBOLT_VOLLEY     = 25991,
-    SPELL_TOXIN                 = 26575,
+    SPELL_SUMMON_TOXIN_SLIME    = 26584,
     SPELL_VISCIDUS_SLOWED       = 26034,
     SPELL_VISCIDUS_SLOWED_MORE  = 26036,
     SPELL_VISCIDUS_FREEZE       = 25937,
     SPELL_REJOIN_VISCIDUS       = 25896,
-    SPELL_VISCIDUS_EXPLODE      = 25938,
-    SPELL_VISCIDUS_SUICIDE      = 26003,
-    SPELL_VISCIDUS_SHRINKS      = 25893,                   // Removed from client, in world.spell_dbc
 
-    SPELL_MEMBRANE_VISCIDUS     = 25994,                   // damage reduction spell - removed from DBC
-    SPELL_VISCIDUS_WEAKNESS     = 25926,                   // aura which procs at damage - should trigger the slow spells - removed from DBC
-    SPELL_VISCIDUS_GROWS        = 25897,                   // removed from DBC
-    SPELL_SUMMON_GLOBS          = 25885,                   // summons npc 15667 using spells from 25865 to 25884; All spells have target coords - removed from DBC
-    SPELL_VISCIDUS_TELEPORT     = 25904,                   // removed from DBC
+    // Toxic Slime, Poison Cloud
+    SPELL_TOXIN                 = 25989,
+    SPELL_TOXIC_VAPORS          = 25786
 };
 
 enum Events
 {
     EVENT_POISONBOLT_VOLLEY     = 1,
     EVENT_POISON_SHOCK          = 2,
-    EVENT_RESET_PHASE           = 3
+    EVENT_TOXIN                 = 3,
+    EVENT_RESET_PHASE           = 4,
+    EVENT_SPAWN_GLOBS           = 5,
+    EVENT_DISSOLVE              = 6,
+    EVENT_COUNT_GLOBS           = 7
 };
 
 enum Phases
@@ -59,12 +58,12 @@ enum Emotes
     EMOTE_SLOW                  = 0,
     EMOTE_FREEZE                = 1,
     EMOTE_FROZEN                = 2,
-
     EMOTE_CRACK                 = 3,
     EMOTE_SHATTER               = 4,
     EMOTE_EXPLODE               = 5
 };
 
+// see HitsNeeded
 enum HitCounter
 {
     HITCOUNTER_SLOW             = 100,
@@ -73,235 +72,374 @@ enum HitCounter
 
     HITCOUNTER_CRACK            = 50,
     HITCOUNTER_SHATTER          = 100,
-    HITCOUNTER_EXPLODE          = 150,
+    HITCOUNTER_EXPLODE          = 150
 };
 
-enum MovePoints
+enum Misc
 {
-    ROOM_CENTER                 = 1
+    ROOM_CENTER                 = 1,
+    MAX_GLOB_SPAWN              = 20,
+    SPELL_SUMMON_GLOB_FIRST     = 25865  // ... 25884, one for each of the 20 spots along the walls
 };
 
-Position const ViscidusCoord = { -7992.36f, 908.19f, -52.62f, 1.68f }; /// @todo Visci isn't in room middle
-float const RoomRadius = 40.0f; /// @todo Not sure if its correct
+static Position const RoomCenter = { -7992.36f, 908.19f, -52.62f, 1.68f };
+static Position const ResetPoint = { -7992.0f, 1041.0f, -23.84f, 0.0f };
 
-class boss_viscidus : public CreatureScript
+// 15299 - Viscidus. Frost spells freeze him, melee hits shatter him: he bursts into one glob for every 5% of his
+// health. Each glob that makes it to the middle of the room gives him 5% back. He only dies if he bursts at 5% or less.
+struct boss_viscidus : public BossAI
 {
-    public:
-        boss_viscidus() : CreatureScript("boss_viscidus") { }
+    boss_viscidus(Creature* creature) : BossAI(creature, DATA_VISCIDUS), _hits(0), _phase(PHASE_FROST), _globs(0), _meleeSwing(false), _scaleHits(false) { }
 
-        struct boss_viscidusAI : public BossAI
+    void Reset() override
+    {
+        _Reset();
+        SoftReset();
+        me->LowerPlayerDamageReq(me->GetMaxHealth());
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        BossAI::JustEngagedWith(who);
+        _scaleHits = sConfigMgr->GetBoolDefault("TempleOfAhnQiraj.Viscidus.ScaleHitsToRaidSize", false);
+        ScheduleSpells();
+    }
+
+    // comes right before the DamageTaken of the same swing
+    void MeleeDamageTaken(Unit* /*attacker*/) override
+    {
+        _meleeSwing = true;
+    }
+
+    void DamageTaken(Unit* attacker, uint32& damage) override
+    {
+        bool const meleeSwing = _meleeSwing;
+        _meleeSwing = false;
+
+        // only the burst below can kill him
+        if (me->HealthBelowPct(5) || damage >= me->GetHealth())
+            damage = 0;
+
+        // only plain melee swings crack him, no spells or abilities
+        if (_phase != PHASE_MELEE || !attacker || !meleeSwing)
+            return;
+
+        ++_hits;
+        if (_hits >= HitsNeeded(HITCOUNTER_EXPLODE))
         {
-            boss_viscidusAI(Creature* creature) : BossAI(creature, DATA_VISCIDUS) { }
+            _phase = PHASE_GLOB; // no more counting, whatever happens next
+            Talk(EMOTE_EXPLODE);
 
-            void Reset() override
+            if (me->GetHealthPct() <= 5.0f)
             {
-                _Reset();
-                _hitcounter = 0;
-                _phase = PHASE_FROST;
+                damage = 0;
+                attacker->Kill(me);
+                return;
             }
 
-            void DamageTaken(Unit* attacker, uint32& /*damage*/) override
+            events.Reset();
+            me->RemoveAurasDueToSpell(SPELL_VISCIDUS_FREEZE);
+            me->SetReactState(REACT_PASSIVE);
+            me->SetControlled(true, UNIT_STATE_ROOT);
+            me->AttackStop();
+            me->InterruptNonMeleeSpells(false);
+            me->HandleEmoteCommand(EMOTE_ONESHOT_FLYDEATH);
+            events.ScheduleEvent(EVENT_SPAWN_GLOBS, 2500);
+            events.ScheduleEvent(EVENT_DISSOLVE, 3000);
+        }
+        else if (_hits == HitsNeeded(HITCOUNTER_SHATTER))
+            Talk(EMOTE_SHATTER);
+        else if (_hits == HitsNeeded(HITCOUNTER_CRACK))
+            Talk(EMOTE_CRACK);
+    }
+
+    void SpellHit(Unit* caster, SpellInfo const* spellInfo) override
+    {
+        if (_phase != PHASE_FROST || caster == me || !(GetHitSchool(caster, spellInfo) & SPELL_SCHOOL_MASK_FROST))
+            return;
+
+        ++_hits;
+        if (_hits >= HitsNeeded(HITCOUNTER_FREEZE))
+        {
+            _hits = 0;
+            _phase = PHASE_MELEE;
+            Talk(EMOTE_FROZEN);
+            me->RemoveAurasDueToSpell(SPELL_VISCIDUS_SLOWED_MORE);
+            me->InterruptNonMeleeSpells(false);
+            DoCastSelf(SPELL_VISCIDUS_FREEZE, true);
+            events.RescheduleEvent(EVENT_RESET_PHASE, 15000);
+        }
+        else if (_hits == HitsNeeded(HITCOUNTER_SLOW_MORE))
+        {
+            Talk(EMOTE_FREEZE);
+            me->RemoveAurasDueToSpell(SPELL_VISCIDUS_SLOWED);
+            DoCastSelf(SPELL_VISCIDUS_SLOWED_MORE, true);
+        }
+        else if (_hits == HitsNeeded(HITCOUNTER_SLOW))
+        {
+            Talk(EMOTE_SLOW);
+            DoCastSelf(SPELL_VISCIDUS_SLOWED, true);
+        }
+    }
+
+    void JustSummoned(Creature* summon) override
+    {
+        summons.Summon(summon);
+    }
+
+    void SummonedCreatureDies(Creature* summon, Unit* killer) override
+    {
+        if (summon->GetEntry() != NPC_GLOB_OF_VISCIDUS || _phase == PHASE_MELEE || !_globs || !me->IsAlive())
+            return;
+
+        // a glob that rejoins him kills itself
+        if (killer == summon)
+        {
+            me->SetVisible(true);
+            me->ModifyHealth(int32(me->CountPctFromMaxHealth(5)));
+        }
+
+        // Viscidus grows with every glob that is dealt with
+        --_globs;
+        me->SetObjectScale(_fullScale * (1.0f - 0.03f * _globs));
+
+        if (!_globs)
+            Reform();
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        if (me->GetExactDist2d(&ResetPoint) <= 10.0f)
+        {
+            EnterEvadeMode(EVADE_REASON_BOUNDARY);
+            return;
+        }
+
+        events.Update(diff);
+
+        while (uint32 eventId = events.ExecuteEvent())
+        {
+            switch (eventId)
             {
-                if (_phase != PHASE_MELEE)
-                    return;
-
-                ++_hitcounter;
-
-                if (attacker->HasUnitState(UNIT_STATE_MELEE_ATTACKING) && _hitcounter >= HITCOUNTER_EXPLODE)
-                {
-                    Talk(EMOTE_EXPLODE);
-                    events.Reset();
-                    _phase = PHASE_GLOB;
-                    DoCast(me, SPELL_VISCIDUS_EXPLODE);
-                    me->SetVisible(false);
-                    me->RemoveAura(SPELL_TOXIN);
-                    me->RemoveAura(SPELL_VISCIDUS_FREEZE);
-
-                    uint8 NumGlobes = me->GetHealthPct() / 5.0f;
-                    for (uint8 i = 0; i < NumGlobes; ++i)
+                case EVENT_POISONBOLT_VOLLEY:
+                    DoCastAOE(SPELL_POISONBOLT_VOLLEY);
+                    events.ScheduleEvent(EVENT_POISONBOLT_VOLLEY, urand(10000, 15000));
+                    break;
+                case EVENT_POISON_SHOCK:
+                    DoCastAOE(SPELL_POISON_SHOCK);
+                    events.ScheduleEvent(EVENT_POISON_SHOCK, urand(7000, 12000));
+                    break;
+                case EVENT_TOXIN:
+                    // the summon behind this spell (26577) does not exist in 5.4.8
+                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
                     {
-                        float Angle = i * 2 * M_PI / NumGlobes;
-                        float X = ViscidusCoord.GetPositionX() + std::cos(Angle) * RoomRadius;
-                        float Y = ViscidusCoord.GetPositionY() + std::sin(Angle) * RoomRadius;
-                        float Z = -35.0f;
-
-                        if (TempSummon* Glob = me->SummonCreature(NPC_GLOB_OF_VISCIDUS, X, Y, Z))
-                        {
-                            Glob->UpdateAllowedPositionZ(X, Y, Z);
-                            Glob->NearTeleportTo(X, Y, Z, 0.0f);
-                            Glob->GetMotionMaster()->MovePoint(ROOM_CENTER, ViscidusCoord);
-                        }
+                        DoCast(target, SPELL_SUMMON_TOXIN_SLIME, true);
+                        me->SummonCreature(NPC_TOXIC_SLIME, *target, TEMPSUMMON_TIMED_DESPAWN, 60s);
                     }
-                }
-                else if (_hitcounter == HITCOUNTER_SHATTER)
-                    Talk(EMOTE_SHATTER);
-                else if (_hitcounter == HITCOUNTER_CRACK)
-                    Talk(EMOTE_CRACK);
-            }
-
-            void SpellHit(Unit* /*caster*/, SpellInfo const* spell) override
-            {
-                if ((spell->GetSchoolMask() & SPELL_SCHOOL_MASK_FROST) && _phase == PHASE_FROST && me->GetHealthPct() > 5.0f)
-                {
-                    ++_hitcounter;
-
-                    if (_hitcounter >= HITCOUNTER_FREEZE)
-                    {
-                        _hitcounter = 0;
-                        Talk(EMOTE_FROZEN);
-                        _phase = PHASE_MELEE;
-                        DoCast(me, SPELL_VISCIDUS_FREEZE);
-                        me->RemoveAura(SPELL_VISCIDUS_SLOWED_MORE);
-                        events.ScheduleEvent(EVENT_RESET_PHASE, 15000);
-                    }
-                    else if (_hitcounter >= HITCOUNTER_SLOW_MORE)
-                    {
-                        Talk(EMOTE_FREEZE);
-                        me->RemoveAura(SPELL_VISCIDUS_SLOWED);
-                        DoCast(me, SPELL_VISCIDUS_SLOWED_MORE);
-                    }
-                    else if (_hitcounter >= HITCOUNTER_SLOW)
-                    {
-                        Talk(EMOTE_SLOW);
-                        DoCast(me, SPELL_VISCIDUS_SLOWED);
-                    }
-                }
-            }
-
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                _JustEngagedWith();
-                events.Reset();
-                InitSpells();
-            }
-
-            void InitSpells()
-            {
-                DoCast(me, SPELL_TOXIN);
-                events.ScheduleEvent(EVENT_POISONBOLT_VOLLEY, urand(10000, 15000));
-                events.ScheduleEvent(EVENT_POISON_SHOCK, urand(7000, 12000));
-            }
-
-            void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
-            {
-                summons.DespawnAll();
-                ScriptedAI::EnterEvadeMode();
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                DoCast(me, SPELL_VISCIDUS_SUICIDE);
-                _JustDied();
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (!UpdateVictim())
-                    return;
-
-                if (_phase == PHASE_GLOB && summons.empty())
-                {
-                    DoResetThreat();
-                    me->NearTeleportTo(ViscidusCoord.GetPositionX(),
-                        ViscidusCoord.GetPositionY(),
-                        ViscidusCoord.GetPositionZ(),
-                        ViscidusCoord.GetOrientation());
-
-                    _hitcounter = 0;
+                    events.ScheduleEvent(EVENT_TOXIN, urand(15000, 20000));
+                    break;
+                case EVENT_RESET_PHASE:
+                    _hits = 0;
                     _phase = PHASE_FROST;
-                    InitSpells();
-                    me->SetVisible(true);
-                }
-
-                events.Update(diff);
-
-                while (uint32 eventId = events.ExecuteEvent())
+                    me->RemoveAurasDueToSpell(SPELL_VISCIDUS_FREEZE);
+                    break;
+                case EVENT_SPAWN_GLOBS:
                 {
-                    switch (eventId)
-                    {
-                        case EVENT_POISONBOLT_VOLLEY:
-                            DoCast(me, SPELL_POISONBOLT_VOLLEY);
-                            events.ScheduleEvent(EVENT_POISONBOLT_VOLLEY, urand(10000, 15000));
-                            break;
-                        case EVENT_POISON_SHOCK:
-                            DoCast(me, SPELL_POISON_SHOCK);
-                            events.ScheduleEvent(EVENT_POISON_SHOCK, urand(7000, 12000));
-                            break;
-                        case EVENT_RESET_PHASE:
-                            _hitcounter = 0;
-                            _phase = PHASE_FROST;
-                            break;
-                        default:
-                            break;
-                    }
+                    uint32 const count = std::min<uint32>(MAX_GLOB_SPAWN, uint32(me->GetHealthPct() / 5.0f));
+                    for (uint32 i = 0; i < count; ++i)
+                        DoCastSelf(SPELL_SUMMON_GLOB_FIRST + i, true);
+                    // they fly to their spots first and only appear there
+                    _globs = count;
+                    events.ScheduleEvent(EVENT_COUNT_GLOBS, 8000);
+                    break;
                 }
-
-                if (_phase != PHASE_GLOB)
-                    DoMeleeAttackIfReady();
+                case EVENT_COUNT_GLOBS:
+                {
+                    // in case one of them never made it
+                    if (!_globs)
+                        break;
+                    uint32 alive = 0;
+                    for (ObjectGuid const& guid : summons)
+                        if (Creature* glob = ObjectAccessor::GetCreature(*me, guid))
+                            if (glob->GetEntry() == NPC_GLOB_OF_VISCIDUS && glob->IsAlive())
+                                ++alive;
+                    _globs = alive;
+                    if (!_globs)
+                        Reform();
+                    break;
+                }
+                case EVENT_DISSOLVE:
+                    if (!_globs)
+                    {
+                        Reform();
+                        break;
+                    }
+                    me->SetVisible(false);
+                    me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
+                    me->SetHealth(me->CountPctFromMaxHealth(1));
+                    me->SetObjectScale(_fullScale * (1.0f - 0.03f * _globs));
+                    me->NearTeleportTo(RoomCenter.GetPositionX(), RoomCenter.GetPositionY(), RoomCenter.GetPositionZ(), RoomCenter.GetOrientation());
+                    DoResetThreat();
+                    break;
+                default:
+                    break;
             }
-
-        private:
-            uint8 _hitcounter;
-            Phases _phase;
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new boss_viscidusAI(creature);
         }
+
+        if (_phase == PHASE_FROST && me->GetReactState() == REACT_AGGRESSIVE)
+            DoMeleeAttackIfReady();
+    }
+
+private:
+    void ScheduleSpells()
+    {
+        events.RescheduleEvent(EVENT_TOXIN, urand(15000, 20000));
+        events.RescheduleEvent(EVENT_POISONBOLT_VOLLEY, urand(10000, 15000));
+        events.RescheduleEvent(EVENT_POISON_SHOCK, urand(7000, 12000));
+    }
+
+    void Reform()
+    {
+        SoftReset();
+        ScheduleSpells();
+        me->LowerPlayerDamageReq(me->GetMaxHealth());
+        // everybody on the threat list went offline while he could not be attacked: this brings them back, or he evades
+        if (Unit* target = me->GetThreatManager().GetCurrentVictim())
+            AttackStart(target);
+    }
+
+    void SoftReset()
+    {
+        if (!_fullScale)
+            _fullScale = me->GetFloatValue(OBJECT_FIELD_SCALE);
+
+        _hits = 0;
+        _globs = 0;
+        _phase = PHASE_FROST;
+        me->SetObjectScale(_fullScale);
+        me->SetVisible(true);
+        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
+        me->SetControlled(false, UNIT_STATE_ROOT);
+        me->SetReactState(REACT_AGGRESSIVE);
+    }
+
+    // The numbers are made for 40 players: 150 melee hits within the 15 seconds of the freeze. With
+    // TempleOfAhnQiraj.Viscidus.ScaleHitsToRaidSize a smaller raid needs proportionally fewer, down to a quarter.
+    uint32 HitsNeeded(uint32 base) const
+    {
+        if (!_scaleHits)
+            return base;
+
+        uint32 players = 0;
+        Map::PlayerList const& list = me->GetMap()->GetPlayers();
+        for (Map::PlayerList::const_iterator itr = list.begin(); itr != list.end(); ++itr)
+            if (Player* player = itr->GetSource())
+                if (!player->IsGameMaster())
+                    ++players;
+
+        return base * std::min<uint32>(40, std::max<uint32>(10, players)) / 40;
+    }
+
+    // a wand hits with the school of the wand
+    static uint32 GetHitSchool(Unit* caster, SpellInfo const* spellInfo)
+    {
+        if (spellInfo->EquippedItemClass == ITEM_CLASS_WEAPON && spellInfo->EquippedItemSubClassMask & (1 << ITEM_SUBCLASS_WEAPON_WAND))
+            if (Player* player = caster->ToPlayer())
+                if (Item* wand = player->GetWeaponForAttack(RANGED_ATTACK))
+                    return 1 << wand->GetTemplate()->DamageType;
+
+        return spellInfo->GetSchoolMask();
+    }
+
+    uint32 _hits;
+    uint8 _phase;
+    uint32 _globs;
+    bool _meleeSwing;
+    bool _scaleHits;
+    float _fullScale = 0.0f;
 };
 
-class npc_glob_of_viscidus : public CreatureScript
+// 15667 - Glob of Viscidus
+struct boss_glob_of_viscidus : public ScriptedAI
 {
-    public:
-        npc_glob_of_viscidus() : CreatureScript("boss_glob_of_viscidus") { }
+    boss_glob_of_viscidus(Creature* creature) : ScriptedAI(creature)
+    {
+        me->SetReactState(REACT_PASSIVE);
 
-        struct npc_glob_of_viscidusAI : public ScriptedAI
+        _scheduler.Schedule(2400ms, [this](TaskContext context)
         {
-            npc_glob_of_viscidusAI(Creature* creature) : ScriptedAI(creature) { }
+            float const topSpeed = me->GetSpeedRate(MOVE_RUN) + 0.2142855f * 4;
+            me->GetMotionMaster()->MovePoint(ROOM_CENTER, RoomCenter);
 
-            void JustDied(Unit* /*killer*/) override
+            context.Schedule(1s, [this, topSpeed](TaskContext speedUp)
             {
-                InstanceScript* Instance = me->GetInstanceScript();
-                if (!Instance)
-                    return;
+                me->SetSpeed(MOVE_RUN, std::min(topSpeed, me->GetSpeedRate(MOVE_RUN) + 0.2142855f));
+                speedUp.Repeat(1s);
+            });
+        });
+    }
 
-                if (Creature* Viscidus = me->GetMap()->GetCreature(Instance->GetGuidData(DATA_VISCIDUS)))
-                {
-                    if (BossAI* ViscidusAI = dynamic_cast<BossAI*>(Viscidus->GetAI()))
-                        ViscidusAI->SummonedCreatureDespawn(me);
+    void MovementInform(uint32 type, uint32 id) override
+    {
+        if (type != POINT_MOTION_TYPE || id != ROOM_CENTER || !me->IsAlive())
+            return;
 
-                    if (Viscidus->IsAlive() && Viscidus->GetHealthPct() < 5.0f)
-                    {
-                        Viscidus->SetVisible(true);
-                        Viscidus->GetVictim()->Kill(Viscidus);
-                    }
-                    else
-                    {
-                        Viscidus->SetHealth(Viscidus->GetHealth() - Viscidus->GetMaxHealth() / 20);
-                        Viscidus->CastSpell(Viscidus, SPELL_VISCIDUS_SHRINKS);
-                    }
-                }
-            }
+        DoCastSelf(SPELL_REJOIN_VISCIDUS, true);
+        me->Kill(me);
+        me->DespawnOrUnsummon(500);
+    }
 
-            void MovementInform(uint32 /*type*/, uint32 id) override
+    void EnterEvadeMode(EvadeReason /*why*/) override { }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
+    }
+
+private:
+    TaskScheduler _scheduler;
+};
+
+// 15925 - Toxic Slime, 15933 - Poison Cloud (left behind by Lord Kri)
+// Both carry Toxin (26575) on WotLK, which is meant to trigger 25989 every 10 seconds but never does here.
+struct npc_toxic_slime : public ScriptedAI
+{
+    npc_toxic_slime(Creature* creature) : ScriptedAI(creature)
+    {
+        SetCombatMovement(false);
+        me->SetReactState(REACT_PASSIVE);
+
+        if (me->GetEntry() == NPC_POISON_CLOUD)
+            _scheduler.Schedule(500ms, [this](TaskContext /*context*/)
             {
-                if (id == ROOM_CENTER)
-                {
-                    DoCast(me, SPELL_REJOIN_VISCIDUS);
-                    ((TempSummon*)me)->UnSummon();
-                }
-            }
-        };
+                DoCastSelf(SPELL_TOXIC_VAPORS, true);
+            });
 
-        CreatureAI* GetAI(Creature* creature) const override
+        _scheduler.Schedule(10s, [this](TaskContext context)
         {
-            return new npc_glob_of_viscidusAI(creature);
-        }
+            // it only targets players: with himself as target the cast is refused, without one it lands under him
+            me->CastSpell((Unit*)nullptr, SPELL_TOXIN, true);
+            context.Repeat(10s);
+        });
+    }
+
+    void EnterEvadeMode(EvadeReason /*why*/) override { }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
+    }
+
+private:
+    TaskScheduler _scheduler;
 };
 
 void AddSC_boss_viscidus()
 {
-    new boss_viscidus();
-    new npc_glob_of_viscidus();
+    RegisterCreatureAI(boss_viscidus);
+    RegisterCreatureAI(boss_glob_of_viscidus);
+    RegisterCreatureAI(npc_toxic_slime);
 }

@@ -430,6 +430,7 @@ void AddSC_boss_huhuran();
 void AddSC_bug_trio();
 void AddSC_boss_sartura();
 void AddSC_boss_skeram();
+void AddSC_temple_of_ahnqiraj();
 void AddSC_boss_twinemperors();
 void AddSC_boss_ouro();
 void AddSC_npc_anubisath_sentinel();
@@ -1489,6 +1490,7 @@ void AddKalimdorScripts()
     AddSC_bug_trio();
     AddSC_boss_sartura();
     AddSC_boss_skeram();
+    AddSC_temple_of_ahnqiraj();
     AddSC_boss_twinemperors();
     AddSC_boss_ouro();
     AddSC_npc_anubisath_sentinel();

@@ -33,8 +33,7 @@ enum Spells
     SPELL_ARCANE_EXPLOSION      = 26192,
     SPELL_EARTH_SHOCK           = 26194,
     SPELL_TRUE_FULFILLMENT      = 785,
-    SPELL_INITIALIZE_IMAGE      = 3730,
-    SPELL_SUMMON_IMAGES         = 747
+    SPELL_BIRTH                 = 34115
 };
 
 enum Events
@@ -42,202 +41,224 @@ enum Events
     EVENT_ARCANE_EXPLOSION      = 1,
     EVENT_FULLFILMENT           = 2,
     EVENT_BLINK                 = 3,
-    EVENT_EARTH_SHOCK           = 4
+    EVENT_EARTH_SHOCK           = 4,
+    EVENT_TELEPORT              = 5
 };
 
-uint32 const BlinkSpells[3] = { 4801, 8195, 20449 };
+static uint32 const BlinkSpells[3] = { 4801, 8195, 20449 };
 
-class boss_skeram : public CreatureScript
+// 15263 - The Prophet Skeram, and the images he splits into at 75%, 50% and 25%
+struct boss_skeram : public BossAI
 {
-    public:
-        boss_skeram() : CreatureScript("boss_skeram") { }
+    boss_skeram(Creature* creature) : BossAI(creature, DATA_SKERAM), _nextSplit(75.0f) { }
 
-        struct boss_skeramAI : public BossAI
-        {
-            boss_skeramAI(Creature* creature) : BossAI(creature, DATA_SKERAM) { }
-
-            void Reset() override
-            {
-                _flag = 0;
-                _hpct = 75.0f;
-                me->SetVisible(true);
-            }
-
-            void KilledUnit(Unit* /*victim*/) override
-            {
-                Talk(SAY_SLAY);
-            }
-
-            void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
-            {
-                ScriptedAI::EnterEvadeMode();
-                if (me->IsSummon())
-                    ((TempSummon*)me)->UnSummon();
-            }
-
-            void JustSummoned(Creature* creature) override
-            {
-                // Shift the boss and images (Get it? *Shift*?)
-                uint8 rand = 0;
-                if (_flag != 0)
-                {
-                    while (_flag & (1 << rand))
-                        rand = urand(0, 2);
-                    DoCast(me, BlinkSpells[rand]);
-                    _flag |= (1 << rand);
-                    _flag |= (1 << 7);
-                }
-
-                while (_flag & (1 << rand))
-                    rand = urand(0, 2);
-                creature->CastSpell(creature, BlinkSpells[rand]);
-                _flag |= (1 << rand);
-
-                if (_flag & (1 << 7))
-                    _flag = 0;
-
-                if (Unit* Target = SelectTarget(SELECT_TARGET_RANDOM))
-                    creature->AI()->AttackStart(Target);
-
-                float ImageHealthPct;
-
-                if (me->GetHealthPct() < 25.0f)
-                    ImageHealthPct = 0.50f;
-                else if (me->GetHealthPct() < 50.0f)
-                    ImageHealthPct = 0.20f;
-                else
-                    ImageHealthPct = 0.10f;
-
-                creature->SetMaxHealth(me->GetMaxHealth() * ImageHealthPct);
-                creature->SetHealth(creature->GetMaxHealth() * (me->GetHealthPct() / 100.0f));
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                if (!me->IsSummon())
-                {
-                    Talk(SAY_DEATH);
-                    _JustDied();
-                }
-                else
-                    me->RemoveCorpse();
-            }
-
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                _JustEngagedWith();
-                events.Reset();
-
-                events.ScheduleEvent(EVENT_ARCANE_EXPLOSION, urand(6000, 12000));
-                events.ScheduleEvent(EVENT_FULLFILMENT, 15000);
-                events.ScheduleEvent(EVENT_BLINK, urand(30000, 45000));
-                events.ScheduleEvent(EVENT_EARTH_SHOCK, 2000);
-
-                Talk(SAY_AGGRO);
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (!UpdateVictim())
-                    return;
-
-                events.Update(diff);
-
-                while (uint32 eventId = events.ExecuteEvent())
-                {
-                    switch (eventId)
-                    {
-                        case EVENT_ARCANE_EXPLOSION:
-                            DoCastAOE(SPELL_ARCANE_EXPLOSION, true);
-                            events.ScheduleEvent(EVENT_ARCANE_EXPLOSION, urand(8000, 18000));
-                            break;
-                        case EVENT_FULLFILMENT:
-                            /// @todo For some weird reason boss does not cast this
-                            // Spell actually works, tested in duel
-                            DoCast(SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true), SPELL_TRUE_FULFILLMENT, true);
-                            events.ScheduleEvent(EVENT_FULLFILMENT, urand(20000, 30000));
-                            break;
-                        case EVENT_BLINK:
-                            DoCast(me, BlinkSpells[urand(0, 2)]);
-                            DoResetThreat();
-                            me->SetVisible(true);
-                            events.ScheduleEvent(EVENT_BLINK, urand(10000, 30000));
-                            break;
-                        case EVENT_EARTH_SHOCK:
-                            DoCastVictim(SPELL_EARTH_SHOCK);
-                            events.ScheduleEvent(EVENT_EARTH_SHOCK, 2000);
-                            break;
-                    }
-                }
-
-                if (!me->IsSummon() && me->GetHealthPct() < _hpct)
-                {
-                    DoCast(me, SPELL_SUMMON_IMAGES);
-                    Talk(SAY_SPLIT);
-                    _hpct -= 25.0f;
-                    me->SetVisible(false);
-                    events.RescheduleEvent(EVENT_BLINK, 2000);
-                }
-
-                if (me->IsWithinMeleeRange(me->GetVictim()))
-                {
-                    events.RescheduleEvent(EVENT_EARTH_SHOCK, 2000);
-                    DoMeleeAttackIfReady();
-                }
-            }
-
-        private:
-            float _hpct;
-            uint8 _flag;
-        };
-
-    CreatureAI* GetAI(Creature* creature) const override
+    void Reset() override
     {
-        return new boss_skeramAI(creature);
+        if (!me->IsSummon())
+            _Reset();
+        else
+            events.Reset();
+
+        _nextSplit = 75.0f;
+        // an image is summoned inactive and wakes up in Shuffle
+        if (!me->IsSummon())
+            SetInactive(me, false);
     }
-};
 
-class PlayerOrPetCheck
-{
-    public:
-        bool operator()(WorldObject* object) const
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER && !me->IsSummon())
+            Talk(SAY_SLAY);
+    }
+
+    void EnterEvadeMode(EvadeReason why) override
+    {
+        if (me->IsSummon())
+            me->DespawnOrUnsummon();
+        else
+            BossAI::EnterEvadeMode(why);
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        events.Reset();
+        events.ScheduleEvent(EVENT_ARCANE_EXPLOSION, urand(6000, 12000));
+        events.ScheduleEvent(EVENT_FULLFILMENT, 15000);
+        events.ScheduleEvent(EVENT_BLINK, urand(30000, 45000));
+        events.ScheduleEvent(EVENT_EARTH_SHOCK, 1200);
+
+        if (!me->IsSummon())
         {
-            if (object->GetTypeId() != TYPEID_PLAYER)
-                if (!object->ToCreature()->IsPet())
-                    return true;
-
-            return false;
+            BossAI::JustEngagedWith(who);
+            Talk(SAY_AGGRO);
         }
-};
+    }
 
-class spell_skeram_arcane_explosion : public SpellScriptLoader
-{
-    public:
-        spell_skeram_arcane_explosion() : SpellScriptLoader("spell_skeram_arcane_explosion") { }
-
-        class spell_skeram_arcane_explosion_SpellScript : public SpellScript
+    void JustDied(Unit* /*killer*/) override
+    {
+        if (me->IsSummon())
         {
-            PrepareSpellScript(spell_skeram_arcane_explosion_SpellScript);
+            me->DespawnOrUnsummon(1000);
+            return;
+        }
 
-            void FilterTargets(std::list<WorldObject*>& targets)
+        _JustDied();
+        Talk(SAY_DEATH);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        // an image waits for the shuffle
+        if (me->IsSummon() && me->HasReactState(REACT_PASSIVE))
+            return;
+
+        events.Update(diff);
+
+        if (!me->IsSummon() && me->GetHealthPct() < _nextSplit)
+        {
+            _nextSplit -= 25.0f;
+            Split();
+            return;
+        }
+
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        while (uint32 eventId = events.ExecuteEvent())
+        {
+            switch (eventId)
             {
-                targets.remove_if(PlayerOrPetCheck());
+                case EVENT_ARCANE_EXPLOSION:
+                    DoCastAOE(SPELL_ARCANE_EXPLOSION);
+                    events.ScheduleEvent(EVENT_ARCANE_EXPLOSION, urand(8000, 18000));
+                    break;
+                case EVENT_FULLFILMENT:
+                    if (Unit* target = SelectTarget(SELECT_TARGET_NEAREST, 1, 0.0f, true))
+                        DoCast(target, SPELL_TRUE_FULFILLMENT);
+                    events.ScheduleEvent(EVENT_FULLFILMENT, urand(20000, 30000));
+                    break;
+                case EVENT_BLINK:
+                    DoCastSelf(BlinkSpells[urand(0, 2)]);
+                    DoResetThreat();
+                    events.ScheduleEvent(EVENT_BLINK, urand(10000, 30000));
+                    break;
+                case EVENT_EARTH_SHOCK:
+                    // only for a victim that keeps out of his reach
+                    if (Unit* victim = me->GetVictim())
+                        if (!me->IsWithinMeleeRange(victim))
+                            DoCast(victim, SPELL_EARTH_SHOCK);
+                    events.ScheduleEvent(EVENT_EARTH_SHOCK, 1200);
+                    break;
+                case EVENT_TELEPORT:
+                    Shuffle();
+                    break;
+                default:
+                    break;
             }
 
-            void Register() override
-            {
-                OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_skeram_arcane_explosion_SpellScript::FilterTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ENEMY);
-            }
-        };
-
-        SpellScript* GetSpellScript() const override
-        {
-            return new spell_skeram_arcane_explosion_SpellScript();
+            if (me->HasUnitState(UNIT_STATE_CASTING))
+                return;
         }
+
+        if (me->HasReactState(REACT_AGGRESSIVE))
+            DoMeleeAttackIfReady();
+    }
+
+private:
+    static void SetInactive(Creature* creature, bool inactive)
+    {
+        creature->SetReactState(inactive ? REACT_PASSIVE : REACT_AGGRESSIVE);
+        creature->SetControlled(inactive, UNIT_STATE_ROOT);
+        if (inactive)
+            creature->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+        else
+        {
+            creature->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+            // everybody on the threat list went offline with the flags: this brings them back, or he evades
+            creature->GetThreatManager().GetCurrentVictim();
+        }
+    }
+
+    // Summon Images (747) brings out a level 90 namesake (71276) in 5.4.8, so the images are summoned here
+    void Split()
+    {
+        Talk(SAY_SPLIT);
+        me->InterruptNonMeleeSpells(false);
+        SetInactive(me, true);
+
+        float const healthPct = me->GetHealthPct();
+        float const share = healthPct < 25.0f ? 0.5f : (healthPct < 50.0f ? 0.2f : 0.1f);
+
+        _images.clear();
+        for (uint8 i = 0; i < 2; ++i)
+        {
+            Creature* image = me->SummonCreature(NPC_SKERAM, *me, TEMPSUMMON_MANUAL_DESPAWN);
+            if (!image)
+                continue;
+
+            image->SetMaxHealth(uint32(me->GetMaxHealth() * share));
+            image->SetHealth(std::max<uint32>(1, uint32(image->GetMaxHealth() * healthPct / 100.0f)));
+            image->CastSpell(image, SPELL_BIRTH, true);
+            SetInactive(image, true);
+            _images.push_back(image->GetGUID());
+        }
+
+        events.RescheduleEvent(EVENT_TELEPORT, 2000);
+        events.RescheduleEvent(EVENT_BLINK, urand(12000, 32000));
+    }
+
+    // Boss and images each end up on another of the three platforms
+    void Shuffle()
+    {
+        std::vector<uint32> spots(std::begin(BlinkSpells), std::end(BlinkSpells));
+        std::swap(spots[0], spots[urand(0, 2)]);
+        if (urand(0, 1))
+            std::swap(spots[1], spots[2]);
+
+        SetInactive(me, false);
+        DoCastSelf(spots[0], true);
+
+        uint8 spot = 1;
+        for (ObjectGuid const& guid : _images)
+            if (Creature* image = ObjectAccessor::GetCreature(*me, guid))
+            {
+                SetInactive(image, false);
+                image->CastSpell(image, spots[spot++], true);
+                image->SetInCombatWithZone();
+            }
+
+        DoResetThreat();
+    }
+
+    float _nextSplit;
+    std::vector<ObjectGuid> _images;
+};
+
+// 26192 - Arcane Explosion
+class spell_skeram_arcane_explosion : public SpellScript
+{
+    PrepareSpellScript(spell_skeram_arcane_explosion);
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        targets.remove_if([](WorldObject* object)
+        {
+            Unit* unit = object->ToUnit();
+            return !unit || (unit->GetTypeId() != TYPEID_PLAYER && !unit->IsPet());
+        });
+    }
+
+    void Register() override
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_skeram_arcane_explosion::FilterTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ENEMY);
+    }
 };
 
 void AddSC_boss_skeram()
 {
-    new boss_skeram();
-    new spell_skeram_arcane_explosion();
+    RegisterCreatureAI(boss_skeram);
+    RegisterSpellScript(spell_skeram_arcane_explosion);
 }
