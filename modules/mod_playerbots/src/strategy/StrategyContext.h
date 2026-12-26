@@ -33,6 +33,7 @@
 #include "TravelStrategy.h"  // #269 (AC StrategyContext.h:54)
 #include "DebugStrategy.h"   // #611 (AC StrategyContext.h:25)
 #include "NonCombatStrategy.h"
+#include "OptionalStrategies.h"
 #include "CollisionStrategy.h"  // #271 (AC NonCombatStrategy.h:23-31)
 #include "PullStrategy.h"
 #include "QuestStrategies.h"
@@ -101,6 +102,17 @@ public:
 
         creators["tank face"] = &StrategyContext::tank_face;
         creators["threat"] = &StrategyContext::threat;
+
+        // AC Ai/Base/StrategyContext.h. Registered for explicit selection only.
+        creators["passive"] = &StrategyContext::passive;
+        creators["aggressive"] = &StrategyContext::aggressive;
+        creators["ready check"] = &StrategyContext::ready_check;
+        creators["kite"] = &StrategyContext::kite;
+        creators["focus"] = &StrategyContext::focus;
+        creators["tell target"] = &StrategyContext::tell_target;
+        creators["return"] = &StrategyContext::_return;
+        creators["sit"] = &StrategyContext::sit;
+
         // AC parity (#141 item 5): "wait for attack" - opt-in, toggled the same way any
         // other named strategy is (ChangeStrategyAction). No bot has it on by default.
         creators["wait for attack"] = &StrategyContext::wait_for_attack;
@@ -215,6 +227,14 @@ private:
 
     static Strategy* tank_face(PlayerbotAI* botAI) { return new TankFaceStrategy(botAI); }
     static Strategy* threat(PlayerbotAI* botAI) { return new ThreatStrategy(botAI); }
+    static Strategy* passive(PlayerbotAI* botAI) { return new PassiveStrategy(botAI); }
+    static Strategy* aggressive(PlayerbotAI* botAI) { return new AggressiveStrategy(botAI); }
+    static Strategy* ready_check(PlayerbotAI* botAI) { return new ReadyCheckStrategy(botAI); }
+    static Strategy* kite(PlayerbotAI* botAI) { return new KiteStrategy(botAI); }
+    static Strategy* focus(PlayerbotAI* botAI) { return new FocusStrategy(botAI); }
+    static Strategy* tell_target(PlayerbotAI* botAI) { return new TellTargetStrategy(botAI); }
+    static Strategy* _return(PlayerbotAI* botAI) { return new ReturnStrategy(botAI); }
+    static Strategy* sit(PlayerbotAI* botAI) { return new SitStrategy(botAI); }
     static Strategy* wait_for_attack(PlayerbotAI* botAI) { return new WaitForAttackStrategy(botAI); }
     static Strategy* pvp(PlayerbotAI* botAI) { return new AttackEnemyPlayersStrategy(botAI); }
     static Strategy* rpg(PlayerbotAI* botAI) { return new RpgStrategy(botAI); }

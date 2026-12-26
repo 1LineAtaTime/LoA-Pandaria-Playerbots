@@ -9,6 +9,45 @@
 #include <cmath>
 #include <unordered_map>
 
+// AC Ai/Base/Value/AggressiveTargetValue.cpp. Use the same 5.5 yd
+// vertical cutoff as the AC-compatible grind target below.
+Unit* AggressiveTargetValue::Calculate()
+{
+    Player* master = GetMaster();
+    if (master && (master == bot || !master->IsInMap(bot) || master->IsBeingTeleported() ||
+        !GET_PLAYERBOT_AI(master) || bot->InBattleground() || !botAI->HasStrategy("follow", BOT_STATE_NON_COMBAT)))
+        master = nullptr;
+
+    float const range = sPlayerbotAIConfig->aggroDistance;
+    float closest = range;
+    Unit* result = nullptr;
+    for (ObjectGuid guid : AI_VALUE_REF(GuidVector, "possible targets"))
+    {
+        Unit* unit = botAI->GetUnit(guid);
+        if (!unit || !unit->IsAlive() || !unit->IsInWorld() || unit->IsDuringRemoveFromWorld())
+            continue;
+
+        if (Creature* creature = unit->ToCreature())
+            if (!creature->GetCreatureTemplate()->lootid && bot->GetReactionTo(creature) >= REP_NEUTRAL)
+                continue;
+
+        if (!bot->IsHostileTo(unit) && unit->GetNpcFlags() != UNIT_NPC_FLAG_NONE)
+            continue;
+        if (std::abs(bot->GetPositionZ() - unit->GetPositionZ()) > 5.5f)
+            continue;
+        if (master && sServerFacade->GetDistance2d(master, unit) > range)
+            continue;
+
+        float const distance = bot->GetDistance(unit);
+        if (distance > range || (result && distance >= closest) || !bot->IsWithinLOSInMap(unit))
+            continue;
+
+        closest = distance;
+        result = unit;
+    }
+    return result;
+}
+
 Unit* GrindTargetValue::Calculate()
 {
     uint32 memberCount = 1;
@@ -279,7 +318,7 @@ uint32 GrindTargetValue::GetTargetingPlayerCount(Unit* unit)
         if (!member || !member->IsAlive() || member == bot)
             continue;
 
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(member);
+        auto botAI = GET_PLAYERBOT_AI(member);
         if ((botAI && *botAI->GetAiObjectContext()->GetValue<Unit*>("current target") == unit) ||
             (!botAI && member->GetTarget() == unit->GetGUID()))
             ++count;

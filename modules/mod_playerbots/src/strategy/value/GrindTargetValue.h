@@ -6,6 +6,14 @@
 class PlayerbotAI;
 class Unit;
 
+// AC distinguishes the nearest eligible target from the scored grind target.
+class AggressiveTargetValue : public TargetValue
+{
+public:
+    AggressiveTargetValue(PlayerbotAI* botAI) : TargetValue(botAI, "aggressive target") {}
+    Unit* Calculate() override;
+};
+
 class GrindTargetValue : public TargetValue
 {
 public:
