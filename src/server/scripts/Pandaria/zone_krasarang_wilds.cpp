@@ -3208,8 +3208,85 @@ private:
     bool _rolling = false;
 };
 
+// At Crane Wing Refuge the same guardian ends all three quests and offers their successor.
+namespace
+{
+    enum CraneWingRefuge
+    {
+        ZONE_KRASARANG_WILDS       = 6134,
+        QUEST_SHA_CAN_AWE          = 30271,
+        QUEST_STRIKING_THE_RAIN    = 30272,
+        QUEST_AHEAD_ON_THE_WAY     = 30695,
+        QUEST_HOUSE_OF_RED_CRANE   = 30273,
+        SPELL_SUMMON_ANDUIN        = 114640,
+        NPC_ANDUIN_GUARDIAN        = 59608
+    };
+
+    void UpdateCraneWingGuardian(Player* player, uint32 zone)
+    {
+        if (!player->IsInWorld())
+            return;
+
+        bool needed = zone == ZONE_KRASARANG_WILDS &&
+            player->GetQuestStatus(QUEST_SHA_CAN_AWE) != QUEST_STATUS_NONE &&
+            player->GetQuestStatus(QUEST_STRIKING_THE_RAIN) != QUEST_STATUS_NONE &&
+            player->GetQuestStatus(QUEST_AHEAD_ON_THE_WAY) != QUEST_STATUS_NONE &&
+            player->GetQuestStatus(QUEST_HOUSE_OF_RED_CRANE) == QUEST_STATUS_NONE;
+
+        // Spell 114640 uses summon properties 2919. Never replace a different quest companion.
+        Creature* guardian = ObjectAccessor::GetCreature(*player, player->m_SummonSlot[SUMMON_SLOT_QUEST]);
+        if (!needed)
+        {
+            player->RemoveAurasDueToSpell(SPELL_SUMMON_ANDUIN);
+            if (guardian && guardian->GetEntry() == NPC_ANDUIN_GUARDIAN)
+                guardian->DespawnOrUnsummon(1);
+            return;
+        }
+
+        if (guardian)
+            return;
+
+        // The aura can survive logout, but the temporary guardian does not.
+        player->RemoveAurasDueToSpell(SPELL_SUMMON_ANDUIN);
+        player->CastSpell(player, SPELL_SUMMON_ANDUIN, true);
+        if (Creature* anduin = ObjectAccessor::GetCreature(*player, player->m_SummonSlot[SUMMON_SLOT_QUEST]))
+            if (anduin->GetEntry() == NPC_ANDUIN_GUARDIAN)
+                anduin->SetPrivateObjectOwner(player->GetGUID());
+    }
+}
+
+class quest_crane_wing_refuge : public QuestScript
+{
+public:
+    quest_crane_wing_refuge() : QuestScript("quest_crane_wing_refuge") { }
+
+    void OnQuestStatusChange(Player* player, Quest const* /*quest*/, QuestStatus /*oldStatus*/, QuestStatus /*newStatus*/) override
+    {
+        UpdateCraneWingGuardian(player, player->GetZoneId());
+    }
+};
+
+class player_crane_wing_refuge : public PlayerScript
+{
+public:
+    player_crane_wing_refuge() : PlayerScript("player_crane_wing_refuge") { }
+
+    void OnLogin(Player* player) override
+    {
+        OnUpdateZone(player, player->GetZoneId(), 0);
+    }
+
+    void OnUpdateZone(Player* player, uint32 zone, uint32 /*area*/) override
+    {
+        if (zone == ZONE_KRASARANG_WILDS || player->HasAura(SPELL_SUMMON_ANDUIN))
+            UpdateCraneWingGuardian(player, zone);
+    }
+};
+
 void AddSC_krasarang_wilds()
 {
+    new quest_crane_wing_refuge();
+    new player_crane_wing_refuge();
     new creature_script<npc_rolling_yi_mo>("npc_rolling_yi_mo");
     new npc_arness_the_scale();
     new npc_torik_ethis();
