@@ -15,203 +15,224 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-Name: Boss_Shirrak_the_dead_watcher
-%Complete: 80
-Comment: InhibitMagic should stack slower far from the boss, proper Visual for Focus Fire, heroic implemented
-Category: Auchindoun, Auchenai Crypts
-EndScriptData */
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "ObjectAccessor.h"
+#include "SpellScript.h"
+#include "SpellAuras.h"
+#include "SpellAuraEffects.h"
 #include "Player.h"
+#include "auchenai_crypts.h"
 
 enum Spells
 {
-    SPELL_INHIBITMAGIC          = 32264,
-    SPELL_ATTRACTMAGIC          = 32265,
-    SPELL_CARNIVOROUSBITE       = 36383,
-
+    SPELL_INHIBIT_MAGIC         = 32264,
+    SPELL_ATTRACT_MAGIC         = 32265,
+    SPELL_CARNIVOROUS_BITE      = 36383,
+    SPELL_CARNIVOROUS_BITE_H    = 39382,
+    SPELL_FOCUS_FIRE_VISUAL     = 32286,
+    SPELL_FOCUS_FIRE            = 32300,
     SPELL_FIERY_BLAST           = 32302,
+    SPELL_FIERY_BLAST_H         = 38382,
 
-    SPELL_FOCUS_FIRE_VISUAL     = 42075 //need to find better visual
+    // Phantasmal Possessor
+    SPELL_POSSESS_INSTANT       = 32830,
+    SPELL_POSSESS_CHANNELED     = 33401
 };
 
-enum Say
+enum Events
 {
-    EMOTE_FOCUSED               = 0
+    EVENT_INHIBIT_MAGIC         = 1,
+    EVENT_ATTRACT_MAGIC         = 2,
+    EVENT_CARNIVOROUS_BITE      = 3,
+    EVENT_FOCUS_FIRE            = 4,
+    EVENT_FOCUS_FIRE_HIT        = 5,
+    EVENT_FOCUS_FIRE_END        = 6
 };
 
-enum Creatures
+enum Misc
 {
-    NPC_FOCUS_FIRE            = 18374
+    EMOTE_FOCUSED               = 0,
+    NPC_FOCUS_FIRE              = 18374,
+    MAP_AUCHENAI_CRYPTS         = 558
 };
 
-class boss_shirrak_the_dead_watcher : public CreatureScript
+struct boss_shirrak_the_dead_watcher : public BossAI
 {
-public:
-    boss_shirrak_the_dead_watcher() : CreatureScript("boss_shirrak_the_dead_watcher") { }
+    boss_shirrak_the_dead_watcher(Creature* creature) : BossAI(creature, DATA_SHIRRAK_THE_DEAD_WATCHER) { }
 
-    CreatureAI* GetAI(Creature* creature) const override
+    void Reset() override
     {
-        return new boss_shirrak_the_dead_watcherAI(creature);
+        _Reset();
+        _focusGUID = ObjectGuid::Empty;
+        me->SetControlled(false, UNIT_STATE_ROOT);
     }
 
-    struct boss_shirrak_the_dead_watcherAI : public ScriptedAI
+    void EnterEvadeMode(EvadeReason why) override
     {
-        boss_shirrak_the_dead_watcherAI(Creature* creature) : ScriptedAI(creature)
+        // he stands still while he focuses someone: free him before he walks home
+        me->SetControlled(false, UNIT_STATE_ROOT);
+        BossAI::EnterEvadeMode(why);
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        BossAI::JustEngagedWith(who);
+
+        // AC's timers
+        events.ScheduleEvent(EVENT_INHIBIT_MAGIC, 1);
+        events.ScheduleEvent(EVENT_CARNIVOROUS_BITE, 10000);
+        events.ScheduleEvent(EVENT_FOCUS_FIRE, 17000);
+        events.ScheduleEvent(EVENT_ATTRACT_MAGIC, 28000);
+    }
+
+    void JustSummoned(Creature* summon) override
+    {
+        summons.Summon(summon);
+        if (summon->GetEntry() == NPC_FOCUS_FIRE)
+            summon->CastSpell(summon, SPELL_FOCUS_FIRE_VISUAL, true);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
         {
+            case EVENT_INHIBIT_MAGIC:
+                InhibitMagic();
+                events.ScheduleEvent(EVENT_INHIBIT_MAGIC, 3000);
+                break;
+            case EVENT_ATTRACT_MAGIC:
+                DoCast(me, SPELL_ATTRACT_MAGIC);
+                // he bites whoever he just pulled in
+                events.RescheduleEvent(EVENT_CARNIVOROUS_BITE, 1500);
+                events.ScheduleEvent(EVENT_ATTRACT_MAGIC, 30000);
+                break;
+            case EVENT_CARNIVOROUS_BITE:
+                DoCast(me, DUNGEON_MODE<uint32>(SPELL_CARNIVOROUS_BITE, SPELL_CARNIVOROUS_BITE_H));
+                events.ScheduleEvent(EVENT_CARNIVOROUS_BITE, 10000);
+                break;
+            case EVENT_FOCUS_FIRE:
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 60.0f, true))
+                {
+                    if (Creature* flare = me->SummonCreature(NPC_FOCUS_FIRE, target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), 0.0f, TEMPSUMMON_TIMED_DESPAWN, 7000ms))
+                    {
+                        _focusGUID = flare->GetGUID();
+                        Talk(EMOTE_FOCUSED, target);
+                        me->SetControlled(true, UNIT_STATE_ROOT);
+                        // three seconds to walk out of it, then three hits on that spot
+                        events.ScheduleEvent(EVENT_FOCUS_FIRE_HIT, 3000);
+                        events.ScheduleEvent(EVENT_FOCUS_FIRE_HIT, 3500);
+                        events.ScheduleEvent(EVENT_FOCUS_FIRE_HIT, 4000);
+                        events.ScheduleEvent(EVENT_FOCUS_FIRE_END, 5000);
+                    }
+                }
+                events.ScheduleEvent(EVENT_FOCUS_FIRE, urand(15000, 20000));
+                break;
+            case EVENT_FOCUS_FIRE_HIT:
+                if (Creature* flare = ObjectAccessor::GetCreature(*me, _focusGUID))
+                {
+                    me->CastSpell(flare, SPELL_FOCUS_FIRE, true);
+                    flare->CastSpell(flare, DUNGEON_MODE<uint32>(SPELL_FIERY_BLAST, SPELL_FIERY_BLAST_H), true);
+                }
+                break;
+            case EVENT_FOCUS_FIRE_END:
+                me->SetControlled(false, UNIT_STATE_ROOT);
+                break;
+            default:
+                break;
         }
+    }
 
-        uint32 Inhibitmagic_Timer;
-        uint32 Attractmagic_Timer;
-        uint32 Carnivorousbite_Timer;
-        uint32 FocusFire_Timer;
-
-        ObjectGuid FocusedTargetGUID;
-
-        void Reset() override
+    private:
+        // The closer to him, the slower the casting: 4 stacks within 15 yd, 3 within 25, 2 within 35, 1 within 45
+        void InhibitMagic()
         {
-            Inhibitmagic_Timer = 0;
-            Attractmagic_Timer = 28000;
-            Carnivorousbite_Timer = 10000;
-            FocusFire_Timer = 17000;
-            FocusedTargetGUID = ObjectGuid::Empty;
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        { }
-
-        void JustSummoned(Creature* summoned) override
-        {
-            if (summoned && summoned->GetEntry() == NPC_FOCUS_FIRE)
+            Map::PlayerList const& players = me->GetMap()->GetPlayers();
+            for (Map::PlayerList::const_iterator itr = players.begin(); itr != players.end(); ++itr)
             {
-                summoned->CastSpell(summoned, SPELL_FOCUS_FIRE_VISUAL, false);
-                summoned->SetFaction(me->GetFaction());
-                summoned->SetLevel(me->GetLevel());
-                summoned->AddUnitState(UNIT_STATE_ROOT);
+                Player* player = itr->GetSource();
+                if (!player)
+                    continue;
 
-                if (Unit* pFocusedTarget = Unit::GetUnit(*me, FocusedTargetGUID))
-                    summoned->AI()->AttackStart(pFocusedTarget);
+                float const dist = me->GetDistance(player);
+                if (!player->IsAlive() || dist >= 45.0f)
+                {
+                    player->RemoveAurasDueToSpell(SPELL_INHIBIT_MAGIC);
+                    continue;
+                }
+
+                Aura* aura = player->GetAura(SPELL_INHIBIT_MAGIC);
+                if (aura)
+                    aura->RefreshDuration();
+                else
+                    aura = me->AddAura(SPELL_INHIBIT_MAGIC, player);
+
+                if (aura)
+                    aura->SetStackAmount(dist < 15.0f ? 4 : dist < 25.0f ? 3 : dist < 35.0f ? 2 : 1);
             }
         }
 
-        void UpdateAI(uint32 diff) override
-        {
-            //Inhibitmagic_Timer
-            if (Inhibitmagic_Timer <= diff)
-            {
-                float dist;
-                Map* map = me->GetMap();
-                Map::PlayerList const &PlayerList = map->GetPlayers();
-                for (Map::PlayerList::const_iterator i = PlayerList.begin(); i != PlayerList.end(); ++i)
-                    if (Player* i_pl = i->GetSource())
-                        if (i_pl->IsAlive() && (dist = i_pl->IsWithinDist(me, 45)))
-                        {
-                            i_pl->RemoveAurasDueToSpell(SPELL_INHIBITMAGIC);
-                            me->AddAura(SPELL_INHIBITMAGIC, i_pl);
-                            if (dist < 35)
-                                me->AddAura(SPELL_INHIBITMAGIC, i_pl);
-                            if (dist < 25)
-                                me->AddAura(SPELL_INHIBITMAGIC, i_pl);
-                            if (dist < 15)
-                                me->AddAura(SPELL_INHIBITMAGIC, i_pl);
-                        }
-                Inhibitmagic_Timer = 3000+(rand()%1000);
-            } else Inhibitmagic_Timer -= diff;
-
-            //Return since we have no target
-            if (!UpdateVictim())
-                return;
-
-            //Attractmagic_Timer
-            if (Attractmagic_Timer <= diff)
-            {
-                DoCast(me, SPELL_ATTRACTMAGIC);
-                Attractmagic_Timer = 30000;
-                Carnivorousbite_Timer = 1500;
-            } else Attractmagic_Timer -= diff;
-
-            //Carnivorousbite_Timer
-            if (Carnivorousbite_Timer <= diff)
-            {
-                DoCast(me, SPELL_CARNIVOROUSBITE);
-                Carnivorousbite_Timer = 10000;
-            } else Carnivorousbite_Timer -= diff;
-
-            //FocusFire_Timer
-            if (FocusFire_Timer <= diff)
-            {
-                // Summon Focus Fire & Emote
-                Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1);
-                if (target && target->GetTypeId() == TYPEID_PLAYER && target->IsAlive())
-                {
-                    FocusedTargetGUID = target->GetGUID();
-                    me->SummonCreature(NPC_FOCUS_FIRE, target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), 0, TEMPSUMMON_TIMED_DESPAWN, 5500ms);
-                    Talk(EMOTE_FOCUSED, target);
-                }
-                FocusFire_Timer = 15000+(rand()%5000);
-            } else FocusFire_Timer -= diff;
-
-            DoMeleeAttackIfReady();
-        }
-    };
-
+        ObjectGuid _focusGUID;
 };
 
-class npc_focus_fire : public CreatureScript
+// 33401 - Possess (Phantasmal Possessor): the channel holds the player, and once it runs its course the ghost
+// takes the player over
+class spell_auchenai_possess_channel : public AuraScript
 {
-public:
-    npc_focus_fire() : CreatureScript("npc_focus_fire") { }
+    PrepareAuraScript(spell_auchenai_possess_channel);
 
-    CreatureAI* GetAI(Creature* creature) const override
+    void OnRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
     {
-        return new npc_focus_fireAI(creature);
+        if (GetTargetApplication()->GetRemoveMode() != AURA_REMOVE_BY_EXPIRE)
+            return;
+
+        if (Unit* caster = GetCaster())
+            if (Unit* target = GetTarget())
+                caster->CastSpell(target, SPELL_POSSESS_INSTANT, true);
     }
 
-    struct npc_focus_fireAI : public ScriptedAI
+    void Register() override
     {
-        npc_focus_fireAI(Creature* creature) : ScriptedAI(creature)
-        {
-        }
+        OnEffectRemove += AuraEffectRemoveFn(spell_auchenai_possess_channel::OnRemove, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL, AURA_EFFECT_HANDLE_REAL);
+    }
+};
 
-        uint32 FieryBlast_Timer;
-        bool fiery1, fiery2;
+// 32830 - Possess: a possessed player beaten down to half health comes back to his senses
+class spell_auchenai_possess : public AuraScript
+{
+    PrepareAuraScript(spell_auchenai_possess);
 
-        void Reset() override
-        {
-            FieryBlast_Timer = 3000+(rand()%1000);
-            fiery1 = fiery2 = true;
-        }
+    // Kael'thas uses the same spell for his mind control
+    bool Load() override
+    {
+        Unit* caster = GetCaster();
+        return caster && caster->GetMapId() == MAP_AUCHENAI_CRYPTS;
+    }
 
-        void JustEngagedWith(Unit* /*who*/) override
-        { }
+    void CalcPeriodic(AuraEffect const* /*aurEff*/, bool& isPeriodic, int32& amplitude)
+    {
+        isPeriodic = true;
+        amplitude = 2000;
+    }
 
-        void UpdateAI(uint32 diff) override
-        {
-            //Return since we have no target
-            if (!UpdateVictim())
-                return;
+    void Update(AuraEffect* /*aurEff*/)
+    {
+        if (Unit* owner = GetUnitOwner())
+            if (owner->GetHealthPct() <= 50.0f)
+                SetDuration(0);
+    }
 
-            //FieryBlast_Timer
-            if (fiery2 && FieryBlast_Timer <= diff)
-            {
-                DoCast(me, SPELL_FIERY_BLAST);
-
-                if (fiery1) fiery1 = false;
-                else if (fiery2) fiery2 = false;
-
-                FieryBlast_Timer = 1000;
-            } else FieryBlast_Timer -= diff;
-
-            DoMeleeAttackIfReady();
-        }
-    };
-
+    void Register() override
+    {
+        DoEffectCalcPeriodic += AuraEffectCalcPeriodicFn(spell_auchenai_possess::CalcPeriodic, EFFECT_0, SPELL_AURA_MOD_CHARM);
+        OnEffectUpdatePeriodic += AuraEffectUpdatePeriodicFn(spell_auchenai_possess::Update, EFFECT_0, SPELL_AURA_MOD_CHARM);
+    }
 };
 
 void AddSC_boss_shirrak_the_dead_watcher()
 {
-    new boss_shirrak_the_dead_watcher();
-    new npc_focus_fire();
+    RegisterAuchenaiCryptsCreatureAI(boss_shirrak_the_dead_watcher);
+    new aura_script<spell_auchenai_possess_channel>("spell_auchenai_possess_channel");
+    new aura_script<spell_auchenai_possess>("spell_auchenai_possess");
 }

@@ -15,24 +15,33 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_Exarch_Maladaar
-SD%Complete: 95
-SDComment: Most of event implemented, some adjustments to timers remain and possibly make some better code for switching his dark side in to better "images" of player.
-SDCategory: Auchindoun, Auchenai Crypts
-EndScriptData */
-
-/* ContentData
-npc_stolen_soul
-boss_exarch_maladaar
-npc_avatar_of_martyred
-EndContentData */
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "ObjectAccessor.h"
+#include "Player.h"
+#include "auchenai_crypts.h"
+
+enum Text
+{
+    SAY_INTRO                   = 0,
+    SAY_SUMMON                  = 1,
+    SAY_AGGRO                   = 2,
+    SAY_ROAR                    = 3,
+    SAY_SLAY                    = 4,
+    SAY_DEATH                   = 5
+};
 
 enum Spells
 {
+    // Exarch Maladaar
+    SPELL_RIBBON_OF_SOULS       = 32422,
+    SPELL_SOUL_SCREAM           = 32421,
+    SPELL_STOLEN_SOUL           = 32346,
+    SPELL_STOLEN_SOUL_VISUAL    = 32395,
+    SPELL_SUMMON_AVATAR         = 32424,
+
+    // Stolen Soul
     SPELL_MOONFIRE              = 37328,
     SPELL_FIREBALL              = 37329,
     SPELL_MIND_FLAY             = 37330,
@@ -42,310 +51,272 @@ enum Spells
     SPELL_MORTAL_STRIKE         = 37335,
     SPELL_FREEZING_TRAP         = 37368,
     SPELL_HAMMER_OF_JUSTICE     = 37369,
+    SPELL_PLAGUE_STRIKE         = 58839,
 
-    // Avatar of Martyred
+    // Avatar of the Martyred
+    SPELL_AV_PHASE_IN           = 33422,
     SPELL_AV_MORTAL_STRIKE      = 16856,
     SPELL_AV_SUNDER_ARMOR       = 16145
 };
 
-class npc_stolen_soul : public CreatureScript
+enum Creatures
 {
-public:
-    npc_stolen_soul() : CreatureScript("npc_stolen_soul") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new npc_stolen_soulAI(creature);
-    }
-
-    struct npc_stolen_soulAI : public ScriptedAI
-    {
-        npc_stolen_soulAI(Creature* creature) : ScriptedAI(creature) { }
-
-        uint8 myClass;
-        uint32 Class_Timer;
-
-        void Reset() override
-        {
-            Class_Timer = 1000;
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        { }
-
-        void SetMyClass(uint8 myclass)
-        {
-            myClass = myclass;
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            if (Class_Timer <= diff)
-            {
-                switch (myClass)
-                {
-                    case CLASS_WARRIOR:
-                        DoCastVictim(SPELL_MORTAL_STRIKE);
-                        Class_Timer = 6000;
-                        break;
-                    case CLASS_PALADIN:
-                        DoCastVictim(SPELL_HAMMER_OF_JUSTICE);
-                        Class_Timer = 6000;
-                        break;
-                    case CLASS_HUNTER:
-                        DoCastVictim(SPELL_FREEZING_TRAP);
-                        Class_Timer = 20000;
-                        break;
-                    case CLASS_ROGUE:
-                        DoCastVictim(SPELL_HEMORRHAGE);
-                        Class_Timer = 10000;
-                        break;
-                    case CLASS_PRIEST:
-                        DoCastVictim(SPELL_MIND_FLAY);
-                        Class_Timer = 5000;
-                        break;
-                    case CLASS_SHAMAN:
-                        DoCastVictim(SPELL_FROSTSHOCK);
-                        Class_Timer = 8000;
-                        break;
-                    case CLASS_MAGE:
-                        DoCastVictim(SPELL_FIREBALL);
-                        Class_Timer = 5000;
-                        break;
-                    case CLASS_WARLOCK:
-                        DoCastVictim(SPELL_CURSE_OF_AGONY);
-                        Class_Timer = 20000;
-                        break;
-                    case CLASS_DRUID:
-                        DoCastVictim(SPELL_MOONFIRE);
-                        Class_Timer = 10000;
-                        break;
-                }
-            } else Class_Timer -= diff;
-
-            DoMeleeAttackIfReady();
-        }
-    };
-
+    NPC_STOLEN_SOUL             = 18441,
+    NPC_AVATAR_OF_MARTYRED      = 18478,
+    NPC_DORE                    = 19412
 };
 
-enum ExarchMaladaar
+enum Events
 {
-    SAY_INTRO                   = 0,
-    SAY_SUMMON                  = 1,
-    SAY_AGGRO                   = 2,
-    SAY_ROAR                    = 3,
-    SAY_SLAY                    = 4,
-    SAY_DEATH                   = 5,
-
-    SPELL_RIBBON_OF_SOULS       = 32422,
-    SPELL_SOUL_SCREAM           = 32421,
-    SPELL_STOLEN_SOUL           = 32346,
-    SPELL_STOLEN_SOUL_VISUAL    = 32395,
-    SPELL_SUMMON_AVATAR         = 32424,
-
-    ENTRY_STOLEN_SOUL           = 18441
+    EVENT_SOUL_SCREAM           = 1,
+    EVENT_RIBBON_OF_SOULS       = 2,
+    EVENT_STOLEN_SOUL           = 3,
+    EVENT_CLASS_SPELL           = 4,
+    EVENT_AV_MORTAL_STRIKE      = 5,
+    EVENT_AV_SUNDER_ARMOR       = 6
 };
 
-class boss_exarch_maladaar : public CreatureScript
+struct boss_exarch_maladaar : public BossAI
 {
-public:
-    boss_exarch_maladaar() : CreatureScript("boss_exarch_maladaar") { }
+    boss_exarch_maladaar(Creature* creature) : BossAI(creature, DATA_EXARCH_MALADAAR), _talked(false), _avatarSummoned(false) { }
 
-    CreatureAI* GetAI(Creature* creature) const override
+    void Reset() override
     {
-        return new boss_exarch_maladaarAI(creature);
+        _Reset();
+        _avatarSummoned = false;
+
+        if (Creature* avatar = ObjectAccessor::GetCreature(*me, _avatarGUID))
+            avatar->DespawnOrUnsummon();
+        _avatarGUID = ObjectGuid::Empty;
     }
 
-    struct boss_exarch_maladaarAI : public ScriptedAI
+    void MoveInLineOfSight(Unit* who) override
     {
-        boss_exarch_maladaarAI(Creature* creature) : ScriptedAI(creature)
+        if (!_talked && who->GetTypeId() == TYPEID_PLAYER && me->IsWithinDistInMap(who, 150.0f))
         {
-            HasTaunted = false;
+            _talked = true;
+            Talk(SAY_INTRO);
         }
 
-        uint32 soulmodel;
-        ObjectGuid soulholder;
-        uint8 soulclass;
+        BossAI::MoveInLineOfSight(who);
+    }
 
-        uint32 Fear_timer;
-        uint32 Ribbon_of_Souls_timer;
-        uint32 StolenSoul_Timer;
+    void JustEngagedWith(Unit* who) override
+    {
+        BossAI::JustEngagedWith(who);
+        Talk(SAY_AGGRO);
 
-        bool HasTaunted;
-        bool Avatar_summoned;
+        // AC's timers
+        events.ScheduleEvent(EVENT_RIBBON_OF_SOULS, 5000);
+        events.ScheduleEvent(EVENT_SOUL_SCREAM, 15000);
+        events.ScheduleEvent(EVENT_STOLEN_SOUL, 25000);
+    }
 
-        void Reset() override
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        if (!_avatarSummoned && me->IsAlive() && damage < me->GetHealth() && me->HealthBelowPctDamaged(25, damage))
         {
-            soulmodel = 0;
-            soulholder = ObjectGuid::Empty;
-            soulclass = 0;
-
-            Fear_timer = 15000 + rand()% 5000;
-            Ribbon_of_Souls_timer = 5000;
-            StolenSoul_Timer = 25000 + rand()% 10000;
-
-            Avatar_summoned = false;
+            _avatarSummoned = true;
+            Talk(SAY_SUMMON);
+            DoCast(me, SPELL_SUMMON_AVATAR, true);
         }
+    }
 
-        void MoveInLineOfSight(Unit* who) override
-
+    void JustSummoned(Creature* summon) override
+    {
+        // Not kept in the summon list: the avatar fights on, and can be looted, after Maladaar's death
+        if (summon->GetEntry() == NPC_AVATAR_OF_MARTYRED)
         {
-            if (!HasTaunted && me->IsWithinDistInMap(who, 150.0f))
-            {
-                Talk(SAY_INTRO);
-                HasTaunted = true;
-            }
-
-            ScriptedAI::MoveInLineOfSight(who);
+            _avatarGUID = summon->GetGUID();
+            summon->SetCorpseDelay(15 * MINUTE);
+            summon->CastSpell(summon, SPELL_AV_PHASE_IN, true);
+            DoZoneInCombat(summon);
         }
+    }
 
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            Talk(SAY_AGGRO);
-        }
-
-        void JustSummoned(Creature* summoned) override
-        {
-            if (summoned->GetEntry() == ENTRY_STOLEN_SOUL)
-            {
-                //SPELL_STOLEN_SOUL_VISUAL has shapeshift effect, but not implemented feature in Trinity for this spell.
-                summoned->CastSpell(summoned, SPELL_STOLEN_SOUL_VISUAL, false);
-                summoned->SetDisplayId(soulmodel);
-                summoned->SetFaction(me->GetFaction());
-
-                if (Unit* target = Unit::GetUnit(*me, soulholder))
-                {
-
-                CAST_AI(npc_stolen_soul::npc_stolen_soulAI, summoned->AI())->SetMyClass(soulclass);
-                 summoned->AI()->AttackStart(target);
-                }
-            }
-        }
-
-        void KilledUnit(Unit* /*victim*/) override
-        {
-            if (rand()%2)
-                return;
-
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER && urand(0, 1))
             Talk(SAY_SLAY);
-        }
+    }
 
-        void JustDied(Unit* /*killer*/) override
+    void JustDied(Unit* /*killer*/) override
+    {
+        _JustDied();
+        Talk(SAY_DEATH);
+        // When Exarch Maladaar is defeated D'ore appears
+        me->SummonCreature(NPC_DORE, 0.0f, 0.0f, 0.0f, 0.0f, TEMPSUMMON_TIMED_DESPAWN, 600000ms);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
         {
-            Talk(SAY_DEATH);
-            //When Exarch Maladar is defeated D'ore appear.
-            me->SummonCreature(19412, 0.0f, 0.0f, 0.0f, 0.0f, TEMPSUMMON_TIMED_DESPAWN, 600000ms);
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            if (!Avatar_summoned && HealthBelowPct(25))
-            {
-                if (me->IsNonMeleeSpellCasted(false))
-                    me->InterruptNonMeleeSpells(true);
-
-                Talk(SAY_SUMMON);
-
-                DoCast(me, SPELL_SUMMON_AVATAR);
-                Avatar_summoned = true;
-                StolenSoul_Timer = 15000 + rand()% 15000;
-            }
-
-            if (StolenSoul_Timer <= diff)
-            {
-                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                {
-                    if (target->GetTypeId() == TYPEID_PLAYER)
-                    {
-                        if (me->IsNonMeleeSpellCasted(false))
-                            me->InterruptNonMeleeSpells(true);
-
-                        Talk(SAY_ROAR);
-
-                        soulmodel = target->GetDisplayId();
-                        soulholder = target->GetGUID();
-                        soulclass = target->GetClass();
-
-                        DoCast(target, SPELL_STOLEN_SOUL);
-                        me->SummonCreature(ENTRY_STOLEN_SOUL, 0.0f, 0.0f, 0.0f, 0.0f, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 10000ms);
-
-                        StolenSoul_Timer = 20000 + rand()% 10000;
-                    } else StolenSoul_Timer = 1000;
-                }
-            } else StolenSoul_Timer -= diff;
-
-            if (Ribbon_of_Souls_timer <= diff)
-            {
+            case EVENT_SOUL_SCREAM:
+                DoCast(me, SPELL_SOUL_SCREAM);
+                events.ScheduleEvent(EVENT_SOUL_SCREAM, urand(15000, 25000));
+                break;
+            case EVENT_RIBBON_OF_SOULS:
                 if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
                     DoCast(target, SPELL_RIBBON_OF_SOULS);
-
-                Ribbon_of_Souls_timer = 5000 + (rand()%20 * 1000);
-            } else Ribbon_of_Souls_timer -= diff;
-
-            if (Fear_timer <= diff)
-            {
-                DoCast(me, SPELL_SOUL_SCREAM);
-                Fear_timer = 15000 + rand()% 15000;
-            } else Fear_timer -= diff;
-
-            DoMeleeAttackIfReady();
+                events.ScheduleEvent(EVENT_RIBBON_OF_SOULS, urand(10000, 20000));
+                break;
+            case EVENT_STOLEN_SOUL:
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 100.0f, true))
+                {
+                    Talk(SAY_ROAR);
+                    DoCast(target, SPELL_STOLEN_SOUL);
+                    if (Creature* soul = me->SummonCreature(NPC_STOLEN_SOUL, 0.0f, 0.0f, 0.0f, 0.0f, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 10000ms))
+                    {
+                        soul->CastSpell(soul, SPELL_STOLEN_SOUL_VISUAL, false);
+                        soul->SetDisplayId(target->GetDisplayId());
+                        soul->AI()->SetGUID(target->GetGUID());
+                        soul->AI()->DoAction(target->GetClass());
+                        soul->AI()->AttackStart(target);
+                    }
+                }
+                events.ScheduleEvent(EVENT_STOLEN_SOUL, urand(25000, 30000));
+                break;
+            default:
+                break;
         }
-    };
-
-};
-
-class npc_avatar_of_martyred : public CreatureScript
-{
-public:
-    npc_avatar_of_martyred() : CreatureScript("npc_avatar_of_martyred") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new npc_avatar_of_martyredAI(creature);
     }
 
-    struct npc_avatar_of_martyredAI : public ScriptedAI
+    private:
+        bool _talked;
+        bool _avatarSummoned;
+        ObjectGuid _avatarGUID;
+};
+
+// The image of a player whose soul was taken: it fights with that player's class ability, and killing it gives
+// the player the lost strength back
+struct npc_stolen_soul : public ScriptedAI
+{
+    npc_stolen_soul(Creature* creature) : ScriptedAI(creature), _class(CLASS_WARRIOR) { }
+
+    void Reset() override
     {
-        npc_avatar_of_martyredAI(Creature* creature) : ScriptedAI(creature) { }
+        _events.Reset();
+    }
 
-        uint32 Mortal_Strike_timer;
+    void JustEngagedWith(Unit* who) override
+    {
+        ScriptedAI::JustEngagedWith(who);
+        _events.RescheduleEvent(EVENT_CLASS_SPELL, 1000);
+    }
 
-        void Reset() override
+    void SetGUID(ObjectGuid guid, int32 /*id*/) override
+    {
+        _playerGUID = guid;
+    }
+
+    void DoAction(int32 playerClass) override
+    {
+        _class = uint8(playerClass);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        if (Unit* player = ObjectAccessor::GetUnit(*me, _playerGUID))
+            player->RemoveAurasDueToSpell(SPELL_STOLEN_SOUL);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        _events.Update(diff);
+
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        if (_events.ExecuteEvent() == EVENT_CLASS_SPELL)
+            CastClassSpell();
+
+        DoMeleeAttackIfReady();
+    }
+
+    private:
+        void CastClassSpell()
         {
-            Mortal_Strike_timer = 10000;
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            if (Mortal_Strike_timer <= diff)
+            uint32 spellId = 0;
+            uint32 repeat = 0;
+            switch (_class)
             {
-                DoCastVictim(SPELL_AV_MORTAL_STRIKE);
-                Mortal_Strike_timer = urand(10, 30) * 1000;
-            } else Mortal_Strike_timer -= diff;
+                case CLASS_WARRIOR:      spellId = SPELL_MORTAL_STRIKE;     repeat = 6000;  break;
+                case CLASS_PALADIN:      spellId = SPELL_HAMMER_OF_JUSTICE; repeat = 6000;  break;
+                case CLASS_HUNTER:       spellId = SPELL_FREEZING_TRAP;     repeat = 20000; break;
+                case CLASS_ROGUE:        spellId = SPELL_HEMORRHAGE;        repeat = 10000; break;
+                case CLASS_PRIEST:       spellId = SPELL_MIND_FLAY;         repeat = 5000;  break;
+                case CLASS_DEATH_KNIGHT: spellId = SPELL_PLAGUE_STRIKE;     repeat = 6000;  break;
+                case CLASS_SHAMAN:       spellId = SPELL_FROSTSHOCK;        repeat = 8000;  break;
+                case CLASS_MAGE:         spellId = SPELL_FIREBALL;          repeat = 5000;  break;
+                case CLASS_WARLOCK:      spellId = SPELL_CURSE_OF_AGONY;    repeat = 20000; break;
+                case CLASS_DRUID:        spellId = SPELL_MOONFIRE;          repeat = 10000; break;
+                default: // no known spell for a monk's soul: it only strikes
+                    return;
+            }
 
-            DoMeleeAttackIfReady();
+            DoCastVictim(spellId);
+            _events.ScheduleEvent(EVENT_CLASS_SPELL, repeat);
         }
-    };
 
+        EventMap _events;
+        ObjectGuid _playerGUID;
+        uint8 _class;
+};
+
+struct npc_avatar_of_martyred : public ScriptedAI
+{
+    npc_avatar_of_martyred(Creature* creature) : ScriptedAI(creature) { }
+
+    void Reset() override
+    {
+        _events.Reset();
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        ScriptedAI::JustEngagedWith(who);
+        _events.RescheduleEvent(EVENT_AV_MORTAL_STRIKE, urand(8500, 16800));
+        _events.RescheduleEvent(EVENT_AV_SUNDER_ARMOR, urand(6500, 11500));
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        _events.Update(diff);
+
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        switch (_events.ExecuteEvent())
+        {
+            case EVENT_AV_MORTAL_STRIKE:
+                DoCastVictim(SPELL_AV_MORTAL_STRIKE);
+                _events.ScheduleEvent(EVENT_AV_MORTAL_STRIKE, urand(10900, 24100));
+                break;
+            case EVENT_AV_SUNDER_ARMOR:
+                DoCastVictim(SPELL_AV_SUNDER_ARMOR);
+                _events.ScheduleEvent(EVENT_AV_SUNDER_ARMOR, urand(6200, 15700));
+                break;
+            default:
+                break;
+        }
+
+        DoMeleeAttackIfReady();
+    }
+
+    private:
+        EventMap _events;
 };
 
 void AddSC_boss_exarch_maladaar()
 {
-    new boss_exarch_maladaar();
-    new npc_avatar_of_martyred();
-    new npc_stolen_soul();
+    RegisterAuchenaiCryptsCreatureAI(boss_exarch_maladaar);
+    RegisterAuchenaiCryptsCreatureAI(npc_stolen_soul);
+    RegisterAuchenaiCryptsCreatureAI(npc_avatar_of_martyred);
 }
