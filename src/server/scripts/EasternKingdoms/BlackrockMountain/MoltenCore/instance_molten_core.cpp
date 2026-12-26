@@ -17,8 +17,8 @@
 
 /* ScriptData
 SDName: Instance_Molten_Core
-SD%Complete: 0
-SDComment: Place Holder
+SD%Complete: 100
+SDComment: Runes, boss adds and Majordomo's summoning follow the AzerothCore script.
 SDCategory: Molten Core
 EndScriptData */
 
@@ -29,18 +29,53 @@ EndScriptData */
 #include "molten_core.h"
 #include "TemporarySummon.h"
 
-Position const SummonPositions[10] =
+Position const MajordomoSummonPos = {737.850f, -1145.35f, -120.288f, 4.71368f};
+
+struct MajordomoAdd
 {
-    {737.850f, -1145.35f, -120.288f, 4.71368f},
-    {744.162f, -1151.63f, -119.726f, 4.58204f},
-    {751.247f, -1152.82f, -119.744f, 4.49673f},
-    {759.206f, -1155.09f, -120.051f, 4.30104f},
-    {755.973f, -1152.33f, -120.029f, 4.25588f},
-    {731.712f, -1147.56f, -120.195f, 4.95955f},
-    {726.499f, -1149.80f, -120.156f, 5.24055f},
-    {722.408f, -1152.41f, -120.029f, 5.33087f},
-    {718.994f, -1156.36f, -119.805f, 5.75738f},
-    {838.510f, -829.840f, -232.000f, 2.00000f},
+    uint32 entry;
+    Position pos;
+};
+
+static MajordomoAdd const MajordomoAdds[] =
+{
+    { NPC_FLAMEWAKER_HEALER, {744.162f, -1151.63f, -119.726f, 4.58204f} },
+    { NPC_FLAMEWAKER_HEALER, {751.247f, -1152.82f, -119.744f, 4.49673f} },
+    { NPC_FLAMEWAKER_HEALER, {759.206f, -1155.09f, -120.051f, 4.30104f} },
+    { NPC_FLAMEWAKER_HEALER, {755.973f, -1152.33f, -120.029f, 4.25588f} },
+    { NPC_FLAMEWAKER_ELITE,  {731.712f, -1147.56f, -120.195f, 4.95955f} },
+    { NPC_FLAMEWAKER_ELITE,  {726.499f, -1149.80f, -120.156f, 5.24055f} },
+    { NPC_FLAMEWAKER_ELITE,  {722.408f, -1152.41f, -120.029f, 5.33087f} },
+    { NPC_FLAMEWAKER_ELITE,  {718.994f, -1156.36f, -119.805f, 5.75738f} },
+};
+
+// They respawn when their boss resets and join him when he is pulled
+static std::vector<MinionData> const minionData =
+{
+    { NPC_FLAMEWAKER_PROTECTOR, BOSS_LUCIFRON },
+    { NPC_FLAMEWAKER,           BOSS_GEHENNAS },
+    { NPC_FIRESWORN,            BOSS_GARR },
+    { NPC_FLAMEWAKER_PRIEST,    BOSS_SULFURON_HARBINGER },
+    { NPC_CORE_RAGER,           BOSS_GOLEMAGG_THE_INCINERATOR },
+};
+
+// The rune goes out and its circle disappears when the boss dies
+struct BossRune
+{
+    uint32 bossId;
+    uint32 runeEntry;
+    uint32 circleEntry;
+};
+
+static BossRune const bossRunes[] =
+{
+    { BOSS_MAGMADAR,                 GO_RUNE_KRESS, GO_CIRCLE_MAGMADAR },
+    { BOSS_GEHENNAS,                 GO_RUNE_MOHN,  GO_CIRCLE_GEHENNAS },
+    { BOSS_GARR,                     GO_RUNE_BLAZ,  GO_CIRCLE_GARR     },
+    { BOSS_SHAZZRAH,                 GO_RUNE_MAZJ,  GO_CIRCLE_SHAZZRAH },
+    { BOSS_BARON_GEDDON,             GO_RUNE_ZETH,  GO_CIRCLE_GEDDON   },
+    { BOSS_SULFURON_HARBINGER,       GO_RUNE_KORO,  GO_CIRCLE_SULFURON },
+    { BOSS_GOLEMAGG_THE_INCINERATOR, GO_RUNE_THERI, GO_CIRCLE_GOLEMAGG },
 };
 
 class instance_molten_core : public InstanceMapScript
@@ -53,40 +88,56 @@ class instance_molten_core : public InstanceMapScript
             instance_molten_core_InstanceMapScript(Map* map) : InstanceScript(map)
             {
                 SetBossNumber(MAX_ENCOUNTER);
-                _golemaggTheIncineratorGUID = ObjectGuid::Empty;
-                _majordomoExecutusGUID = ObjectGuid::Empty;
-                _cacheOfTheFirelordGUID = ObjectGuid::Empty;
-                _executusSchedule = NULL;
-                _deadBossCount = 0;
+                LoadMinionData(minionData);
                 _ragnarosAddDeaths = 0;
-                _isLoading = false;
                 _summonedExecutus = false;
-            }
-
-            ~instance_molten_core_InstanceMapScript()
-            {
-                delete _executusSchedule;
             }
 
             void OnPlayerEnter(Player* /*player*/) override
             {
-                if (_executusSchedule)
-                {
-                    SummonMajordomoExecutus(*_executusSchedule);
-                    delete _executusSchedule;
-                    _executusSchedule = NULL;
-                }
+                // After a restart or an instance unload
+                if (IsMajordomoDue())
+                    SummonMajordomoExecutus();
             }
 
             void OnCreatureCreate(Creature* creature) override
             {
                 switch (creature->GetEntry())
                 {
+                    case NPC_GARR:
+                        _garrGUID = creature->GetGUID();
+                        break;
                     case NPC_GOLEMAGG_THE_INCINERATOR:
                         _golemaggTheIncineratorGUID = creature->GetGUID();
                         break;
                     case NPC_MAJORDOMO_EXECUTUS:
                         _majordomoExecutusGUID = creature->GetGUID();
+                        break;
+                    case NPC_CORE_RAGER:
+                        _coreRagerGUIDs.insert(creature->GetGUID());
+                        AddMinion(creature, true);
+                        break;
+                    case NPC_FLAMEWAKER_PROTECTOR:
+                    case NPC_FLAMEWAKER:
+                    case NPC_FIRESWORN:
+                    case NPC_FLAMEWAKER_PRIEST:
+                        AddMinion(creature, true);
+                        break;
+                    default:
+                        break;
+                }
+            }
+
+            void OnCreatureRemove(Creature* creature) override
+            {
+                switch (creature->GetEntry())
+                {
+                    case NPC_CORE_RAGER:
+                    case NPC_FLAMEWAKER_PROTECTOR:
+                    case NPC_FLAMEWAKER:
+                    case NPC_FIRESWORN:
+                    case NPC_FLAMEWAKER_PRIEST:
+                        AddMinion(creature, false);
                         break;
                     default:
                         break;
@@ -99,20 +150,49 @@ class instance_molten_core : public InstanceMapScript
                 {
                     case GO_CACHE_OF_THE_FIRELORD:
                         _cacheOfTheFirelordGUID = go->GetGUID();
-                        break;
+                        return;
+                    case GO_LAVA_STEAM:
+                        _lavaSteamGUID = go->GetGUID();
+                        return;
+                    case GO_LAVA_SPLASH:
+                        _lavaSplashGUID = go->GetGUID();
+                        return;
                     default:
                         break;
+                }
+
+                for (BossRune const& rune : bossRunes)
+                {
+                    if (go->GetEntry() == rune.runeEntry)
+                        _runeGUIDs[rune.bossId] = go->GetGUID();
+                    else if (go->GetEntry() == rune.circleEntry)
+                        _circleGUIDs[rune.bossId] = go->GetGUID();
+                    else
+                        continue;
+
+                    // The boss states are loaded before the objects exist
+                    if (GetBossState(rune.bossId) == DONE)
+                        DouseRuneObject(go, rune);
+                    break;
                 }
             }
 
             void SetData(uint32 type, uint32 data) override
             {
-                if (type == DATA_RAGNAROS_ADDS)
+                switch (type)
                 {
-                    if (data == 1)
-                        ++_ragnarosAddDeaths;
-                    else if (data == 0)
-                        _ragnarosAddDeaths = 0;
+                    case DATA_RAGNAROS_ADDS:
+                        if (data == 1)
+                            ++_ragnarosAddDeaths;
+                        else if (data == 0)
+                            _ragnarosAddDeaths = 0;
+                        break;
+                    case DATA_RAGNAROS_INTRO:
+                        ShowGameObject(_lavaSteamGUID, 15 * MINUTE);
+                        ShowGameObject(_lavaSplashGUID, 15 * MINUTE);
+                        break;
+                    default:
+                        break;
                 }
             }
 
@@ -131,6 +211,8 @@ class instance_molten_core : public InstanceMapScript
             {
                 switch (type)
                 {
+                    case BOSS_GARR:
+                        return _garrGUID;
                     case BOSS_GOLEMAGG_THE_INCINERATOR:
                         return _golemaggTheIncineratorGUID;
                     case BOSS_MAJORDOMO_EXECUTUS:
@@ -145,41 +227,56 @@ class instance_molten_core : public InstanceMapScript
                 if (!InstanceScript::SetBossState(bossId, state))
                     return false;
 
+                if (bossId == BOSS_MAJORDOMO_EXECUTUS)
+                {
+                    switch (state)
+                    {
+                        case NOT_STARTED:
+                            // A wipe: he is back with all eight of his adds
+                            SummonMajordomoAdds();
+                            break;
+                        case IN_PROGRESS:
+                            for (ObjectGuid const& guid : _majordomoAddGUIDs)
+                                if (Creature* add = instance->GetCreature(guid))
+                                    if (add->IsAlive() && !add->GetVictim())
+                                        add->AI()->DoZoneInCombat();
+                            break;
+                        case DONE:
+                            DoRespawnGameObject(_cacheOfTheFirelordGUID, 7 * DAY);
+                            // players who stand still would not see it
+                            if (GameObject* cache = instance->GetGameObject(_cacheOfTheFirelordGUID))
+                                cache->UpdateObjectVisibility();
+                            break;
+                        default:
+                            break;
+                    }
+                }
+
                 if (state == DONE && bossId < BOSS_MAJORDOMO_EXECUTUS)
-                    ++_deadBossCount;
+                {
+                    // His Core Ragers can't be killed while he lives and die with him
+                    if (bossId == BOSS_GOLEMAGG_THE_INCINERATOR)
+                        for (ObjectGuid const& guid : _coreRagerGUIDs)
+                            if (Creature* rager = instance->GetCreature(guid))
+                                if (rager->IsAlive())
+                                    rager->Kill(rager);
 
-                if (_isLoading)
-                    return true;
+                    for (BossRune const& rune : bossRunes)
+                    {
+                        if (rune.bossId != bossId)
+                            continue;
 
-                if (_deadBossCount == 8)
-                    SummonMajordomoExecutus(false);
+                        if (GameObject* go = instance->GetGameObject(_runeGUIDs[bossId]))
+                            DouseRuneObject(go, rune);
+                        if (GameObject* go = instance->GetGameObject(_circleGUIDs[bossId]))
+                            DouseRuneObject(go, rune);
+                    }
 
-                if (bossId == BOSS_MAJORDOMO_EXECUTUS && state == DONE)
-                    DoRespawnGameObject(_cacheOfTheFirelordGUID, 7 * DAY);
+                    if (IsMajordomoDue())
+                        SummonMajordomoExecutus();
+                }
 
                 return true;
-            }
-
-            void SummonMajordomoExecutus(bool done)
-            {
-                if (_summonedExecutus)
-                    return;
-
-                _summonedExecutus = true;
-                if (!done)
-                {
-                    instance->SummonCreature(NPC_MAJORDOMO_EXECUTUS, SummonPositions[0]);
-                    instance->SummonCreature(NPC_FLAMEWAKER_HEALER, SummonPositions[1]);
-                    instance->SummonCreature(NPC_FLAMEWAKER_HEALER, SummonPositions[2]);
-                    instance->SummonCreature(NPC_FLAMEWAKER_HEALER, SummonPositions[3]);
-                    instance->SummonCreature(NPC_FLAMEWAKER_HEALER, SummonPositions[4]);
-                    instance->SummonCreature(NPC_FLAMEWAKER_ELITE, SummonPositions[5]);
-                    instance->SummonCreature(NPC_FLAMEWAKER_ELITE, SummonPositions[6]);
-                    instance->SummonCreature(NPC_FLAMEWAKER_ELITE, SummonPositions[7]);
-                    instance->SummonCreature(NPC_FLAMEWAKER_ELITE, SummonPositions[8]);
-                }
-                else if (TempSummon* summon = instance->SummonCreature(NPC_MAJORDOMO_EXECUTUS, RagnarosTelePos))
-                        summon->AI()->DoAction(ACTION_START_RAGNAROS_ALT);
             }
 
             std::string GetSaveData() override
@@ -201,7 +298,6 @@ class instance_molten_core : public InstanceMapScript
                     return;
                 }
 
-                _isLoading = true;
                 OUT_LOAD_INST_DATA(data);
 
                 char dataHead1, dataHead2;
@@ -211,43 +307,94 @@ class instance_molten_core : public InstanceMapScript
 
                 if (dataHead1 == 'M' && dataHead2 == 'C')
                 {
-                    EncounterState states[MAX_ENCOUNTER];
-                    uint8 executusCounter = 0;
-
-                    // need 2 loops to check spawning executus/ragnaros
                     for (uint8 i = 0; i < MAX_ENCOUNTER; ++i)
                     {
-                        uint32 tmpState;
+                        uint32 tmpState = NOT_STARTED;
                         loadStream >> tmpState;
                         if (tmpState == IN_PROGRESS || tmpState > TO_BE_DECIDED)
                             tmpState = NOT_STARTED;
-                        states[i] = EncounterState(tmpState);
-
-                         if (tmpState == DONE && i < BOSS_MAJORDOMO_EXECUTUS)
-                            ++executusCounter;
-                   }
-
-                    if (executusCounter >= 8 && states[BOSS_RAGNAROS] != DONE)
-                        _executusSchedule = new bool(states[BOSS_MAJORDOMO_EXECUTUS] == DONE);
-
-                    for (uint8 i = 0; i < MAX_ENCOUNTER; ++i)
-                        SetBossState(i, states[i]);
+                        SetBossState(i, EncounterState(tmpState));
+                    }
                 }
                 else
                     OUT_LOAD_INST_DATA_FAIL;
 
                 OUT_LOAD_INST_DATA_COMPLETE;
-                _isLoading = false;
             }
 
         private:
+            // DoRespawnGameObject refuses doors, and the steam and splash are doors
+            void ShowGameObject(ObjectGuid guid, uint32 seconds)
+            {
+                if (GameObject* go = instance->GetGameObject(guid))
+                {
+                    go->SetRespawnTime(seconds);
+                    go->UpdateObjectVisibility();
+                }
+            }
+
+            // All seven runes are out (Lucifron guards none) and Ragnaros still lives. Read from the boss states, not
+            // from a kill counter: bosses killed before a restart are loaded, not killed again.
+            bool IsMajordomoDue() const
+            {
+                if (_summonedExecutus || GetBossState(BOSS_RAGNAROS) == DONE)
+                    return false;
+
+                for (BossRune const& rune : bossRunes)
+                    if (GetBossState(rune.bossId) != DONE)
+                        return false;
+
+                return true;
+            }
+
+            void SummonMajordomoExecutus()
+            {
+                _summonedExecutus = true;
+                if (GetBossState(BOSS_MAJORDOMO_EXECUTUS) != DONE)
+                {
+                    if (TempSummon* executus = instance->SummonCreature(NPC_MAJORDOMO_EXECUTUS, MajordomoSummonPos))
+                        executus->AI()->Talk(SAY_MAJORDOMO_SPAWN);
+                    SummonMajordomoAdds();
+                }
+                else if (TempSummon* executus = instance->SummonCreature(NPC_MAJORDOMO_EXECUTUS, RagnarosTelePos))
+                    executus->AI()->DoAction(ACTION_START_RAGNAROS_ALT);
+            }
+
+            void SummonMajordomoAdds()
+            {
+                for (ObjectGuid const& guid : _majordomoAddGUIDs)
+                    if (Creature* add = instance->GetCreature(guid))
+                        add->DespawnOrUnsummon();
+                _majordomoAddGUIDs.clear();
+
+                for (MajordomoAdd const& add : MajordomoAdds)
+                    if (TempSummon* summon = instance->SummonCreature(add.entry, add.pos))
+                        _majordomoAddGUIDs.push_back(summon->GetGUID());
+            }
+
+            void DouseRuneObject(GameObject* go, BossRune const& rune)
+            {
+                if (go->GetEntry() == rune.runeEntry)
+                    go->SetGoState(GO_STATE_ACTIVE);
+                else
+                {
+                    go->SetRespawnTime(7 * DAY);
+                    if (go->IsInWorld())
+                        go->UpdateObjectVisibility();
+                }
+            }
+
+            ObjectGuid _garrGUID;
             ObjectGuid _golemaggTheIncineratorGUID;
             ObjectGuid _majordomoExecutusGUID;
             ObjectGuid _cacheOfTheFirelordGUID;
-            bool* _executusSchedule;
-            uint8 _deadBossCount;
+            ObjectGuid _lavaSteamGUID;
+            ObjectGuid _lavaSplashGUID;
+            ObjectGuid _runeGUIDs[MAX_ENCOUNTER];
+            ObjectGuid _circleGUIDs[MAX_ENCOUNTER];
+            std::set<ObjectGuid> _coreRagerGUIDs;
+            std::vector<ObjectGuid> _majordomoAddGUIDs;
             uint8 _ragnarosAddDeaths;
-            bool _isLoading;
             bool _summonedExecutus;
         };
 

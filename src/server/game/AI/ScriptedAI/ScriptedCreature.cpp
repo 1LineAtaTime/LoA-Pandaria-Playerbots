@@ -662,6 +662,11 @@ BossAI::BossAI(Creature* creature, uint32 bossId) : ScriptedAI(creature),
     });
 }
 
+bool BossAI::IsOwnEncounterInProgress() const
+{
+    return instance && instance->GetBossState(_bossId) == IN_PROGRESS;
+}
+
 void BossAI::_Reset()
 {
     if (!me->IsAlive())
