@@ -18,6 +18,10 @@
 #ifndef DEF_THE_BOTANICA_H
 #define DEF_THE_BOTANICA_H
 
+#include "CreatureAIImpl.h"
+
+#define TheBotanicaScriptName "instance_the_botanica"
+
 uint32 const EncounterCount = 5;
 
 enum DataTypes
@@ -35,7 +39,16 @@ enum CreatureIds
     NPC_HIGH_BOTANIST_FREYWINN          = 17975,
     NPC_THORNGRIN_THE_TENDER            = 17978,
     NPC_LAJ                             = 17980,
-    NPC_WARP_SPLINTER                   = 17977
+    NPC_WARP_SPLINTER                   = 17977,
+    NPC_BLOODFALCON                     = 18155
 };
+
+template <class AI, class T>
+inline AI* GetTheBotanicaAI(T* obj)
+{
+    return GetInstanceAI<AI>(obj, TheBotanicaScriptName);
+}
+
+#define RegisterTheBotanicaCreatureAI(ai_name) RegisterCreatureAIWithFactory(ai_name, GetTheBotanicaAI)
 
 #endif

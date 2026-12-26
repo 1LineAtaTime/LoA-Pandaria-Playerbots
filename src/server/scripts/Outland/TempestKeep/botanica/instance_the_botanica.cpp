@@ -17,139 +17,30 @@
 
 #include "ScriptMgr.h"
 #include "InstanceScript.h"
+#include "ScriptedCreature.h"
+#include "SpellAuraEffects.h"
+#include "SpellScript.h"
 #include "the_botanica.h"
+
+enum FrayerForms
+{
+    SPELL_FROST_FORM                    = 34202,
+    SPELL_FIRE_FORM                     = 34203,
+    SPELL_ARCANE_FORM                   = 34204,
+    SPELL_SHADOW_FORM                   = 34205
+};
 
 class instance_the_botanica : public InstanceMapScript
 {
     public:
-        instance_the_botanica() : InstanceMapScript("instance_the_botanica", 553) { }
+        instance_the_botanica() : InstanceMapScript(TheBotanicaScriptName, 553) { }
 
         struct instance_the_botanica_InstanceMapScript : public InstanceScript
         {
             instance_the_botanica_InstanceMapScript(Map* map) : InstanceScript(map)
             {
-                CommanderSarannisGUID = ObjectGuid::Empty;
-                HighBotanistFreywinnGUID = ObjectGuid::Empty;
-                ThorngrinTheTenderGUID = ObjectGuid::Empty;
-                LajGUID = ObjectGuid::Empty;
-                WarpSplinterGUID = ObjectGuid::Empty;
+                SetBossNumber(EncounterCount);
             }
-
-            void OnCreatureCreate(Creature* creature) override
-            {
-                switch (creature->GetEntry())
-                {
-                    case NPC_COMMANDER_SARANNIS:
-                        CommanderSarannisGUID = creature->GetGUID();
-                        break;
-                    case NPC_HIGH_BOTANIST_FREYWINN:
-                        HighBotanistFreywinnGUID = creature->GetGUID();
-                        break;
-                    case NPC_THORNGRIN_THE_TENDER:
-                        ThorngrinTheTenderGUID = creature->GetGUID();
-                        break;
-                    case NPC_LAJ:
-                        LajGUID = creature->GetGUID();
-                        break;
-                    case NPC_WARP_SPLINTER:
-                        WarpSplinterGUID = creature->GetGUID();
-                        break;
-                    default:
-                        break;
-                }
-            }
-
-            ObjectGuid GetGuidData(uint32 type) const override
-            {
-                switch (type)
-                {
-                    case DATA_COMMANDER_SARANNIS:
-                        return CommanderSarannisGUID;
-                    case DATA_HIGH_BOTANIST_FREYWINN:
-                        return HighBotanistFreywinnGUID;
-                    case DATA_THORNGRIN_THE_TENDER:
-                        return ThorngrinTheTenderGUID;
-                    case DATA_LAJ:
-                        return LajGUID;
-                    case DATA_WARP_SPLINTER:
-                        return WarpSplinterGUID;
-                    default:
-                        break;
-                }
-
-                return ObjectGuid::Empty;
-            }
-
-            bool SetBossState(uint32 type, EncounterState state) override
-            {
-                if (!InstanceScript::SetBossState(type, state))
-                    return false;
-
-                switch (type)
-                {
-                    case DATA_COMMANDER_SARANNIS:
-                    case DATA_HIGH_BOTANIST_FREYWINN:
-                    case DATA_THORNGRIN_THE_TENDER:
-                    case DATA_LAJ:
-                    case DATA_WARP_SPLINTER:
-                        break;
-                    default:
-                        break;
-                }
-
-                return true;
-            }
-
-            std::string GetSaveData() override
-            {
-                OUT_SAVE_INST_DATA;
-
-                std::ostringstream saveStream;
-                saveStream << "B O " << GetBossSaveData();
-
-                OUT_SAVE_INST_DATA_COMPLETE;
-                return saveStream.str();
-            }
-
-            void Load(char const* str) override
-            {
-                if (!str)
-                {
-                    OUT_LOAD_INST_DATA_FAIL;
-                    return;
-                }
-
-                OUT_LOAD_INST_DATA(str);
-
-                char dataHead1, dataHead2;
-
-                std::istringstream loadStream(str);
-                loadStream >> dataHead1 >> dataHead2;
-
-                if (dataHead1 == 'B' && dataHead2 == 'O')
-                {
-                    for (uint8 i = 0; i < EncounterCount; ++i)
-                    {
-                        uint32 tmpState;
-                        loadStream >> tmpState;
-                        if (tmpState == IN_PROGRESS || tmpState > SPECIAL)
-                            tmpState = NOT_STARTED;
-
-                        SetBossState(i, EncounterState(tmpState));
-                    }
-                }
-                else
-                    OUT_LOAD_INST_DATA_FAIL;
-
-                OUT_LOAD_INST_DATA_COMPLETE;
-            }
-
-        protected:
-            ObjectGuid CommanderSarannisGUID;
-            ObjectGuid HighBotanistFreywinnGUID;
-            ObjectGuid ThorngrinTheTenderGUID;
-            ObjectGuid LajGUID;
-            ObjectGuid WarpSplinterGUID;
         };
 
         InstanceScript* GetInstanceScript(InstanceMap* map) const override
@@ -158,7 +49,117 @@ class instance_the_botanica : public InstanceMapScript
         }
 };
 
+// 34852 - Call of the Falcon: every Bloodfalcon near the marked player goes for him while it lasts
+class spell_botanica_call_of_the_falcon : public AuraScript
+{
+    PrepareAuraScript(spell_botanica_call_of_the_falcon);
+
+    void HandleEffectApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        std::list<Creature*> falcons;
+        GetUnitOwner()->GetCreatureListWithEntryInGrid(falcons, NPC_BLOODFALCON, 80.0f);
+        for (Creature* falcon : falcons)
+        {
+            if (!falcon->IsAlive())
+                continue;
+
+            falcon->GetThreatManager().AddThreat(GetUnitOwner(), 10000000.0f, nullptr, true, true);
+            if (falcon->AI())
+                falcon->AI()->AttackStart(GetUnitOwner());
+            _falcons.push_back(falcon->GetGUID());
+        }
+    }
+
+    void HandleEffectRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        for (ObjectGuid const& guid : _falcons)
+            if (Creature* falcon = ObjectAccessor::GetCreature(*GetUnitOwner(), guid))
+                if (falcon->IsAlive() && falcon->IsInCombat())
+                    falcon->GetThreatManager().AddThreat(GetUnitOwner(), -10000000.0f, nullptr, true, true);
+        _falcons.clear();
+    }
+
+    void Register() override
+    {
+        OnEffectApply += AuraEffectApplyFn(spell_botanica_call_of_the_falcon::HandleEffectApply, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+        OnEffectRemove += AuraEffectRemoveFn(spell_botanica_call_of_the_falcon::HandleEffectRemove, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+    }
+
+private:
+    std::vector<ObjectGuid> _falcons;
+};
+
+// 34201 - Shift Form: a Frayer takes the form of the magic that hits it and is immune to that school
+class spell_botanica_shift_form : public AuraScript
+{
+    PrepareAuraScript(spell_botanica_shift_form);
+
+    bool CheckProc(ProcEventInfo& eventInfo)
+    {
+        if (!eventInfo.GetDamageInfo())
+            return false;
+
+        SpellInfo const* spellInfo = eventInfo.GetSpellInfo();
+        if (!spellInfo)
+            return false;
+
+        uint32 const schoolMask = spellInfo->GetSchoolMask();
+        if ((schoolMask & _lastSchool) && _swapTime > time(nullptr))
+            return false;
+
+        uint32 form = 0;
+        switch (GetFirstSchoolInMask(SpellSchoolMask(schoolMask)))
+        {
+            case SPELL_SCHOOL_FIRE:
+                form = SPELL_FIRE_FORM;
+                break;
+            case SPELL_SCHOOL_FROST:
+                form = SPELL_FROST_FORM;
+                break;
+            case SPELL_SCHOOL_ARCANE:
+                form = SPELL_ARCANE_FORM;
+                break;
+            case SPELL_SCHOOL_SHADOW:
+                form = SPELL_SHADOW_FORM;
+                break;
+            default:
+                break;
+        }
+
+        if (form)
+        {
+            _swapTime = time(nullptr) + 6;
+            _lastSchool = schoolMask;
+            uint32 const oldForm = _lastForm;
+            _lastForm = form;
+
+            // not here: the caller is still walking through the auras of the owner
+            Unit* owner = GetUnitOwner();
+            owner->m_Events.AddLambdaEventAtOffset([owner, oldForm, form]()
+            {
+                if (oldForm)
+                    owner->RemoveAurasDueToSpell(oldForm);
+                owner->CastSpell(owner, form, true);
+            }, 1);
+        }
+
+        return false;
+    }
+
+    void Register() override
+    {
+        DoCheckProc += AuraCheckProcFn(spell_botanica_shift_form::CheckProc);
+    }
+
+private:
+    uint32 _lastSchool = 0;
+    uint32 _lastForm = 0;
+    time_t _swapTime = 0;
+};
+
 void AddSC_instance_the_botanica()
 {
-    new instance_the_botanica;
+    new instance_the_botanica();
+    new aura_script<spell_botanica_call_of_the_falcon>("spell_botanica_call_of_the_falcon");
+    new aura_script<spell_botanica_shift_form>("spell_botanica_shift_form");
 }
