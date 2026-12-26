@@ -867,3 +867,11 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 (21891, 24677, 1.567, @HEROIC, 0, -24677, 1),
 (21891, 24685, 1.567, @HEROIC, 0, -24685, 1),
 (21891, 23802, 0.1, @HEROIC, 0, -23802, 1);
+
+-- Anzu's gems, feather and food at Wowhead's rates (heroic only boss, so the rows count for every mode).
+UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 30 WHERE `entry` = 23035 AND `item` = 30553;
+UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 8 WHERE `entry` = 23035 AND `item` = 17056;
+DELETE FROM `creature_loot_template` WHERE `entry` = 23035 AND `item` IN (27854, 27860);
+INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`lootmode`,`groupid`,`mincountOrRef`,`maxcount`) VALUES
+(23035, 27854, 3.1, '', 0, 1, 1),
+(23035, 27860, 1.7, '', 0, 1, 1);
