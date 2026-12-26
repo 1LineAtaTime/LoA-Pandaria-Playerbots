@@ -755,7 +755,7 @@ class go_neferset_frond : public GameObjectScript
         bool OnGossipHello(Player* player, GameObject* go) override
         {
             if (player && player->GetQuestStatus(QUEST_TRAITORS) == QUEST_STATUS_INCOMPLETE)
-                player->CompleteQuest(QUEST_TRAITORS);
+                player->KilledMonsterCredit(47466); // Neferset Secret uncovered
 
             return true;
         }
