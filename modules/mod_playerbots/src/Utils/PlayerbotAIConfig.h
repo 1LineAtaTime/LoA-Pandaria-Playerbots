@@ -111,6 +111,7 @@ public:
     // #134 mount/riding (AC parity): the level a random bot naturally trains each riding tier at,
     // matching AC's PlayerbotAIConfig.h/.cpp (Bot/Factory/PlayerbotFactory.cpp InitSkills reads these
     // same four keys/defaults). Consumed by BotFactory::InitMountSpells().
+    bool keepRequestedYak;
     uint32 useGroundMountAtMinLevel;
     uint32 useFastGroundMountAtMinLevel;
     uint32 useFlyMountAtMinLevel;
