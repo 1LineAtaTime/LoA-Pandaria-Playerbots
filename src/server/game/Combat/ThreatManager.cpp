@@ -608,6 +608,9 @@ void ThreatManager::TauntUpdate()
             ref->HeapNotifyIncreased();
         }
     }
+
+    // taunt aura update also re-evaluates all suppressed states (retail behavior)
+    EvaluateSuppressed(true);
 }
 
 void ThreatManager::ResetAllThreat()
