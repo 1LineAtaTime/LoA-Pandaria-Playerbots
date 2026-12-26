@@ -12,9 +12,11 @@
 #include "Event.h"
 #include "Map.h"  // INVALID_HEIGHT, liquid flags
 #include "PathGenerator.h"
+#include "PetDefines.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "TemporarySummon.h"
 #include "WaitForAttackStrategy.h"
 #include "WorldPosition.h"
 
@@ -25,6 +27,14 @@
 std::vector<WaitForAttackKeepSafeDistanceAction::OtherEnemy> WaitForAttackKeepSafeDistanceAction::GetOtherEnemies()
 {
     std::vector<OtherEnemy> enemies;
+
+    // The pet follows at the side of the bot, so it can walk into a pack that the bot passes at a safe distance.
+    Unit* pet = bot->GetGuardianPet();
+    if (pet && !pet->IsAlive())
+        pet = nullptr;
+
+    float const petRoom = pet ? PET_FOLLOW_DIST + bot->GetCombatReach() + pet->GetCombatReach() : 0.0f;
+
     for (ObjectGuid const& guid : AI_VALUE(GuidVector, "possible targets no los"))
     {
         Unit* unit = botAI->GetUnit(guid);
@@ -38,8 +48,11 @@ std::vector<WaitForAttackKeepSafeDistanceAction::OtherEnemy> WaitForAttackKeepSa
         Creature* creature = unit->ToCreature();
         if (creature && !creature->IsInCombat())
         {
-            float const aggroRange = creature->GetAttackDistance(bot) + creature->m_CombatDistance +
-                                     creature->GetObjectSize() + bot->GetObjectSize();
+            float aggroRange = creature->GetAttackDistance(bot) + bot->GetObjectSize();
+            if (pet)
+                aggroRange = std::max(aggroRange, creature->GetAttackDistance(pet) + pet->GetObjectSize() + petRoom);
+
+            aggroRange += creature->m_CombatDistance + creature->GetObjectSize();
             enemy.pointRange = std::max(enemy.pointRange, aggroRange);
 
             // A bot that already stands in range may walk out of it, but not closer.
