@@ -15,138 +15,110 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/*
-Name: Boss_Temporus
-%Complete: 75
-Comment: More abilities need to be implemented
-Category: Caverns of Time, The Black Morass
-*/
-
 #include "ScriptMgr.h"
+#include "InstanceScript.h"
 #include "ScriptedCreature.h"
 #include "the_black_morass.h"
 
-enum Enums
+enum Texts
 {
-    SAY_ENTER               = 0,
-    SAY_AGGRO               = 1,
-    SAY_BANISH              = 2,
-    SAY_SLAY                = 3,
-    SAY_DEATH               = 4,
+    SAY_AGGRO                   = 1,
+    SAY_BANISH                  = 2,
+    SAY_SLAY                    = 3,
+    SAY_DEATH                   = 4
+};
 
-    SPELL_HASTE             = 31458,
-    SPELL_MORTAL_WOUND      = 31464,
-    SPELL_WING_BUFFET       = 31475,
-    H_SPELL_WING_BUFFET     = 38593,
-    SPELL_REFLECT           = 38592                       //Not Implemented (Heroic mod)
+enum Spells
+{
+    SPELL_HASTEN                = 31458,
+    SPELL_MORTAL_WOUND          = 31464,
+    SPELL_WING_BUFFET           = 31475,
+    SPELL_WING_BUFFET_H         = 38593,
+    SPELL_REFLECT               = 38592
 };
 
 enum Events
 {
-    EVENT_HASTE             = 1,
-    EVENT_MORTAL_WOUND      = 2,
-    EVENT_WING_BUFFET       = 3,
-    EVENT_SPELL_REFLECTION  = 4
+    EVENT_HASTEN                = 1,
+    EVENT_MORTAL_WOUND,
+    EVENT_WING_BUFFET,
+    EVENT_SPELL_REFLECTION
 };
 
-class boss_temporus : public CreatureScript
+// Also the Infinite Timereaver, who takes his place on heroic when he is already dead
+struct boss_temporus : public BossAI
 {
-public:
-    boss_temporus() : CreatureScript("boss_temporus") { }
+    boss_temporus(Creature* creature) : BossAI(creature, DATA_TEMPORUS) { }
 
-    struct boss_temporusAI : public BossAI
+    void OwnTalk(uint32 id)
     {
-        boss_temporusAI(Creature* creature) : BossAI(creature, TYPE_TEMPORUS) { }
+        if (me->GetEntry() == NPC_TEMPORUS)
+            Talk(id);
+    }
 
-        void Reset() override { }
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        OwnTalk(SAY_AGGRO);
+        _JustEngagedWith();
 
-        void JustEngagedWith(Unit* /*who*/) override
+        events.ScheduleEvent(EVENT_HASTEN, 12000);
+        events.ScheduleEvent(EVENT_MORTAL_WOUND, 5000);
+        events.ScheduleEvent(EVENT_WING_BUFFET, 20000);
+        if (IsHeroic())
+            events.ScheduleEvent(EVENT_SPELL_REFLECTION, 28000);
+    }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (who->GetEntry() == NPC_TIME_KEEPER && who->GetTypeId() == TYPEID_UNIT && who->IsAlive() && me->IsWithinDistInMap(who, 20.0f))
         {
-            events.ScheduleEvent(EVENT_HASTE, urand(15000, 23000));
-            events.ScheduleEvent(EVENT_MORTAL_WOUND, 8000);
-            events.ScheduleEvent(EVENT_WING_BUFFET, urand(25000, 35000));
-            if (IsHeroic())
+            OwnTalk(SAY_BANISH);
+            DoCastAOE(SPELL_BANISH_DRAGON_HELPER, true);
+            return;
+        }
+
+        ScriptedAI::MoveInLineOfSight(who);
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
+            OwnTalk(SAY_SLAY);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        OwnTalk(SAY_DEATH);
+        _JustDied();
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_HASTEN:
+                DoCast(me, SPELL_HASTEN);
+                events.ScheduleEvent(EVENT_HASTEN, 20000);
+                break;
+            case EVENT_MORTAL_WOUND:
+                DoCastVictim(SPELL_MORTAL_WOUND);
+                events.ScheduleEvent(EVENT_MORTAL_WOUND, 10000);
+                break;
+            case EVENT_WING_BUFFET:
+                DoCastAOE(DUNGEON_MODE<uint32>(SPELL_WING_BUFFET, SPELL_WING_BUFFET_H));
+                events.ScheduleEvent(EVENT_WING_BUFFET, 20000);
+                break;
+            case EVENT_SPELL_REFLECTION:
+                DoCast(me, SPELL_REFLECT);
                 events.ScheduleEvent(EVENT_SPELL_REFLECTION, 30000);
-
-            Talk(SAY_AGGRO);
+                break;
+            default:
+                break;
         }
-
-        void KilledUnit(Unit* /*victim*/) override
-        {
-            Talk(SAY_SLAY);
-        }
-
-        void JustDied(Unit* /*killer*/) override
-        {
-            Talk(SAY_DEATH);
-
-            if (instance)
-                instance->SetData(TYPE_RIFT, SPECIAL);
-        }
-
-        void MoveInLineOfSight(Unit* who) override
-
-        {
-            //Despawn Time Keeper
-            if (who->GetTypeId() == TYPEID_UNIT && who->GetEntry() == NPC_TIME_KEEPER)
-            {
-                if (me->IsWithinDistInMap(who, 20.0f))
-                {
-                    Talk(SAY_BANISH);
-
-                    me->DealDamage(who, who->GetHealth(), NULL, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, NULL, false);
-                }
-            }
-
-            ScriptedAI::MoveInLineOfSight(who);
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            //Return since we have no target
-            if (!UpdateVictim())
-                return;
-
-                events.Update(diff);
-
-                if (me->HasUnitState(UNIT_STATE_CASTING))
-                    return;
-
-                while (uint32 eventId = events.ExecuteEvent())
-                {
-                    switch (eventId)
-                    {
-                        case EVENT_HASTE:
-                            DoCast(me, SPELL_HASTE);
-                            events.ScheduleEvent(EVENT_HASTE, urand(20000, 25000));
-                            break;
-                        case EVENT_MORTAL_WOUND:
-                            DoCast(me, SPELL_MORTAL_WOUND);
-                            events.ScheduleEvent(EVENT_MORTAL_WOUND, urand(10000, 20000));
-                            break;
-                        case EVENT_WING_BUFFET:
-                             DoCast(me, SPELL_WING_BUFFET);
-                            events.ScheduleEvent(EVENT_WING_BUFFET, urand(20000, 30000));
-                            break;
-                        case EVENT_SPELL_REFLECTION: // Only in Heroic
-                            DoCast(me, SPELL_REFLECT);
-                            events.ScheduleEvent(EVENT_SPELL_REFLECTION, urand(25000, 35000));
-                            break;
-                        default:
-                            break;
-                    }
-                }
-                DoMeleeAttackIfReady();
-        }
-    };
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new boss_temporusAI(creature);
     }
 };
 
 void AddSC_boss_temporus()
 {
-    new boss_temporus();
+    RegisterTheBlackMorassCreatureAI(boss_temporus);
 }

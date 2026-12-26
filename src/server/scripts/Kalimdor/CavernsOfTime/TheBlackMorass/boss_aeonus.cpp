@@ -15,135 +15,131 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/*
-Name: Boss_Aeonus
-%Complete: 80
-Comment: Some spells not implemented
-Category: Caverns of Time, The Dark Portal
-*/
-
 #include "ScriptMgr.h"
+#include "InstanceScript.h"
 #include "ScriptedCreature.h"
 #include "the_black_morass.h"
 
-enum Enums
+enum Texts
 {
-    SAY_ENTER           = 0,
-    SAY_AGGRO           = 1,
-    SAY_BANISH          = 2,
-    SAY_SLAY            = 3,
-    SAY_DEATH           = 4,
-    EMOTE_FRENZY        = 5,
+    SAY_AGGRO                   = 1,
+    SAY_BANISH                  = 2,
+    SAY_SLAY                    = 3,
+    SAY_DEATH                   = 4,
+    EMOTE_FRENZY                = 5
+};
 
-    SPELL_CLEAVE        = 40504,
-    SPELL_TIME_STOP     = 31422,
-    SPELL_ENRAGE        = 37605,
-    SPELL_SAND_BREATH   = 31473,
-    H_SPELL_SAND_BREATH = 39049
+enum Spells
+{
+    SPELL_CLEAVE                = 40504,
+    SPELL_TIME_STOP             = 31422,
+    SPELL_ENRAGE                = 37605,
+    SPELL_SAND_BREATH           = 31473,
+    SPELL_SAND_BREATH_H         = 39049
 };
 
 enum Events
 {
-    EVENT_SANDBREATH    = 1,
-    EVENT_TIMESTOP      = 2,
-    EVENT_FRENZY        = 3
+    EVENT_CLEAVE                = 1,
+    EVENT_SAND_BREATH,
+    EVENT_TIME_STOP,
+    EVENT_FRENZY
 };
 
-class boss_aeonus : public CreatureScript
+struct boss_aeonus : public BossAI
 {
-public:
-    boss_aeonus() : CreatureScript("boss_aeonus") { }
+    boss_aeonus(Creature* creature) : BossAI(creature, DATA_AEONUS) { }
 
-    struct boss_aeonusAI : public BossAI
+    Creature* GetMedivh() const
     {
-        boss_aeonusAI(Creature* creature) : BossAI(creature, TYPE_AEONUS) { }
+        return me->GetMap()->GetCreature(instance->GetGuidData(DATA_MEDIVH));
+    }
 
-        void Reset() override { }
+    void IsSummonedBy(Unit* /*summoner*/) override
+    {
+        me->SetReactState(REACT_DEFENSIVE);
 
-        void JustEngagedWith(Unit* /*who*/) override
+        // he goes straight for Medivh
+        if (Creature* medivh = GetMedivh())
         {
-            events.ScheduleEvent(EVENT_SANDBREATH, urand(15000, 30000));
-            events.ScheduleEvent(EVENT_TIMESTOP, urand(10000, 15000));
-            events.ScheduleEvent(EVENT_FRENZY, urand(30000, 45000));
+            float const angle = medivh->GetAngle(me);
+            me->SetHomePosition(medivh->GetPositionX() + 14.0f * std::cos(angle), medivh->GetPositionY() + 14.0f * std::sin(angle), medivh->GetPositionZ(), me->GetAngle(medivh));
+            me->GetMotionMaster()->MoveTargetedHome();
+        }
+    }
 
-            Talk(SAY_AGGRO);
+    void JustReachedHome() override
+    {
+        _JustReachedHome();
+
+        if (Creature* medivh = GetMedivh())
+            if (me->GetDistance2d(medivh) < 20.0f)
+                DoCastAOE(SPELL_CORRUPT_AEONUS);
+    }
+
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        me->InterruptNonMeleeSpells(true);
+        Talk(SAY_AGGRO);
+
+        events.ScheduleEvent(EVENT_CLEAVE, 5000);
+        events.ScheduleEvent(EVENT_TIME_STOP, 15000);
+        events.ScheduleEvent(EVENT_SAND_BREATH, 20000);
+        events.ScheduleEvent(EVENT_FRENZY, 30000);
+    }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (who->GetEntry() == NPC_TIME_KEEPER && who->GetTypeId() == TYPEID_UNIT && who->IsAlive() && me->IsWithinDistInMap(who, 20.0f))
+        {
+            Talk(SAY_BANISH);
+            DoCastAOE(SPELL_BANISH_DRAGON_HELPER, true);
+            return;
         }
 
-        void MoveInLineOfSight(Unit* who) override
+        ScriptedAI::MoveInLineOfSight(who);
+    }
 
-        {
-            //Despawn Time Keeper
-            if (who->GetTypeId() == TYPEID_UNIT && who->GetEntry() == NPC_TIME_KEEPER)
-            {
-                if (me->IsWithinDistInMap(who, 20.0f))
-                {
-                    Talk(SAY_BANISH);
-                    me->DealDamage(who, who->GetHealth(), NULL, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, NULL, false);
-                }
-            }
-
-            ScriptedAI::MoveInLineOfSight(who);
-        }
-
-        void JustDied(Unit* /*killer*/) override
-        {
-            Talk(SAY_DEATH);
-
-             if (instance)
-             {
-                 instance->SetData(TYPE_RIFT, DONE);
-                 instance->SetData(TYPE_MEDIVH, DONE); // FIXME: later should be removed
-             }
-        }
-
-        void KilledUnit(Unit* /*victim*/) override
-        {
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
             Talk(SAY_SLAY);
-        }
+    }
 
-        void UpdateAI(uint32 diff) override
-        {
-            //Return since we have no target
-            if (!UpdateVictim())
-                return;
-
-                events.Update(diff);
-
-                if (me->HasUnitState(UNIT_STATE_CASTING))
-                    return;
-
-                while (uint32 eventId = events.ExecuteEvent())
-                {
-                    switch (eventId)
-                    {
-                        case EVENT_SANDBREATH:
-                            DoCastVictim(SPELL_SAND_BREATH);
-                            events.ScheduleEvent(EVENT_SANDBREATH, urand(15000, 25000));
-                            break;
-                        case EVENT_TIMESTOP:
-                            DoCastVictim(SPELL_TIME_STOP);
-                            events.ScheduleEvent(EVENT_TIMESTOP, urand(20000, 35000));
-                            break;
-                        case EVENT_FRENZY:
-                             Talk(EMOTE_FRENZY);
-                             DoCast(me, SPELL_ENRAGE);
-                            events.ScheduleEvent(EVENT_FRENZY, urand(20000, 35000));
-                            break;
-                        default:
-                            break;
-                    }
-                }
-                DoMeleeAttackIfReady();
-        }
-    };
-
-    CreatureAI* GetAI(Creature* creature) const override
+    void JustDied(Unit* /*killer*/) override
     {
-        return new boss_aeonusAI(creature);
+        Talk(SAY_DEATH);
+        _JustDied();
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_CLEAVE:
+                DoCastVictim(SPELL_CLEAVE);
+                events.ScheduleEvent(EVENT_CLEAVE, 10000);
+                break;
+            case EVENT_SAND_BREATH:
+                DoCastVictim(DUNGEON_MODE<uint32>(SPELL_SAND_BREATH, SPELL_SAND_BREATH_H));
+                events.ScheduleEvent(EVENT_SAND_BREATH, 20000);
+                break;
+            case EVENT_TIME_STOP:
+                DoCastAOE(SPELL_TIME_STOP);
+                events.ScheduleEvent(EVENT_TIME_STOP, 25000);
+                break;
+            case EVENT_FRENZY:
+                Talk(EMOTE_FRENZY);
+                DoCast(me, SPELL_ENRAGE);
+                events.ScheduleEvent(EVENT_FRENZY, 30000);
+                break;
+            default:
+                break;
+        }
     }
 };
 
 void AddSC_boss_aeonus()
 {
-    new boss_aeonus();
+    RegisterTheBlackMorassCreatureAI(boss_aeonus);
 }

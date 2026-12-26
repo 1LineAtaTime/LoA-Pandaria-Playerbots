@@ -18,18 +18,30 @@
 #ifndef DEF_THEBLACKMORASS_H
 #define DEF_THEBLACKMORASS_H
 
-uint32 const EncounterCount             = 2;
+#include "ScriptedCreature.h"
+
+#define TheBlackMorassScriptName "instance_the_black_morass"
+
+uint32 const EncounterCount             = 3;
 
 enum DataTypes
 {
-    TYPE_MEDIVH                         = 1,
-    TYPE_RIFT                           = 2,
-    TYPE_AEONUS                         = 3,
-    TYPE_TEMPORUS                       = 4,
-    TYPE_CRONO_LORD_DEJA                = 5,
+    // encounters
+    DATA_CHRONO_LORD_DEJA               = 0,
+    DATA_TEMPORUS                       = 1,
+    DATA_AEONUS                         = 2,
+
     DATA_MEDIVH                         = 10,
-    DATA_PORTAL_COUNT                   = 11,
-    DATA_SHIELD                         = 12
+
+    DATA_DAMAGE_SHIELD                  = 12,
+    DATA_SHIELD_PERCENT                 = 13,
+    DATA_RIFT_NUMBER                    = 14        // used by the conditions of gossip menu 8088
+};
+
+enum EventStatus
+{
+    EVENT_PREPARE                       = 0,
+    EVENT_IN_PROGRESS                   = 1
 };
 
 enum WorldStateIds
@@ -50,17 +62,68 @@ enum CreatureIds
     NPC_MEDIVH                          = 15608,
     NPC_TIME_RIFT                       = 17838,
     NPC_TIME_KEEPER                     = 17918,
-    NPC_RIFT_KEEPER                     = 21104,
+
+    NPC_RIFT_KEEPER_WARLOCK             = 21104,
+    NPC_RIFT_KEEPER_MAGE                = 21148,
     NPC_RIFT_LORD                       = 17839,
-    NPC_CRONO_LORD_DEJA                 = 17879,
+    NPC_RIFT_LORD_2                     = 21140,
+
+    NPC_CHRONO_LORD_DEJA                = 17879,
+    NPC_INFINITE_CHRONO_LORD            = 21697,
     NPC_TEMPORUS                        = 17880,
+    NPC_INFINITE_TIMEREAVER             = 21698,
     NPC_AEONUS                          = 17881,
-    NPC_INFINITE_ASSASIN                = 17835,
+
+    NPC_INFINITE_ASSASSIN               = 17835,
     NPC_INFINITE_WHELP                  = 21818,
-    NPC_INFINITE_CRONOMANCER            = 17892,
+    NPC_INFINITE_CHRONOMANCER           = 17892,
     NPC_INFINITE_EXECUTIONER            = 18994,
-    NPC_INFINITE_VANQUISHER             = 18995
+    NPC_INFINITE_VANQUISHER             = 18995,
+
+    NPC_INFINITE_ASSASSIN_2             = 21137,
+    NPC_INFINITE_CHRONOMANCER_2         = 21136,
+    NPC_INFINITE_EXECUTIONER_2          = 21138,
+    NPC_INFINITE_VANQUISHER_2           = 21139,
+
+    NPC_DP_EMITTER_STALKER              = 18582,
+    NPC_DP_CRYSTAL_STALKER              = 18553,
+    NPC_DP_BEAM_STALKER                 = 18555
 };
 
-#endif
+enum MedivhTexts
+{
+    SAY_MEDIVH_ENTER                    = 0,
+    SAY_MEDIVH_WEAK_75                  = 2,
+    SAY_MEDIVH_WEAK_50                  = 3,
+    SAY_MEDIVH_WEAK_25                  = 4,
+    SAY_MEDIVH_DEATH                    = 5,
+    SAY_MEDIVH_WIN                      = 6,
+    SAY_MEDIVH_ORCS_ENTER               = 7,
 
+    SAY_ORCS_ANSWER                     = 0         // Shadow Council Enforcer
+};
+
+enum SharedSpells
+{
+    SPELL_RIFT_CHANNEL                  = 31387,
+    SPELL_TELEPORT_VISUAL               = 7791,
+    SPELL_CORRUPT                       = 31326,
+    SPELL_CORRUPT_AEONUS                = 37853,
+    SPELL_BANISH_DRAGON_HELPER          = 31550
+};
+
+enum SharedActions
+{
+    ACTION_OUTRO                        = 1,
+    ACTION_WALK_TO_MEDIVH               = 2
+};
+
+template<class AI>
+AI* GetTheBlackMorassAI(Creature* creature)
+{
+    return GetInstanceAI<AI>(creature, TheBlackMorassScriptName);
+}
+
+#define RegisterTheBlackMorassCreatureAI(ai_name) RegisterCreatureAIWithFactory(ai_name, GetTheBlackMorassAI)
+
+#endif
