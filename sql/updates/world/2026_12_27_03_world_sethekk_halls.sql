@@ -513,6 +513,8 @@ UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 3.9 WHERE `entry` = 
 -- 18k / 9k, Avian Darkhawk 22k / 17k, Avian Ripper 75k / 61k. Every trash row but the cloth was normal only, so heroic
 -- trash dropped nothing else. Beasts carry one grey item. The Serpent's Cobalt Eye (quest 29607 wants three) shows 24% / 12%
 -- over all kills, quest or not: with six Serpents it is a sure drop for a player on the quest, in both modes.
+-- 2026_12_26_03 put that row in both modes at once: it goes first, or the item would be listed three times.
+DELETE FROM `creature_loot_template` WHERE `entry` = 19428 AND `item` = 72480;
 DELETE FROM `creature_loot_template` WHERE `entry` IN (18318, 18319, 18320, 18321, 18322, 18323, 18325, 18326, 18327, 18328, 19428, 19429, 21891, 21904) AND `lootmode` = @HEROIC;
 DELETE FROM `creature_loot_template` WHERE `entry` IN (18318, 18319, 18320, 18321, 18322, 18323, 18325, 18326, 18327, 18328, 19428, 19429, 21891, 21904) AND `lootmode` IN ('', @NORMAL) AND `item` IN
 (17056, 21877, 22829, 22832, 25426, 25428, 27854, 27860, 30812, 30813, 31671, 31952, 72480, 23802, 24576, 25341, 25397, 24605, 24613, 24621, 24629, 24637, 24645, 24653, 24661, 24669, 24677, 24685);
