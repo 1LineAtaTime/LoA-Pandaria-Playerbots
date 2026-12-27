@@ -70,6 +70,9 @@ protected:
     bool Follow(Unit* target, float distance, float angle);
     float GetFollowAngle();
 
+    // True when the core will walk the unit along this path; false for no path, a cut-off one, or a line through the air.
+    static bool PathTypeIsWalkable(PathGenerator const& gen, Unit const* unit);
+
 protected:
     struct CheckAngle
     {
@@ -82,7 +85,6 @@ private:
     // #747: true when the core will walk the bot to (x,y,z) along the navmesh; false when MovePoint would end in
     // the straight 2-point spline of MoveSplineInit::MoveTo (NOPATH / SHORT, or a shortcut that leaves the surface).
     bool PathIsWalkable(float x, float y, float z);
-    static bool PathTypeIsWalkable(PathGenerator const& gen, Unit const* unit);
     // #747 (map 726): lift path points that run along a river bed to just under the liquid surface; true if any moved.
     bool RaisePathToWaterSurface(Movement::PointsArray& path) const;
     // #747 (map 726): the bed under a point in liquid (where the navmesh polygons are), else z; inLiquid says which.
