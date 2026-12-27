@@ -807,3 +807,25 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 (24777, 24677, 3.466, @HEROIC, 0, -24677, 1),
 (24777, 24685, 3.466, @HEROIC, 0, -24685, 1),
 (24777, 23802, 0.1, @HEROIC, 0, -23802, 1);
+
+-- What the Wretched yell on aggro (AC creature_text). Their scripts above pick one of the six lines.
+DELETE FROM `creature_text` WHERE `CreatureID` IN (24688, 24689, 24690);
+INSERT INTO `creature_text` (`CreatureID`,`GroupID`,`ID`,`Text`,`Type`,`Language`,`Probability`,`Emote`,`Duration`,`Sound`,`BroadcastTextId`,`TextRange`,`comment`) VALUES
+(24688, 0, 0, 'Get away from my crystals!', 12, 0, 100, 0, 0, 0, 23847, 0, 'Wretched Skulker'),
+(24688, 0, 1, 'I''ll never stop. Never...', 12, 0, 100, 0, 0, 0, 23842, 0, 'Wretched Skulker'),
+(24688, 0, 2, 'It seethes and burns...', 12, 0, 100, 0, 0, 0, 23841, 0, 'Wretched Skulker'),
+(24688, 0, 3, 'It''s MINE!', 12, 0, 100, 0, 0, 0, 23845, 0, 'Wretched Skulker'),
+(24688, 0, 4, 'The power! More, more, more!', 12, 0, 100, 0, 0, 0, 23840, 0, 'Wretched Skulker'),
+(24688, 0, 5, 'You wish to steal the power! Die!', 12, 0, 100, 0, 0, 0, 0, 0, 'Wretched Skulker'),
+(24689, 0, 0, 'Get away from my crystals!', 12, 0, 100, 0, 0, 0, 23847, 0, 'Wretched Bruiser'),
+(24689, 0, 1, 'I''ll never stop. Never...', 12, 0, 100, 0, 0, 0, 23842, 0, 'Wretched Bruiser'),
+(24689, 0, 2, 'It seethes and burns...', 12, 0, 100, 0, 0, 0, 23841, 0, 'Wretched Bruiser'),
+(24689, 0, 3, 'It''s MINE!', 12, 0, 100, 0, 0, 0, 23845, 0, 'Wretched Bruiser'),
+(24689, 0, 4, 'The power! More, more, more!', 12, 0, 100, 0, 0, 0, 23840, 0, 'Wretched Bruiser'),
+(24689, 0, 5, 'You wish to steal the power! Die!', 12, 0, 100, 0, 0, 0, 0, 0, 'Wretched Bruiser'),
+(24690, 0, 0, 'Get away from my crystals!', 12, 0, 100, 0, 0, 0, 23847, 0, 'Wretched Husk'),
+(24690, 0, 1, 'I''ll never stop. Never...', 12, 0, 100, 0, 0, 0, 23842, 0, 'Wretched Husk'),
+(24690, 0, 2, 'It seethes and burns...', 12, 0, 100, 0, 0, 0, 23841, 0, 'Wretched Husk'),
+(24690, 0, 3, 'It''s MINE!', 12, 0, 100, 0, 0, 0, 23845, 0, 'Wretched Husk'),
+(24690, 0, 4, 'The power! More, more, more!', 12, 0, 100, 0, 0, 0, 23840, 0, 'Wretched Husk'),
+(24690, 0, 5, 'You wish to steal the power! Die!', 12, 0, 100, 0, 0, 0, 0, 0, 'Wretched Husk');
