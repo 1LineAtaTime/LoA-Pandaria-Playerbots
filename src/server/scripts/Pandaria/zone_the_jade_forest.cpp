@@ -5533,8 +5533,122 @@ class spell_jade_forest_cho_chore : public AuraScript
     }
 };
 
+// What's Mined Is Yours (29930)
+namespace JadeCart
+{
+    enum
+    {
+        QuestMined      = 29930,
+        NpcHao          = 56510,
+        NpcMovingCart   = 59388,
+        NpcDelivered    = 56508,
+        PointOmen       = 1
+    };
+
+    // From the quarry, past Hutia and around the rock face to Foreman Mann.
+    // Hao takes the same route one point ahead of the cart at either end.
+    Position const Path[] =
+    {
+        { 2290.00f, -1799.00f, 236.33f },
+        { 2291.55f, -1801.55f, 236.47f },
+        { 2295.16f, -1807.51f, 236.44f },
+        { 2310.65f, -1833.08f, 232.78f },
+        { 2331.07f, -1866.77f, 226.75f },
+        { 2338.71f, -1879.37f, 223.30f },
+        { 2350.40f, -1898.67f, 223.06f },
+        { 2351.00f, -1903.00f, 222.33f },
+        { 2348.80f, -1906.67f, 221.72f },
+        { 2347.45f, -1910.56f, 219.77f },
+        { 2337.74f, -1938.48f, 215.24f },
+        { 2329.54f, -1962.08f, 215.11f },
+        { 2321.38f, -1985.55f, 218.04f },
+        { 2319.76f, -1990.21f, 217.73f },
+        { 2316.27f, -2000.27f, 214.79f },
+        { 2316.27f, -2005.26f, 215.05f },
+        { 2316.27f, -2017.07f, 218.52f },
+        { 2322.13f, -2029.60f, 218.52f },
+        { 2322.94f, -2034.26f, 218.44f },
+        { 2325.33f, -2048.00f, 224.92f },
+        { 2324.53f, -2050.13f, 225.72f },
+        { 2324.80f, -2058.93f, 228.66f },
+        { 2332.83f, -2070.59f, 232.60f },
+        { 2343.64f, -2086.27f, 240.20f },
+        { 2349.07f, -2096.27f, 237.99f },
+        { 2354.13f, -2101.87f, 237.72f },
+        { 2358.47f, -2104.23f, 237.62f },
+        { 2368.00f, -2108.80f, 235.06f },
+        { 2379.47f, -2108.80f, 231.85f },
+        { 2390.00f, -2107.00f, 230.65f },
+        { 2393.00f, -2106.50f, 230.40f }
+    };
+
+    struct npc_jade_cart : public ScriptedAI
+    {
+        explicit npc_jade_cart(Creature* creature) : ScriptedAI(creature) { }
+
+        void OnSpellClick(Unit* clicker, bool& result) override
+        {
+            Player* player = clicker->ToPlayer();
+            if (!player || !player->IsAlive() || player->GetVehicle() || !me->IsWithinDistInMap(player, INTERACTION_DISTANCE) ||
+                player->GetQuestStatus(QuestMined) != QUEST_STATUS_INCOMPLETE)
+                return;
+
+            if (TempSummon* cart = player->SummonCreature(NpcMovingCart, *me, TEMPSUMMON_TIMED_DESPAWN, 90s, 0, player->GetGUID()))
+            {
+                player->EnterVehicle(cart, 0);
+                result = true;
+            }
+        }
+    };
+
+    struct npc_moving_jade_cart : public VehicleAI
+    {
+        explicit npc_moving_jade_cart(Creature* creature) : VehicleAI(creature), puller(creature) { }
+
+        SummonList puller;
+
+        void PassengerBoarded(Unit* passenger, int8 seat, bool apply) override
+        {
+            if (seat != 0 || passenger->GetGUID() != me->GetPrivateObjectOwner())
+                return;
+
+            if (!apply)
+            {
+                puller.DespawnAll();
+                me->DespawnOrUnsummon(1000);
+                return;
+            }
+
+            if (TempSummon* hao = me->SummonCreature(NpcHao, Path[1], TEMPSUMMON_TIMED_DESPAWN, 90s, 0, passenger->GetGUID()))
+            {
+                puller.Summon(hao);
+                hao->SetReactState(REACT_PASSIVE);
+                hao->GetMotionMaster()->MoveSmoothPath(PointOmen, Path + 1, std::size(Path) - 1);
+            }
+            me->GetMotionMaster()->MoveSmoothPath(PointOmen, Path, std::size(Path) - 1);
+        }
+
+        void MovementInform(uint32 type, uint32 id) override
+        {
+            if (type != EFFECT_MOTION_TYPE || id != PointOmen)
+                return;
+
+            Player* player = ObjectAccessor::GetPlayer(*me, me->GetPrivateObjectOwner());
+            if (!player || player->GetVehicleBase() != me)
+                return;
+
+            if (me->GetExactDist(&Path[std::size(Path) - 2]) < 5.0f && player->GetQuestStatus(QuestMined) == QUEST_STATUS_INCOMPLETE)
+                player->KilledMonsterCredit(NpcDelivered);
+
+            player->ExitVehicle();
+        }
+    };
+}
+
 void AddSC_jade_forest()
 {
+    new creature_script<JadeCart::npc_jade_cart>("npc_jade_cart");
+    new creature_script<JadeCart::npc_moving_jade_cart>("npc_moving_jade_cart");
     new aura_script<spell_jade_forest_cho_chore>("spell_jade_forest_cho_chore");
     new creature_script<npc_finding_your_center>("npc_finding_your_center");
     new creature_script<npc_pagoda_meditation>("npc_pagoda_meditation");
