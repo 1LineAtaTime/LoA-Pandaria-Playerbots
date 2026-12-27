@@ -570,11 +570,9 @@ struct npc_thrall_old_hillsbrad : public npc_escortAI
         if (roll_chance_i(50))
             Talk(SAY_RANDOM_AGGRO);
 
-        if (me->IsMounted())
-        {
-            _mounted = true;
+        // The core has already taken him off the horse here, so me->IsMounted() can be false on the ride
+        if (_mounted)
             UnMountSelf();
-        }
     }
 
     void KilledUnit(Unit* /*victim*/) override
@@ -1042,6 +1040,7 @@ struct npc_thrall_old_hillsbrad : public npc_escortAI
 
         void MountSelf()
         {
+            _mounted = true;
             me->Mount(SKARLOC_MOUNT_MODEL);
             me->SetSpeed(MOVE_RUN, SPEED_MOUNTED);
         }
