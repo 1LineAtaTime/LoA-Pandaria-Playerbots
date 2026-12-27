@@ -1503,6 +1503,14 @@ void Spell::EffectHeal(SpellEffIndex effIndex)
         if (!caster)
             return;
 
+        // Corrupted Healing (Nefarian calls the priests, Blackwing Lair): direct holy heals leave a damage over time effect instead
+        if (caster->GetTypeId() == TYPEID_PLAYER && caster->HasAura(23401) && (m_spellInfo->GetSchoolMask() & SPELL_SCHOOL_MASK_HOLY)
+            && !m_spellInfo->HasAura(SPELL_AURA_PERIODIC_HEAL))
+        {
+            caster->CastSpell(unitTarget, 23402, true);
+            return;
+        }
+
         int32 addhealth = damage;
 
         if (m_spellInfo->Id == 105996) // Essence of Dreams, Ultraxion, Dragon Soul

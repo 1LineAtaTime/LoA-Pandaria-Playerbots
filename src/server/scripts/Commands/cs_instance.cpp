@@ -79,7 +79,7 @@ public:
             {
                 InstanceSave* save = itr->second.save;
                 std::string timeleft = GetTimeString(save->GetResetTime() - time(NULL));
-                handler->PSendSysMessage("map: %d inst: %d perm: %s diff: %d canReset: %s TTR: %s", itr->first, save->GetInstanceId(), itr->second.perm ? "yes" : "no",  save->GetDifficulty(), save->CanReset() ? "yes" : "no", timeleft.c_str());
+                handler->PSendSysMessage("map: %d inst: %d perm: %s extended: %s diff: %d canReset: %s TTR: %s", itr->first, save->GetInstanceId(), itr->second.perm ? "yes" : "no", itr->second.extended ? "yes" : "no", save->GetDifficulty(), save->CanReset() ? "yes" : "no", timeleft.c_str());
                 counter++;
             }
         }
@@ -146,6 +146,33 @@ public:
                     ++itr;
             }
         }
+        // the group keeps a lock of its own, which would put the player right back into the old instance
+        if (Group* group = player->GetGroup())
+        {
+            for (uint8 i = 0; i < MAX_DIFFICULTY; ++i)
+            {
+                // copy: unbinding erases from the original
+                Group::BoundInstancesMap const binds = group->GetBoundInstances(Difficulty(i));
+                for (auto&& bind : binds)
+                {
+                    if ((MapId && MapId != bind.first) || (diff != -1 && diff != i))
+                        continue;
+
+                    uint32 instanceId = bind.second.save->GetInstanceId();
+                    Map* boundMap = sMapMgr->FindMap(bind.first, instanceId);
+                    if (boundMap && boundMap->HavePlayers())
+                    {
+                        handler->PSendSysMessage("group lock kept, players are still inside: map: %d inst: %d diff: %d", bind.first, instanceId, i);
+                        continue;
+                    }
+
+                    handler->PSendSysMessage("unbinding group: map: %d inst: %d perm: %s diff: %d", bind.first, instanceId, bind.second.perm ? "yes" : "no", i);
+                    group->UnbindInstance(bind.first, i);
+                    counter++;
+                }
+            }
+        }
+
         handler->PSendSysMessage("instances unbound: %d", counter);
 
         return true;

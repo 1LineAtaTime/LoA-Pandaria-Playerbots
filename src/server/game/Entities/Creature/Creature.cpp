@@ -972,7 +972,7 @@ void Creature::Motion_Initialize()
         m_formation->FormationReset(false);
         GetMotionMaster()->Initialize();
     }
-    else if (m_formation->IsFormed())
+    else if (m_formation->IsFormed() && m_formation->FollowsLeader(this))
         GetMotionMaster()->MoveIdle(); //wait the order of leader
     else
         GetMotionMaster()->Initialize();

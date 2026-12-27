@@ -760,8 +760,51 @@ namespace StormwindInvestigation
     };
 }
 
+// A Villain Unmasked (27106). Keep the public quest giver available to other players.
+struct npc_major_samuelson : public ScriptedAI
+{
+    npc_major_samuelson(Creature* creature) : ScriptedAI(creature) { }
+
+    bool OnGossipHello(Player* player) override
+    {
+        if (player->GetQuestStatus(27106) != QUEST_STATUS_INCOMPLETE)
+            return false;
+
+        player->PrepareQuestMenu(me->GetGUID());
+        AddGossipItemFor(player, 11909, 0, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
+        SendGossipMenuFor(player, player->GetGossipTextId(me), me->GetGUID());
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, uint32 /*menuId*/, uint32 gossipListId) override
+    {
+        if (player->GetQuestStatus(27106) != QUEST_STATUS_INCOMPLETE ||
+            player->PlayerTalkClass->GetGossipOptionAction(gossipListId) != GOSSIP_ACTION_INFO_DEF)
+            return false;
+
+        CloseGossipMenuFor(player);
+        if (!player->IsAlive() || !me->IsWithinDistInMap(player, INTERACTION_DISTANCE) || !me->IsWithinLOSInMap(player))
+            return true;
+
+        std::list<Creature*> enemies;
+        me->GetCreatureListWithEntryInGrid(enemies, 45014, 100.0f);
+        for (Creature* enemy : enemies)
+            if (enemy->IsAlive() && enemy->GetPrivateObjectOwner() == player->GetGUID())
+                return true;
+
+        if (Creature* enemy = me->SummonCreature(45014, me->GetPosition(), TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 2min, 0, player->GetGUID()))
+        {
+            player->KilledMonsterCredit(44979);
+            enemy->SetFaction(14);
+            enemy->AI()->AttackStart(player);
+        }
+        return true;
+    }
+};
+
 void AddSC_stormwind_city()
 {
+    new creature_script<npc_major_samuelson>("npc_major_samuelson");
     new creature_script<StormwindInvestigation::npc_stormwind_prince_anduin>("npc_stormwind_prince_anduin");
     new creature_script<StormwindInvestigation::npc_stormwind_farmer_wollerton>("npc_stormwind_farmer_wollerton");
     new creature_script<StormwindInvestigation::npc_stormwind_dock_worker>("npc_stormwind_dock_worker");

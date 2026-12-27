@@ -726,17 +726,18 @@ struct npc_brazie_the_botanist_vehicle : public VehicleAI
                         default: break;
                     }
                     break;
+                // ExecuteEvent removes the current event. RepeatEvent would delay the next queued event instead.
                 case EVENT_SUMMON_SOLAR_POWER:
                     if (Player* player = GetPlayer())
                         SummonSolarPower(player);
 
                     if (_level == LEVEL_TUTORIAL)
-                        _events.RepeatEvent(uint32(_timeUntilNextSolarPower));
+                        _events.ScheduleEvent(EVENT_SUMMON_SOLAR_POWER, Milliseconds(_timeUntilNextSolarPower));
                     else
                     {
                         // TCPP: five and ten seconds in turn
                         _timeUntilNextSolarPower = _timeUntilNextSolarPower == 5000 ? 10000 : 5000;
-                        _events.RepeatEvent(uint32(_timeUntilNextSolarPower));
+                        _events.ScheduleEvent(EVENT_SUMMON_SOLAR_POWER, Milliseconds(_timeUntilNextSolarPower));
                     }
                     break;
                 case EVENT_CREATE_ZOMBIE:
@@ -784,12 +785,12 @@ struct npc_brazie_the_botanist_vehicle : public VehicleAI
                     ++_escortCount;
                     uint32 entry = _escortCount % 6 == 0 ? NPC_ABOMINATION : _escortCount % 3 == 0 ? NPC_GHOUL : NPC_ZOMBIE;
                     CreateAttacker(entry, RandomLane());
-                    _events.RepeatEvent(9000);
+                    _events.ScheduleEvent(EVENT_STILLWATER_ESCORT, 9s);
                     break;
                 }
                 case EVENT_PLACE_OBELISK:
                     PlaceObelisk();
-                    _events.RepeatEvent(30000);
+                    _events.ScheduleEvent(EVENT_PLACE_OBELISK, 30s);
                     break;
                 case EVENT_ANNOUNCE_LEVEL_COMPLETED:
                     CompleteLevel();
@@ -823,7 +824,7 @@ struct npc_brazie_the_botanist_vehicle : public VehicleAI
                         player->ExitVehicle();
                         return;
                     }
-                    _events.RepeatEvent(1000);
+                    _events.ScheduleEvent(EVENT_CHECK_PASSENGER, 1s);
                     break;
                 }
                 case EVENT_BOARD_TIMEOUT:
@@ -1497,7 +1498,7 @@ struct npc_brazie_fertilize_o_tron_2000 : public BrazieActorAI
                     break;
                 case EVENT_PLAGUE_GAS:
                     DoCastAOE(SPELL_PLAGUE_GAS, true);
-                    _events.RepeatEvent(500);
+                    _events.ScheduleEvent(EVENT_PLAGUE_GAS, 500ms);
                     break;
                 case EVENT_CHECK_LANE:
                 {
@@ -1514,7 +1515,7 @@ struct npc_brazie_fertilize_o_tron_2000 : public BrazieActorAI
                         }
                     }
                     if (!_started)
-                        _events.RepeatEvent(250);
+                        _events.ScheduleEvent(EVENT_CHECK_LANE, 250ms);
                     break;
                 }
                 default:
@@ -1640,7 +1641,7 @@ struct npc_brazie_spot : public BrazieActorAI
                     DoCastSelf(SPELL_SUNLIGHT, true);
                     if (Player* player = GetSummoningPlayer(me))
                         SummonSunlight(player);
-                    _events.RepeatEvent(17000);
+                    _events.ScheduleEvent(EVENT_SUNLIGHT, 17s);
                     break;
                 case EVENT_CHECK_LANE:
                     CheckLane();
@@ -1729,7 +1730,7 @@ private:
                     if (Unit* target = SelectLaneTarget(0.0f))
                         AttackStart(target);
                 }
-                _events.RepeatEvent(1000);
+                _events.ScheduleEvent(EVENT_CHECK_LANE, 1s);
                 break;
             case NPC_STRANGLER_VINE:
             {
@@ -1753,7 +1754,7 @@ private:
                         DoCast(target, SPELL_STRANGLE, true);
                     }
                 }
-                _events.RepeatEvent(500);
+                _events.ScheduleEvent(EVENT_CHECK_LANE, 500ms);
                 break;
             }
             case NPC_PUMPKIN_BOMB:
@@ -1764,7 +1765,7 @@ private:
                     _events.ScheduleEvent(EVENT_PUMPKIN_EXPLODED, 2500ms);
                 }
                 else
-                    _events.RepeatEvent(500);
+                    _events.ScheduleEvent(EVENT_CHECK_LANE, 500ms);
                 break;
             default:
                 break;
@@ -1942,7 +1943,7 @@ struct npc_brazie_zombie : public BrazieActorAI
                     }
                     else if (!victim && !me->isMoving() && !me->HasUnitState(UNIT_STATE_ROOT | UNIT_STATE_STUNNED))
                         MoveToGoal();
-                    _events.RepeatEvent(1000);
+                    _events.ScheduleEvent(EVENT_CHECK_VICTIM_STATE, 1s);
                     break;
                 }
                 case EVENT_CHECK_LANE:
@@ -1950,7 +1951,7 @@ struct npc_brazie_zombie : public BrazieActorAI
                     if (!me->GetVictim())
                         if (Creature* plant = FindPlantAhead())
                             AttackStart(plant);
-                    _events.RepeatEvent(500);
+                    _events.ScheduleEvent(EVENT_CHECK_LANE, 500ms);
                     break;
                 default:
                     break;
