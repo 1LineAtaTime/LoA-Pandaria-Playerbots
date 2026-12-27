@@ -1221,3 +1221,7 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 (20909, 21877, 25, '', 0, 2, 3),
 (20910, 21877, 25, '', 0, 2, 3),
 (20911, 21877, 25, '', 0, 2, 3);
+
+-- Killing a boss on heroic saves the group to the instance only with flags_extra 1 (INSTANCE_BIND). AC has it on the
+-- heroic entries of Warden Mellichar (the four bosses already have it); here it was missing.
+UPDATE `creature_template` SET `flags_extra` = `flags_extra` | 1 WHERE `entry` IN (20904);
