@@ -149,7 +149,7 @@ struct boss_harbinger_skyriss : public BossAI
             case EVENT_MANA_BURN:
                 if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, [this](Unit* unit)
                     {
-                        return unit->GetTypeId() == TYPEID_PLAYER && unit->getPowerType() == POWER_MANA && me->IsWithinDistInMap(unit, 40.0f);
+                        return unit->GetTypeId() == TYPEID_PLAYER && unit->GetPowerType() == POWER_MANA && me->IsWithinDistInMap(unit, 40.0f);
                     }))
                     DoCast(target, SPELL_MANA_BURN);
                 events.ScheduleEvent(EVENT_MANA_BURN, 30000);

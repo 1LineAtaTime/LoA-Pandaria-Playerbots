@@ -51,7 +51,7 @@ enum Spells
 enum Events
 {
     EVENT_KNOCK_AWAY                = 1,
-    EVENT_CHARGE                    = 2,
+    EVENT_FELFIRE_CHARGE            = 2,
     EVENT_FELFIRE                   = 3,
     EVENT_FELFIRE_SHOCK             = 4,
 
@@ -147,10 +147,10 @@ struct boss_wrath_scryer_soccothrates : public BossAI
                 DoCast(me, SPELL_KNOCK_AWAY);
                 Talk(SAY_KNOCK_AWAY);
                 me->HandleEmoteCommand(EMOTE_ONESHOT_POINT);
-                events.ScheduleEvent(EVENT_CHARGE, 4600);
+                events.ScheduleEvent(EVENT_FELFIRE_CHARGE, 4600);
                 events.ScheduleEvent(EVENT_KNOCK_AWAY, urand(20000, 35000));
                 break;
-            case EVENT_CHARGE:
+            case EVENT_FELFIRE_CHARGE:
                 // charges somebody and leaves a trail of fire
                 DoCastAOE(SPELL_CHARGE);
                 DoCast(me, SPELL_FELFIRE, true);
