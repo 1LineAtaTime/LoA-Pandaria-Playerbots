@@ -51,9 +51,7 @@ private:
     /// battleground (AC ShouldFollowMasterMountState/ShouldDismountForMaster/GetMountType - the
     /// battleground no-flyer clamp is no longer trimmed: #394 restored AC's `!bot->InBattleground()`
     /// (AC :648) on the no-real-master mount path, so a bot in a BG never selects a flying mount.
-    /// Still left out: AC's WotLK Flight Form/Swift
-    /// Flight Form shapeshift matching and its playerbots_preferred_mounts DB table - see the .cpp
-    /// file comment. AC's own BG ground-speed cap is not portable and is not ported: it only ever
+    /// AC's own BG ground-speed cap is not portable and is not ported: it only ever
     /// clamps CalculateMasterMountSpeed()'s local maxGround, which is 59 or 99 and therefore never
     /// greater than the 99 it is compared against, and this fork has no master-speed value to clamp).
     bool ShouldFollowMasterMountState(Player* master, bool noAttackers, bool shouldMount) const;
@@ -69,7 +67,7 @@ private:
     /// `status` are what the two Execute() paths already computed. AC's preferred-mount table and mount
     /// ITEM fallback are not ported (see the .cpp comment in Mount()).
     bool Mount(bool preferFlying, float travelDist, std::string const& status);
-    /// AC CheckMountStateAction::TryForms() (AC :395-443), travel form only (5.4.8 has one Travel Form).
+    /// Match the master's Travel Form, Flight Form or Swift Flight Form when usable.
     bool TryForms(float travelDist, std::string const& status);
 
     Player* master = nullptr;
