@@ -30,6 +30,7 @@
 #include "GridNotifiersImpl.h"
 #include "Group.h"
 #include "InstanceScript.h"
+#include "Item.h"
 #include "LFGMgr.h"
 #include "Pet.h"
 #include "ReputationMgr.h"
@@ -4703,8 +4704,46 @@ class spell_gen_rocket_barrage : public SpellScript
     }
 };
 
+// Grand Commendations (MoP). The required faction on each consumable is
+// also the faction whose reputation gains it doubles across the account.
+class spell_gen_grand_commendation : public SpellScript
+{
+    PrepareSpellScript(spell_gen_grand_commendation);
+
+    SpellCastResult CheckCommendation()
+    {
+        Player* player = GetCaster()->ToPlayer();
+        if (!player || !GetCastItem())
+            return SPELL_FAILED_BAD_TARGETS;
+
+        faction = sFactionStore.LookupEntry(GetCastItem()->GetTemplate()->RequiredReputationFaction);
+        FactionState const* state = faction ? player->GetReputationMgr().GetState(faction) : nullptr;
+        if (!state)
+            return SPELL_FAILED_BAD_TARGETS;
+
+        // Reject duplicates before the charge is consumed.
+        return state->hasBonus ? SPELL_FAILED_SPELL_LEARNED : SPELL_CAST_OK;
+    }
+
+    void HandleDummy(SpellEffIndex /*index*/)
+    {
+        if (faction)
+            if (Player* player = GetHitPlayer())
+                player->GetReputationMgr().UnlockBonus(faction);
+    }
+
+    void Register() override
+    {
+        OnCheckCast += SpellCheckCastFn(spell_gen_grand_commendation::CheckCommendation);
+        OnEffectHitTarget += SpellEffectFn(spell_gen_grand_commendation::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+
+    FactionEntry const* faction = nullptr;
+};
+
 void AddSC_generic_spell_scripts()
 {
+    new spell_script<spell_gen_grand_commendation>("spell_gen_grand_commendation");
     new aura_script<spell_gen_absorb0_hitlimit1>("spell_gen_absorb0_hitlimit1");
     new aura_script<spell_gen_adaptive_warding>("spell_gen_adaptive_warding");
     new aura_script<spell_gen_alchemist_stone>("spell_gen_alchemist_stone");

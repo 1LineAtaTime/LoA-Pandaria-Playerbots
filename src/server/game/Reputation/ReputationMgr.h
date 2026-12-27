@@ -49,6 +49,7 @@ struct FactionState
     uint8 Flags;
     bool needSend;
     bool needSave;
+    bool hasBonus = false;
 };
 
 typedef std::map<RepListID, FactionState> FactionStateList;
@@ -64,7 +65,8 @@ class ReputationMgr
         ~ReputationMgr() { }
 
         void SaveToDB(CharacterDatabaseTransaction trans);
-        void LoadFromDB(PreparedQueryResult result);
+        void LoadFromDB(PreparedQueryResult result, PreparedQueryResult bonuses);
+        void UnlockBonus(FactionEntry const* faction);
     public:                                                 // statics
         static const int32 PointsInRank[MAX_REPUTATION_RANK];
         static const int32 Reputation_Cap;
