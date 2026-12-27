@@ -456,3 +456,7 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 (18983, 24677, 0.31, @HEROIC, 0, -24677, 1),
 (18983, 24685, 0.31, @HEROIC, 0, -24685, 1),
 (18983, 23802, 0.1, @HEROIC, 0, -23802, 1);
+
+-- Killing a boss on heroic saves the group to the instance only with flags_extra 1 (INSTANCE_BIND). AC has it on the
+-- heroic entries of Chrono Lord Deja, Temporus and Aeonus; here it was missing.
+UPDATE `creature_template` SET `flags_extra` = `flags_extra` | 1 WHERE `entry` IN (17879, 17880, 17881);
