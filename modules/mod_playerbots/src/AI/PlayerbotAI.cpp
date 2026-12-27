@@ -49,6 +49,8 @@
 #include "Player.h"
 #include "PositionValue.h"
 #include "PointMovementGenerator.h"
+#include "Pet.h"
+#include "PetAI.h"
 #include "Playerbots.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotGuildMgr.h"
@@ -2043,8 +2045,19 @@ void PlayerbotAI::Reset(bool full)
     }
 }
 
+static void ReleaseFleeingPet(Player* bot, Engine* combat = nullptr)
+{
+    if (!sPlayerbotAIConfig->fleeStopAttack || (combat && combat->HasStrategy("passive")))
+        return;
+
+    if (Pet* pet = bot->GetPet())
+        if (PetAI* ai = dynamic_cast<PetAI*>(pet->AI()))
+            ai->SetHoldFire(false);
+}
+
 void PlayerbotAI::ResetStrategies(bool /*load*/)
 {
+    ReleaseFleeingPet(bot);
     for (uint8 i = 0; i < BOT_STATE_MAX; i++)
         _engines[i]->removeAllStrategies();
 
@@ -2107,6 +2120,8 @@ void PlayerbotAI::ChangeStrategy(std::string const names, BotState type)
         return;
 
     e->ChangeStrategy(names);
+    if (type == BOT_STATE_COMBAT)
+        ReleaseFleeingPet(bot, e);
 }
 
 void PlayerbotAI::SelectiveResetStrategies(BotState type)
@@ -2118,7 +2133,10 @@ void PlayerbotAI::SelectiveResetStrategies(BotState type)
     e->removeAllStrategies();
 
     if (type == BOT_STATE_COMBAT)
+    {
+        ReleaseFleeingPet(bot);
         AiFactory::AddDefaultCombatStrategies(bot, this, e);
+    }
     else if (type == BOT_STATE_NON_COMBAT)
         AiFactory::AddDefaultNonCombatStrategies(bot, this, e);
 
