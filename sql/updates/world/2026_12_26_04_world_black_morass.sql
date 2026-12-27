@@ -355,7 +355,8 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 -- Trash loot
 -- =======================================================================================
 -- Rates of the Rift Lord on Wowhead (no Netherweave before, too few greens). The second Rift Lord and Rift Keeper had no loot
--- at all; the animals dropped nothing on heroic. The Tarantula's silk has Wowhead's rate (AC: 78%). The crocolisks have none on Wowhead and in AC either. The dragonkin that keep coming have no loot (AC).
+-- at all; the animals dropped nothing on heroic. The Tarantula has Wowhead's rates (npc 18983, 26340 normal and 749 heroic kills): silk 14.7% / 18.6% (AC: 78.5%),
+-- greys 1.7% / 2.5%, greens 3.1% / 0.9%. The crocolisks have none on Wowhead and in AC either. The dragonkin that keep coming have no loot (AC).
 UPDATE `creature_template` SET `lootid` = `entry` WHERE `entry` IN (21140, 21148);
 DELETE FROM `creature_loot_template` WHERE `entry` IN (21140, 21148) AND `item` = 31753;
 INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`lootmode`,`groupid`,`mincountOrRef`,`maxcount`) VALUES
@@ -442,16 +443,16 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 (18982, 24685, 1.067, @HEROIC, 0, -24685, 1),
 (18982, 23802, 0.1, @HEROIC, 0, -23802, 1),
 (18983, 21881, 15, @NORMAL, 0, 1, 1),
-(18983, 25341, 10, @NORMAL, 0, -25341, 1),
-(18983, 25397, 10, @NORMAL, 0, -25397, 1),
-(18983, 24637, 3.667, @NORMAL, 0, -24637, 1),
-(18983, 24645, 3.667, @NORMAL, 0, -24645, 1),
-(18983, 24653, 3.667, @NORMAL, 0, -24653, 1),
+(18983, 25341, 0.83, @NORMAL, 0, -25341, 1),
+(18983, 25397, 0.83, @NORMAL, 0, -25397, 1),
+(18983, 24637, 0.24, @NORMAL, 0, -24637, 1),
+(18983, 24645, 0.24, @NORMAL, 0, -24645, 1),
+(18983, 24653, 0.24, @NORMAL, 0, -24653, 1),
 (18983, 23802, 0.1, @NORMAL, 0, -23802, 1),
 (18983, 21881, 19, @HEROIC, 0, 1, 1),
-(18983, 25341, 10, @HEROIC, 0, -25341, 1),
-(18983, 25397, 10, @HEROIC, 0, -25397, 1),
-(18983, 24669, 3.667, @HEROIC, 0, -24669, 1),
-(18983, 24677, 3.667, @HEROIC, 0, -24677, 1),
-(18983, 24685, 3.667, @HEROIC, 0, -24685, 1),
+(18983, 25341, 1.27, @HEROIC, 0, -25341, 1),
+(18983, 25397, 1.27, @HEROIC, 0, -25397, 1),
+(18983, 24669, 0.31, @HEROIC, 0, -24669, 1),
+(18983, 24677, 0.31, @HEROIC, 0, -24677, 1),
+(18983, 24685, 0.31, @HEROIC, 0, -24685, 1),
 (18983, 23802, 0.1, @HEROIC, 0, -23802, 1);
