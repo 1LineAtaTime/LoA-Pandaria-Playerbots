@@ -1924,13 +1924,14 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 (17848, 21877, 4.8, @NORMAL, 0, 2, 3),
 (17848, 21877, 14.7, @HEROIC, 0, 2, 3),
 (17862, 21877, 6.7, @NORMAL, 0, 2, 3),
-(17862, 21877, 13.1, @HEROIC, 0, 2, 3);
-UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 32 WHERE `entry` IN (17848, 17862) AND `item` = 30589 AND `lootmode` = @HEROIC;
+(17862, 21877, 8.5, @HEROIC, 0, 2, 3);
+UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 32 WHERE `entry` = 17848 AND `item` = 30589 AND `lootmode` = @HEROIC;
+UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 28.7 WHERE `entry` = 17862 AND `item` = 30589 AND `lootmode` = @HEROIC;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 4.5 WHERE `entry` = 17862 AND `item` = 22927 AND `lootmode` = @NORMAL;
-UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 8.2 WHERE `entry` = 17862 AND `item` = 22927 AND `lootmode` = @HEROIC;
+UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 3.5 WHERE `entry` = 17862 AND `item` = 22927 AND `lootmode` = @HEROIC;
 -- Epoch Hunter: no Primal Nether on normal, more gems and patterns.
 DELETE FROM `creature_loot_template` WHERE `entry` = 18096 AND `item` = 23572 AND `lootmode` = @NORMAL;
-UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 41 WHERE `entry` = 18096 AND `item` = 30589 AND `lootmode` = @HEROIC;
+UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 29.1 WHERE `entry` = 18096 AND `item` = 30589 AND `lootmode` = @HEROIC;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 2.8 WHERE `entry` = 18096 AND `item` = 24173 AND `lootmode` = @NORMAL;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 5.1 WHERE `entry` = 18096 AND `item` = 24173 AND `lootmode` = @HEROIC;
 UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 3.1 WHERE `entry` = 18096 AND `item` = 71636 AND `lootmode` = @NORMAL;
@@ -2246,7 +2247,7 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 (18170, 27854, 12.2, @HEROIC, 0, 1, 1),
 (18170, 27860, 16.9, @HEROIC, 0, 1, 1),
 (18170, 22829, 3.3, @HEROIC, 0, 1, 1),
-(18170, 22832, 1.4, @HEROIC, 0, 1, 1),
+(18170, 22832, 0.6, @HEROIC, 0, 1, 1),
 (18170, 25341, 3.15, @HEROIC, 0, -25341, 1),
 (18170, 25397, 3.15, @HEROIC, 0, -25397, 1),
 (18170, 24669, 2.775, @HEROIC, 0, -24669, 1),
@@ -2269,7 +2270,7 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 (18171, 27854, 12.2, @HEROIC, 0, 1, 1),
 (18171, 27860, 16.9, @HEROIC, 0, 1, 1),
 (18171, 22829, 3.3, @HEROIC, 0, 1, 1),
-(18171, 22832, 1.4, @HEROIC, 0, 1, 1),
+(18171, 22832, 0.6, @HEROIC, 0, 1, 1),
 (18171, 25341, 3.145, @HEROIC, 0, -25341, 1),
 (18171, 25397, 3.145, @HEROIC, 0, -25397, 1),
 (18171, 24669, 2.855, @HEROIC, 0, -24669, 1),
@@ -2292,7 +2293,7 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 (18172, 27854, 12.2, @HEROIC, 0, 1, 1),
 (18172, 27860, 16.9, @HEROIC, 0, 1, 1),
 (18172, 22829, 3.3, @HEROIC, 0, 1, 1),
-(18172, 22832, 1.4, @HEROIC, 0, 1, 1),
+(18172, 22832, 0.6, @HEROIC, 0, 1, 1),
 (18172, 25341, 3.145, @HEROIC, 0, -25341, 1),
 (18172, 25397, 3.145, @HEROIC, 0, -25397, 1),
 (18172, 24669, 2.849, @HEROIC, 0, -24669, 1),
