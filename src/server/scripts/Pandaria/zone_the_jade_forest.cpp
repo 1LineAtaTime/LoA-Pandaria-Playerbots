@@ -5506,8 +5506,36 @@ struct npc_pagoda_meditation : public ScriptedAI
     uint32 elapsed = 0;
 };
 
+// A Visit with Lorewalker Cho (31130). The six chore auras encode their
+// individual finishing spell in effect 0. It handles the visuals and credit.
+class spell_jade_forest_cho_chore : public AuraScript
+{
+    PrepareAuraScript(spell_jade_forest_cho_chore);
+
+    bool Validate(SpellInfo const* info) override
+    {
+        return sSpellMgr->GetSpellInfo(info->Effects[EFFECT_0].BasePoints) != nullptr;
+    }
+
+    void Finish(AuraEffect const* /*effect*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (GetTargetApplication()->GetRemoveMode() != AURA_REMOVE_BY_EXPIRE)
+            return;
+
+        Player* player = GetTarget()->ToPlayer();
+        if (player && player->GetQuestStatus(31130) == QUEST_STATUS_INCOMPLETE)
+            player->CastSpell(player, GetSpellInfo()->Effects[EFFECT_0].BasePoints, true);
+    }
+
+    void Register() override
+    {
+        AfterEffectRemove += AuraEffectRemoveFn(spell_jade_forest_cho_chore::Finish, EFFECT_0, SPELL_AURA_MOD_STUN, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
 void AddSC_jade_forest()
 {
+    new aura_script<spell_jade_forest_cho_chore>("spell_jade_forest_cho_chore");
     new creature_script<npc_finding_your_center>("npc_finding_your_center");
     new creature_script<npc_pagoda_meditation>("npc_pagoda_meditation");
     new spell_script<spell_jade_cho_fireworks>("spell_jade_cho_fireworks");
