@@ -620,3 +620,7 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 (19735, 24677, 11.538, @HEROIC, 0, -24677, 1),
 (19735, 24685, 11.538, @HEROIC, 0, -24685, 1),
 (19735, 23802, 0.1, @HEROIC, 0, -23802, 1);
+
+-- Killing a boss on heroic saves the group to the instance only with flags_extra 1 (INSTANCE_BIND). AC has it on the
+-- heroic entries of Gatewatchers Gyro-Kill and Iron-Hand (the other three bosses already have it); here it was missing.
+UPDATE `creature_template` SET `flags_extra` = `flags_extra` | 1 WHERE `entry` IN (19218, 19710);
