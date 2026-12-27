@@ -301,6 +301,10 @@ AiPlayerbot.BotRepairWhenSummon = 1
 #
 #
 
+# Keep a Grand Expedition Yak requested with "cast 122708" while the master is on foot.
+# Combat and automatic mount selection are unchanged. Default: 0.
+AiPlayerbot.KeepRequestedYak = 0
+
 # Defines at what level a bot will naturally use its 60% ground mount
 # note: was level 20 during WotLK, 30 during TBC, 40 during Vanilla
 # default: 20

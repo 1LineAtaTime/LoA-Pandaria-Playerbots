@@ -16,6 +16,7 @@
 #include "Event.h"
 #include "ItemUsageValue.h"
 #include "ItemVisitors.h"
+#include "LastSpellCastValue.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "Playerbots.h"
@@ -192,6 +193,9 @@ bool CastCustomSpellAction::Execute(Event event)
     bool result = spell ? botAI->CastSpell(spell, target, itemTarget) : botAI->CastSpell(text, target, itemTarget);
     if (result)
     {
+        if (spell)
+            AI_VALUE(LastSpellCast&, "last spell cast").fromCommand = true;
+
         msg << "Casting " << spellName.str();
 
         if (castCount > 1)
