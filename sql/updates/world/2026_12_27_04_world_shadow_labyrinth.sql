@@ -1052,3 +1052,7 @@ INSERT INTO `waypoints` (`entry`,`pointid`,`position_x`,`position_y`,`position_z
 (1863323, 3, -67.9837, -85.8964, -1.12521, NULL, 0, 'Cabal Acolyte/Deathsworn'),
 (1863323, 4, -44.8397, -84.9054, -1.1335, NULL, 0, 'Cabal Acolyte/Deathsworn'),
 (1863323, 5, -31.4674, -76.3581, -1.13879, NULL, 0, 'Cabal Acolyte/Deathsworn');
+
+-- Killing a boss on heroic saves the group to the instance only with flags_extra 1 (INSTANCE_BIND). AC has it on the
+-- heroic entries of Murmur (the other three bosses already have it); here it was missing.
+UPDATE `creature_template` SET `flags_extra` = `flags_extra` | 1 WHERE `entry` IN (18708);
