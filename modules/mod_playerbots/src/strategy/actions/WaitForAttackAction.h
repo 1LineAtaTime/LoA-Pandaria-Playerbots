@@ -13,7 +13,6 @@
 #include "MovementActions.h"
 
 class PlayerbotAI;
-class WorldPosition;
 
 class WaitForAttackKeepSafeDistanceAction : public MovementAction
 {
@@ -22,9 +21,6 @@ public:
         : MovementAction(botAI, "wait for attack keep safe distance") {}
 
     bool Execute(Event event) override;
-
-private:
-    bool GetBestPoint(Unit* target, float minDistance, float maxDistance, WorldPosition& bestPoint);
 };
 
 class SetWaitForAttackTimeAction : public Action
