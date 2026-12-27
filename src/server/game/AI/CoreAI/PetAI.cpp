@@ -594,6 +594,10 @@ void PetAI::HandleReturnMovement()
             me->GetMotionMaster()->MoveFollow(me->GetCharmerOrOwner(), PET_FOLLOW_DIST, me->GetFollowAngle());
         }
     }
+
+    // A returning pet is no longer attacking, even if its owner is still in combat.
+    if (me->IsPet())
+        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PET_IN_COMBAT);
 }
 
 void PetAI::DoAttack(Unit* target, bool chase)
@@ -611,6 +615,9 @@ void PetAI::DoAttack(Unit* target, bool chase)
 
     if (me->Attack(target, true))
     {
+        if (me->IsPet())
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PET_IN_COMBAT);
+
         if (Unit* owner = me->GetOwner())
             owner->SetInCombatWith(target);
 
