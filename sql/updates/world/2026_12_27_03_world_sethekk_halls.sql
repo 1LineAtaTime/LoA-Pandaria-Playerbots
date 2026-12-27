@@ -1,4 +1,4 @@
--- Sethekk Halls (map 556): linked packs, missing groups, trash abilities, Syth's elementals, Lakka's rescue, difficulty
+-- Sethekk Halls (map 556): linked packs, missing groups, trash abilities, Syth's elementals, difficulty
 -- rows, texts, and loot matched to Wowhead mop-classic. The C++ half (Syth, Ikiss, Anzu and the instance script) is in
 -- the same commit.
 
@@ -479,28 +479,6 @@ INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type
 (21904, 0, 2, 0, 0, 0, 100, 2, 3800, 11100, 10900, 21700, 0, 11, 32901, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 'Avian Warhawk - In Combat - Cast Carnivorous Bite (Normal Dungeon)'),
 (21904, 0, 3, 0, 0, 0, 100, 4, 3800, 11100, 10900, 21700, 0, 11, 39198, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 'Avian Warhawk - In Combat - Cast Carnivorous Bite (Heroic Dungeon)'),
 (21904, 0, 4, 0, 0, 0, 100, 0, 6200, 25500, 12100, 24100, 0, 11, 18144, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 'Avian Warhawk - In Combat - Cast Swoop');
--- Lakka: AC opens her cage and she walks out. Here she only spoke and vanished, and only the player who clicked got the credit.
-DELETE FROM `smart_scripts` WHERE (`entryorguid` = 18956 AND `source_type` = 0) OR (`entryorguid` = 1895600 AND `source_type` = 9);
-INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type`,`event_phase_mask`,`event_chance`,`event_flags`,`event_param1`,`event_param2`,`event_param3`,`event_param4`,`action_type`,`action_param1`,`action_param2`,`action_param3`,`action_param4`,`action_param5`,`action_param6`,`target_type`,`target_param1`,`target_param2`,`target_param3`,`comment`) VALUES
-(18956, 0, 0, 1, 62, 0, 100, 1, 7868, 0, 0, 0, 80, 1895600, 0, 0, 0, 0, 0, 1, 0, 0, 0, 'Lakka - On Gossip Option 0 Selected - Run Script (No Repeat)'),
-(18956, 0, 1, 0, 61, 0, 100, 0, 0, 0, 0, 0, 72, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 'Lakka - On Link - Close Gossip'),
-(18956, 0, 2, 0, 40, 0, 100, 0, 9, 0, 0, 0, 41, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 'Lakka - On Waypoint 9 Reached - Despawn'),
-(1895600, 9, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 33, 18956, 0, 0, 0, 0, 0, 16, 0, 0, 0, 'Lakka - On Script - Quest Credit \'Brother Against Brother\''),
-(1895600, 9, 1, 0, 0, 0, 100, 0, 1000, 1000, 0, 0, 1, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 'Lakka - On Script - Say Line 0'),
-(1895600, 9, 2, 0, 0, 0, 100, 0, 0, 0, 0, 0, 83, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 'Lakka - On Script - Remove NPC Flag Gossip'),
-(1895600, 9, 3, 0, 0, 0, 100, 0, 1500, 1500, 0, 0, 9, 0, 0, 0, 0, 0, 0, 20, 183051, 5, 0, 'Lakka - On Script - Activate Closest Gameobject \'Sethekk Cage\''),
-(1895600, 9, 4, 0, 0, 0, 100, 0, 1000, 1000, 0, 0, 53, 1, 1895600, 0, 0, 0, 0, 1, 0, 0, 0, 'Lakka - On Script - Start Waypoint');
-DELETE FROM `waypoints` WHERE `entry` = 1895600;
-INSERT INTO `waypoints` (`entry`,`pointid`,`position_x`,`position_y`,`position_z`,`point_comment`) VALUES
-(1895600, 1, -156.811, 159.9, 0.552411, 'Lakka'),
-(1895600, 2, -152.811, 162.15, 0.552411, 'Lakka'),
-(1895600, 3, -148.561, 163.65, 0.552411, 'Lakka'),
-(1895600, 4, -141.811, 164.9, 0.552411, 'Lakka'),
-(1895600, 5, -136.061, 167.4, 0.552411, 'Lakka'),
-(1895600, 6, -129.811, 171.4, 0.552411, 'Lakka'),
-(1895600, 7, -118.061, 173.9, 0.552411, 'Lakka'),
-(1895600, 8, -99.0612, 173.4, 0.302411, 'Lakka'),
-(1895600, 9, -79.8091, 172.757, 0.010726, 'Lakka');
 
 -- =======================================================================================
 -- Boss loot
