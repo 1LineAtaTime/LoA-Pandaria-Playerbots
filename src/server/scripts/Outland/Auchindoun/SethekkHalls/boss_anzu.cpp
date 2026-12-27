@@ -73,17 +73,6 @@ enum Events
     EVENT_SUMMON                = 4
 };
 
-Position const PosSummonBrood[7] =
-{
-    { -118.1717f, 284.5299f, 121.2287f, 2.775074f },
-    { -98.15528f, 293.4469f, 109.2385f, 0.174533f },
-    { -99.70160f, 270.1699f, 98.27389f, 6.178465f },
-    { -69.25543f, 303.0768f, 97.84479f, 5.532694f },
-    { -87.59662f, 263.5181f, 92.70478f, 1.658063f },
-    { -73.54323f, 276.6267f, 94.25807f, 2.802979f },
-    { -81.70527f, 280.8776f, 44.58830f, 0.526849f }
-};
-
 class boss_anzu : public CreatureScript
 {
     public:
@@ -179,9 +168,14 @@ class boss_anzu : public CreatureScript
                             break;
                         case EVENT_SUMMON:
                             Talk(SAY_SUMMON_BROOD);
-                            // TODO: Add pathing for Brood of Anzu
-                            for (uint8 i = 0; i < 7; i++)
-                                me->SummonCreature(NPC_BROOD_OF_ANZU, PosSummonBrood[i], TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 46000ms);
+                            // five birds around him, 25 yards up (AC)
+                            for (uint8 i = 0; i < 5; ++i)
+                            {
+                                Position pos = me->GetNearPosition(20.0f, float(i));
+                                pos.m_positionZ += 25.0f;
+                                pos.SetOrientation(0.0f);
+                                me->SummonCreature(NPC_BROOD_OF_ANZU, pos, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 30000ms);
+                            }
 
                             DoCast(me, SPELL_BANISH_SELF, true);
                             events.DelayEvents(10000);

@@ -855,3 +855,9 @@ DELETE FROM `creature_loot_template` WHERE `entry` = 23035 AND `item` IN (27854,
 INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`lootmode`,`groupid`,`mincountOrRef`,`maxcount`) VALUES
 (23035, 27854, 3.1, '', 0, 1, 1),
 (23035, 27860, 1.7, '', 0, 1, 1);
+
+-- Anzu summons his Brood 25 yards up in the air, as in AC. Without flight they find no path down to the players, give up
+-- after a few seconds and hang there while he stays banished.
+DELETE FROM `creature_template_movement` WHERE `CreatureId` = 23132;
+INSERT INTO `creature_template_movement` (`CreatureId`,`Ground`,`Swim`,`Flight`,`Rooted`) VALUES
+(23132, 1, 0, 1, 0);
