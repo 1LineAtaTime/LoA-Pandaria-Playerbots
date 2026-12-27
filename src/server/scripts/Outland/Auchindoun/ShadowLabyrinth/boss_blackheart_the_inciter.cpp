@@ -60,12 +60,16 @@ struct boss_blackheart_the_inciter : public BossAI
     {
         _Reset();
         me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
+        me->setRegeneratingHealth(me->GetCreatureTemplate()->RegenHealth);
         _inciteChaos = false;
     }
 
-    void JustEngagedWith(Unit* who) override
+    void JustEngagedWith(Unit* /*who*/) override
     {
-        BossAI::JustEngagedWith(who);
+        // After the charm he can engage the same fight again: keep the running timers
+        if (!_JustEngagedWith() || !events.Empty())
+            return;
+
         Talk(SAY_AGGRO);
         me->CallForHelp(100.0f);
 
@@ -127,6 +131,7 @@ struct boss_blackheart_the_inciter : public BossAI
             case EVENT_INCITE_CHAOS_END:
                 _inciteChaos = false;
                 me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
+                me->setRegeneratingHealth(me->GetCreatureTemplate()->RegenHealth);
                 // Threat went offline under the flag: look at it again, or he evades
                 me->GetThreatManager().GetCurrentVictim();
                 break;
@@ -163,6 +168,8 @@ struct boss_blackheart_the_inciter : public BossAI
 
             DoResetThreat();
             me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
+            // With nobody left to fight he would heal as if out of combat
+            me->setRegeneratingHealth(false);
             _inciteChaos = true;
 
             // Everything else waits until the charm is over
