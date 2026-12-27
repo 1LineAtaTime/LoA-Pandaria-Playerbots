@@ -33,9 +33,6 @@ Position const KalecgosSpawnPos = { 164.3747f, -397.1197f, 2.151798f, 1.66219f }
 // The room of Kael'thas starts at his door
 float const KaelthasRoomMinY = 125.69f;
 
-// Larethor and four Marksmen at the door of that room, everybody else of the Shattered Sun is at the entrance
-float const VictoryGroupMinY = 70.0f;
-
 class instance_magisters_terrace : public InstanceMapScript
 {
     public:
@@ -76,7 +73,7 @@ class instance_magisters_terrace : public InstanceMapScript
                     case NPC_EXARCH_LARETHOR:
                     case NPC_SHATTERED_SUN_MARKSMAN_1:
                     case NPC_SHATTERED_SUN_MARKSMAN_2:
-                        // they arrive when Kael'thas is dead
+                        // they arrive when Kael'thas is dead: Wowhead, quest 29686 and Larethor's own words. AC doesn't have them
                         if (creature->GetPositionY() > VictoryGroupMinY && GetBossState(DATA_KAELTHAS) != DONE)
                         {
                             creature->SetVisible(false);

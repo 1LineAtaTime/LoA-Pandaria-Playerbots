@@ -24,6 +24,9 @@
 
 uint32 const EncounterCount = 4;
 
+// Larethor and four Marksmen at the door of Kael'thas' room, everybody else of the Shattered Sun is at the entrance
+float const VictoryGroupMinY = 70.0f;
+
 enum DataTypes
 {
     // Encounter states and boss GUIDs

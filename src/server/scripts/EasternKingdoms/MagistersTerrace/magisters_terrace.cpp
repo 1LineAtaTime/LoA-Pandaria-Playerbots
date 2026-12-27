@@ -24,6 +24,7 @@ EndScriptData */
 
 /* ContentData
 npc_kalecgos
+npc_exarch_larethor
 EndContentData */
 
 #include "ScriptMgr.h"
@@ -136,7 +137,40 @@ public:
     };
 };
 
+/*######
+## npc_exarch_larethor
+######*/
+
+enum LarethorMisc
+{
+    SAY_WELL_DONE               = 0
+};
+
+// 55007 - The one at the door of Kael'thas' room, who arrives when Kael'thas is dead (Wowhead, quest 29686): he
+// congratulates the first player who comes by. The other one stands at the entrance and says nothing.
+struct npc_exarch_larethor : public ScriptedAI
+{
+    npc_exarch_larethor(Creature* creature) : ScriptedAI(creature), _done(creature->GetPositionY() < VictoryGroupMinY) { }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (_done || who->GetTypeId() != TYPEID_PLAYER || !me->IsWithinDistInMap(who, 20.0f))
+            return;
+
+        InstanceScript* instance = me->GetInstanceScript();
+        if (!instance || instance->GetBossState(DATA_KAELTHAS) != DONE)
+            return;
+
+        _done = true;
+        Talk(SAY_WELL_DONE);
+    }
+
+    private:
+        bool _done;
+};
+
 void AddSC_magisters_terrace()
 {
     new npc_kalecgos();
+    RegisterMagistersTerraceCreatureAI(npc_exarch_larethor);
 }

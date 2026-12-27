@@ -327,8 +327,9 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 -- =======================================================================================
 -- Texts
 -- =======================================================================================
--- In the order the scripts use.
-DELETE FROM `creature_text` WHERE `CreatureID` IN (24664, 24744, 24844);
+-- In the order the scripts use. Larethor's line is from Wowhead (npc 55007, broadcast text 53335), AC doesn't have him in here.
+UPDATE `creature_template` SET `AIName` = '', `ScriptName` = 'npc_exarch_larethor' WHERE `entry` = 55007;
+DELETE FROM `creature_text` WHERE `CreatureID` IN (24664, 24744, 24844, 55007);
 INSERT INTO `creature_text` (`CreatureID`,`GroupID`,`ID`,`Text`,`Type`,`Language`,`Probability`,`Emote`,`Duration`,`Sound`,`SoundType`,`BroadcastTextId`,`TextRange`,`comment`) VALUES
 (24664, 0, 0, 'Don\'t look so smug! I know what you\'re thinking, but Tempest Keep was merely a setback. Did you honestly believe I would trust the future to some blind, half-night elf mongrel?', 14, 0, 100, 0, 0, 12413, 0, 25386, 0, 'kaelthas MT SAY_AGGRO'),
 (24664, 1, 0, 'Vengeance burns!', 14, 0, 100, 0, 0, 12415, 0, 25388, 0, 'kaelthas MT SAY_PHOENIX'),
@@ -344,6 +345,7 @@ INSERT INTO `creature_text` (`CreatureID`,`GroupID`,`ID`,`Text`,`Type`,`Language
 (24744, 3, 0, 'Con...sume.', 14, 0, 100, 0, 0, 12393, 0, 25627, 0, 'vexallus SAY_KILL'),
 (24744, 4, 0, 'Vexallus discharges pure energy!', 41, 0, 100, 0, 0, 0, 0, 23752, 0, 'vexallus EMOTE_DISCHARGE_ENERGY'),
 (24744, 5, 0, 'Vexallus overloads!', 41, 0, 100, 0, 0, 0, 0, 23781, 0, 'Vexallus - EMOTE_OVERLOAD'),
+(55007, 0, 0, 'Well done, heroes! Let us all hope that this is the last the world will ever see of Kael\'thas Sunstrider.', 12, 0, 100, 71, 0, 0, 0, 53335, 0, 'Exarch Larethor - SAY_WELL_DONE'),
 (24844, 0, 0, 'Be still, mortals, and hearken to my words.', 14, 0, 100, 0, 0, 0, 0, 23936, 3, 'Kalecgos - SAY_KALECGOS_SPAWN'),
 (24664, 8, 0, '%s begins to cast Pyroblast!', 41, 0, 100, 0, 0, 0, 0, 20775, 0, 'kaelthas MT EMOTE_PYROBLAST');
 
