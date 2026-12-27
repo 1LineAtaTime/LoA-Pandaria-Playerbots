@@ -44,6 +44,9 @@ static Position const orcGatherPoints[2] =
 
 static Position const drakeSummonPosition = { 2172.76f, 149.54f, 87.981f, 4.19f };
 
+// His spawn point in the keep
+static Position const thrallSpawnPosition = { 2231.52f, 119.135f, 82.3826f };
+
 // Where Thrall waits again after a wipe, from ENCOUNTER_PROGRESS_THRALL_ARMORED on
 static Position const thrallPositions[5] =
 {
@@ -74,7 +77,14 @@ class instance_old_hillsbrad : public InstanceMapScript
             {
                 // The first one in, or everybody left and came back
                 if (instance->GetPlayersCountExceptGMs() <= 1)
+                {
+                    // AC loads every grid of an instance, this core only those near players. Thrall spawns in the keep: without this
+                    // a group that comes back and goes straight to Tarren Mill does not find him.
+                    if (_encounterProgress >= ENCOUNTER_PROGRESS_THRALL_ARMORED && _encounterProgress < ENCOUNTER_PROGRESS_EPOCH_KILLED)
+                        instance->LoadGrid(thrallSpawnPosition.GetPositionX(), thrallSpawnPosition.GetPositionY());
+
                     CleanupInstance();
+                }
 
                 if (_encounterProgress < ENCOUNTER_PROGRESS_BARRELS)
                     player->SendUpdateWorldState(WORLD_STATE_BARRELS_PLANTED, _barrelCount);
@@ -87,6 +97,8 @@ class instance_old_hillsbrad : public InstanceMapScript
                     case NPC_THRALL:
                         // He walks to his last point by himself, in Reset
                         _thrallGUID = creature->GetGUID();
+                        // Keeps his grid loaded while he waits at a checkpoint and nobody is near
+                        creature->setActive(true, ActiveFlags::Script);
                         if (_encounterProgress == ENCOUNTER_PROGRESS_FINISHED)
                             creature->SetVisible(false);
                         break;
