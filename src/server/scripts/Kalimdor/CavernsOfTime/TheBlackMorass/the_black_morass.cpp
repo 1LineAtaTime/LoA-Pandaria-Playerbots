@@ -365,7 +365,7 @@ struct npc_time_rift : public NullCreatureAI
             return;
 
         if (noLoot)
-            summon->SetLootMode(0);
+            _noLootGUID = summon->GetGUID();
 
         if (entry != NPC_AEONUS)
         {
@@ -378,6 +378,13 @@ struct npc_time_rift : public NullCreatureAI
 
     void SummonedCreatureDies(Creature* creature, Unit* /*killer*/) override
     {
+        // AC uses loot mode 0 here, which this core does not read when it fills the loot
+        if (creature->GetGUID() == _noLootGUID)
+        {
+            creature->loot.clear();
+            creature->RemoveFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_LOOTABLE);
+        }
+
         if (creature->GetGUID() == _riftKeeperGUID)
             me->DespawnOrUnsummon();
     }
@@ -411,6 +418,7 @@ struct npc_time_rift : public NullCreatureAI
         InstanceScript* _instance;
         EventMap _events;
         ObjectGuid _riftKeeperGUID;
+        ObjectGuid _noLootGUID;
         std::vector<uint32> const* _waveMobs;
         uint8 _waveMobIndex;
 };
