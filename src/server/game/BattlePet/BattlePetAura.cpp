@@ -101,7 +101,17 @@ void BattlePetAura::Process()
                 BattlePetAbilityEffect abilityEffect;
                 abilityEffect.SetAbilityInfo(m_ability, abilityEffectEntry, abilityEntry->FamilyId);
                 abilityEffect.SetCaster(m_caster);
-                abilityEffect.AddTarget(m_target);
+                // Renewing Mists (511) leaves its three-round aura (510) on
+                // the caster, but each heal belongs to the team's current front pet.
+                BattlePet* target = m_target;
+                if (m_ability == 510)
+                {
+                    target = m_petBattle->GetTeam(m_caster->GetTeamIndex())->GetActivePet();
+                    if (!target || !target->IsAlive())
+                        continue;
+                }
+
+                abilityEffect.AddTarget(target);
                 abilityEffect.SetParentBattle(m_petBattle);
 
                 abilityEffect.Execute();
