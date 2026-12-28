@@ -22,10 +22,12 @@
 #include <mutex>
 #include <list>
 #include <map>
+#include <set>
 #include "DBCEnums.h"
 #include "ObjectDefines.h"
 
 struct InstanceTemplate;
+struct MapDifficulty;
 struct MapEntry;
 class Player;
 class Group;
@@ -197,6 +199,12 @@ class InstanceSaveManager
         {
             return m_resetTimeByMapDifficulty;
         }
+        /* time between two global resets, at least one day */
+        static uint32 GetResetPeriod(MapDifficulty const* mapDiff);
+
+        /* when a player's lock on the save ends: an extended one lasts one reset longer */
+        time_t GetLockEndTime(InstanceSave const* save, bool extended) const;
+
         void ScheduleReset(bool add, time_t time, InstResetEvent event);
 
         void Update();
@@ -221,6 +229,8 @@ class InstanceSaveManager
         void _ResetOrWarnAll(uint32 mapid, Difficulty difficulty, bool warn, time_t resetTime);
         void _ResetInstance(uint32 mapid, uint32 instanceId);
         void _ResetSave(InstanceSaveHashMap::iterator &itr);
+        void _KeepExtendedSave(InstanceSave* save, std::set<uint32> const& extendedPlayers, time_t nextReset);
+        void _ExpireLocksMissedWhileOffline();
         // used during global instance resets
         bool lock_instLists;
         // fast lookup by instance id

@@ -57,6 +57,10 @@ namespace
     uint32 const RajaxxResetGraceTime   = 10 * IN_MILLISECONDS;
 
     Position const AndorovSpawnPos = { -8538.177f, 1486.0956f, 32.39054f, 3.7638654f };
+
+    // where the first wave stands: Andorov's battle position and Rajaxx are both within 150 yards of it
+    Position const RajaxxBattlefield = { -9007.4f, 1556.87f, 21.6039f, 0.0f };
+    float const RajaxxBattlefieldRange = 150.0f;
 }
 
 class instance_ruins_of_ahnqiraj : public InstanceMapScript
@@ -92,17 +96,10 @@ class instance_ruins_of_ahnqiraj : public InstanceMapScript
                 _clearedWaves = 0;
             }
 
-            void OnPlayerEnter(Player* player) override
+            void OnPlayerEnter(Player* /*player*/) override
             {
-                // Andorov waits at the entrance of the Rajaxx area once Kurinnaxx is dead
-                if (GetBossState(DATA_KURINNAXX) == DONE &&
-                    GetBossState(DATA_RAJAXX) != DONE &&
-                    !_waveEventActive &&                    // the waves are already running
-                    !_andorovGUID)                          // cleared when he dies
-                {
-                    if (Creature* andorov = player->SummonCreature(NPC_ANDOROV, AndorovSpawnPos, TEMPSUMMON_CORPSE_DESPAWN))
-                        andorov->setActive(true, ActiveFlags::Script);
-                }
+                // the raid comes back after Kurinnaxx died, or the instance was reloaded
+                SummonAndorov();
             }
 
             void OnCreatureCreate(Creature* creature) override
@@ -156,6 +153,9 @@ class instance_ruins_of_ahnqiraj : public InstanceMapScript
 
                 if (!InstanceScript::SetBossState(bossId, state))
                     return false;
+
+                if (bossId == DATA_KURINNAXX && state == DONE)
+                    SummonAndorov();
 
                 if (bossId == DATA_RAJAXX)
                 {
@@ -306,6 +306,23 @@ class instance_ruins_of_ahnqiraj : public InstanceMapScript
             }
 
         private:
+            // Andorov waits at the entrance of the Rajaxx area once Kurinnaxx is dead
+            void SummonAndorov()
+            {
+                if (GetBossState(DATA_KURINNAXX) != DONE || GetBossState(DATA_RAJAXX) == DONE)
+                    return;
+
+                // the waves are already running, or he is here (cleared when he dies)
+                if (_waveEventActive || !_andorovGUID.IsEmpty())
+                    return;
+
+                if (TempSummon* andorov = instance->SummonCreature(NPC_ANDOROV, AndorovSpawnPos))
+                {
+                    andorov->SetTempSummonType(TEMPSUMMON_CORPSE_DESPAWN);
+                    andorov->setActive(true, ActiveFlags::Script);
+                }
+            }
+
             GuidSet const* GetWaveMembers(uint8 wave) const
             {
                 if (wave >= RAJAXX_WAVE_COUNT || !_waveLeaderSpawnIds[wave])
@@ -372,15 +389,68 @@ class instance_ruins_of_ahnqiraj : public InstanceMapScript
                     return;
                 }
 
-                // nobody of the army is fighting any more (raid wiped or left): put the army back
                 if (IsAnyWaveInCombat())
+                {
+                    _waveIdleTime = 0;
+                    return;
+                }
+
+                _waveIdleTime += diff;
+                if (_waveIdleTime < RajaxxResetGraceTime)
+                    return;
+
+                // Nobody of the army is fighting any more. With the raid still there, somebody of a wave only lost his target
+                // and went home (he fought Andorov, who died): back into the fight. Raid wiped or gone: put the army back.
+                if (IsRaidOnBattlefield() && SendStragglers())
                     _waveIdleTime = 0;
                 else
-                {
-                    _waveIdleTime += diff;
-                    if (_waveIdleTime >= RajaxxResetGraceTime)
-                        ResetRajaxxWaves();
-                }
+                    ResetRajaxxWaves();
+            }
+
+            bool IsRaidOnBattlefield() const
+            {
+                for (MapReference const& ref : instance->GetPlayers())
+                    if (Player const* player = ref.GetSource())
+                        if (player->IsAlive() && !player->IsGameMaster() && player->GetDistance(RajaxxBattlefield) <= RajaxxBattlefieldRange)
+                            return true;
+
+                return false;
+            }
+
+            bool SendStragglers()
+            {
+                bool sent = false;
+                for (uint8 wave = 0; wave < RAJAXX_WAVE_COUNT - 1; ++wave)
+                    if ((_engagedWaves & (1 << wave)) && !(_clearedWaves & (1 << wave)))
+                        if (GuidSet const* members = GetWaveMembers(wave))
+                            for (ObjectGuid const& guid : *members)
+                                if (Creature* member = instance->GetCreature(guid))
+                                    if (SendIntoBattle(member))
+                                        sent = true;
+
+                return sent;
+            }
+
+            // against Andorov while he stands at his battle position, otherwise against the raid
+            bool SendIntoBattle(Creature* attacker)
+            {
+                if (!attacker->IsAlive() || !attacker->IsAIEnabled)
+                    return false;
+
+                // the last waves stand at the edge of what the players and Andorov keep updated: without this one of
+                // Pakkon's warriors is in combat but never leaves his spot, and his wave never counts as dead
+                attacker->setActive(true, ActiveFlags::Script);
+
+                if (attacker->IsInCombat())
+                    return false;
+
+                Creature* andorov = instance->GetCreature(_andorovGUID);
+                if (andorov && andorov->IsAlive() && andorov->IsAIEnabled && andorov->AI()->GetData(DATA_ANDOROV))
+                    attacker->AI()->AttackStart(andorov);
+                else
+                    attacker->SetInCombatWithZone();
+
+                return true;
             }
 
             void CallNextRajaxxLeader(bool announce = false)
@@ -405,28 +475,14 @@ class instance_ruins_of_ahnqiraj : public InstanceMapScript
                     return;
                 }
 
-                Creature* andorov = instance->GetCreature(_andorovGUID);
-                bool const attackAndorov = andorov && andorov->IsAlive() && andorov->IsAIEnabled && andorov->AI()->GetData(DATA_ANDOROV);
-
-                auto sendIn = [&](Creature* attacker)
-                {
-                    if (!attacker->IsAlive() || !attacker->IsAIEnabled || attacker->IsInCombat())
-                        return;
-
-                    if (attackAndorov)
-                        attacker->AI()->AttackStart(andorov);
-                    else
-                        attacker->SetInCombatWithZone();
-                };
-
                 if (GuidSet const* members = GetWaveMembers(_waveCounter))
                 {
                     for (ObjectGuid const& guid : *members)
                         if (Creature* member = instance->GetCreature(guid))
-                            sendIn(member);
+                            SendIntoBattle(member);
                 }
                 else
-                    sendIn(leader);
+                    SendIntoBattle(leader);
             }
 
             void ResetRajaxxWaves()
@@ -438,23 +494,31 @@ class instance_ruins_of_ahnqiraj : public InstanceMapScript
                 _clearedWaves = 0;
                 _events.Reset();
 
-                for (uint8 wave = 0; wave < RAJAXX_WAVE_COUNT - 1; ++wave)
-                {
-                    if (GuidSet const* members = GetWaveMembers(wave))
-                    {
-                        for (ObjectGuid const& guid : *members)
-                        {
-                            Creature* creature = instance->GetCreature(guid);
-                            if (!creature)
-                                continue;
+                // the dead first: a captain who respawns takes over the movement of his soldiers
+                for (bool dead : { true, false })
+                    for (uint8 wave = 0; wave < RAJAXX_WAVE_COUNT - 1; ++wave)
+                        if (GuidSet const* members = GetWaveMembers(wave))
+                            for (ObjectGuid const& guid : *members)
+                                if (Creature* creature = instance->GetCreature(guid))
+                                    if (creature->IsAlive() != dead)
+                                        ResetSoldier(creature);
+            }
 
-                            if (!creature->IsAlive())
-                                creature->Respawn(true);
-                            else if (creature->IsInCombat() && creature->IsAIEnabled)
-                                creature->AI()->EnterEvadeMode();
-                        }
-                    }
+            void ResetSoldier(Creature* creature)
+            {
+                if (!creature->IsAlive())
+                {
+                    creature->setActive(false, ActiveFlags::Script);
+                    creature->Respawn(true);
+                    return;
                 }
+
+                if (!creature->IsAIEnabled || creature->IsInEvadeMode())
+                    return;
+
+                // out of combat is not enough: when the raid is gone he may have stayed where he fought
+                if (creature->IsInCombat() || creature->GetDistance(creature->GetHomePosition()) > 3.0f)
+                    creature->AI()->EnterEvadeMode();
             }
 
             ObjectGuid _kurinaxxGUID;

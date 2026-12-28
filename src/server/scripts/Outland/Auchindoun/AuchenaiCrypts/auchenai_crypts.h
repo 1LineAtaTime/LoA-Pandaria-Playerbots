@@ -43,4 +43,6 @@ AI* GetAuchenaiCryptsAI(Creature* creature)
     return GetInstanceAI<AI>(creature, ACScriptName);
 }
 
+#define RegisterAuchenaiCryptsCreatureAI(ai_name) RegisterCreatureAIWithFactory(ai_name, GetAuchenaiCryptsAI)
+
 #endif // AUCHENAI_CRYPTS_H_

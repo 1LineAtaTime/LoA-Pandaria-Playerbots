@@ -27,14 +27,16 @@ enum DataTypes
     DATA_HYDROMANCER_THESPIA        = 0,
     DATA_MEKGINEER_STEAMRIGGER      = 1,
     DATA_WARLORD_KALITHRESH         = 2,
-    DATA_DISTILLER                  = 3
+    DATA_DISTILLER                  = 3,
+    DATA_DOOR_CONTROLLER            = 4
 };
 
 enum CreatureIds
 {
     NPC_HYDROMANCER_THESPIA         = 17797,
     NPC_MEKGINEER_STEAMRIGGER       = 17796,
-    NPC_WARLORD_KALITHRESH          = 17798
+    NPC_WARLORD_KALITHRESH          = 17798,
+    NPC_DOOR_CONTROLLER             = 20926
 };
 
 enum GameObjectIds

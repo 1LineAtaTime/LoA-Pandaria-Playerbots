@@ -422,6 +422,7 @@ void AddSC_boss_buru();
 void AddSC_boss_ayamiss();
 void AddSC_boss_ossirian();
 void AddSC_instance_ruins_of_ahnqiraj();
+void AddSC_ruins_of_ahnqiraj();
 void AddSC_boss_cthun();                     //Temple of ahn'qiraj
 void AddSC_boss_viscidus();
 void AddSC_boss_fankriss();
@@ -429,6 +430,7 @@ void AddSC_boss_huhuran();
 void AddSC_bug_trio();
 void AddSC_boss_sartura();
 void AddSC_boss_skeram();
+void AddSC_temple_of_ahnqiraj();
 void AddSC_boss_twinemperors();
 void AddSC_boss_ouro();
 void AddSC_npc_anubisath_sentinel();
@@ -719,6 +721,7 @@ void AddSC_instance_auchenai_crypts();
 
 // Auchindoun - Mana Tombs
 void AddSC_boss_pandemonius();
+void AddSC_boss_tavarok();
 void AddSC_boss_nexusprince_shaffar();
 void AddSC_instance_mana_tombs();
 
@@ -1479,6 +1482,7 @@ void AddKalimdorScripts()
     AddSC_boss_ayamiss();
     AddSC_boss_ossirian();
     AddSC_instance_ruins_of_ahnqiraj();
+    AddSC_ruins_of_ahnqiraj();
     AddSC_boss_cthun();                     //Temple of ahn'qiraj
     AddSC_boss_viscidus();
     AddSC_boss_fankriss();
@@ -1486,6 +1490,7 @@ void AddKalimdorScripts()
     AddSC_bug_trio();
     AddSC_boss_sartura();
     AddSC_boss_skeram();
+    AddSC_temple_of_ahnqiraj();
     AddSC_boss_twinemperors();
     AddSC_boss_ouro();
     AddSC_npc_anubisath_sentinel();
@@ -1595,6 +1600,7 @@ void AddOutlandScripts()
 
     // Auchindoun - Mana Tombs
     AddSC_boss_pandemonius();
+    AddSC_boss_tavarok();
     AddSC_boss_nexusprince_shaffar();
     AddSC_instance_mana_tombs();
 

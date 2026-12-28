@@ -894,6 +894,7 @@ class InstanceMap : public Map
         void Update(const uint32 t_diff, const uint32 s_diff) override;
         void CreateInstanceData(bool load);
         bool Reset(uint8 method);
+        void HomebindPlayersWithoutLock();
         uint32 GetScriptId() { return i_script_id; }
         std::string const& GetScriptName() const;
         InstanceScript* GetInstanceScript() { return i_data; }

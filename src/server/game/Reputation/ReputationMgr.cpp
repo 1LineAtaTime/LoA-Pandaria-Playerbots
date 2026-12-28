@@ -244,7 +244,7 @@ void ReputationMgr::SendInitialReputations()
         data << uint32(itr->second.Standing);
 
         // Bonus reputation (Your account has unlocked bonus reputation gain with this faction.)
-        bitData.WriteBit(0);
+        bitData.WriteBit(itr->second.hasBonus);
 
         itr->second.needSend = false;
 
@@ -395,6 +395,9 @@ bool ReputationMgr::SetOneFactionReputation(FactionEntry const* factionEntry, fl
 
         if (incremental)
         {
+            if (standing > 0.0f && itr->second.hasBonus)
+                standing *= 2.0f;
+
             standing = standing * sWorld->getRate(RATE_REPUTATION_GAIN, _player);
             standing += itr->second.Standing + baseRep;
         }
@@ -551,7 +554,7 @@ void ReputationMgr::SetInactive(FactionState* faction, bool inactive) const
     faction->needSave = true;
 }
 
-void ReputationMgr::LoadFromDB(PreparedQueryResult result)
+void ReputationMgr::LoadFromDB(PreparedQueryResult result, PreparedQueryResult bonuses)
 {
     // Set initial reputations (so everything is nifty before DB data load)
     Initialize();
@@ -609,6 +612,34 @@ void ReputationMgr::LoadFromDB(PreparedQueryResult result)
         }
         while (result->NextRow());
     }
+
+    // An alt can have a bonus before its first character_reputation row.
+    if (bonuses)
+    {
+        do
+        {
+            if (FactionEntry const* faction = sFactionStore.LookupEntry(bonuses->Fetch()[0].GetUInt16()))
+                if (auto itr = _factions.find(faction->reputationListID); itr != _factions.end())
+                    itr->second.hasBonus = true;
+        }
+        while (bonuses->NextRow());
+    }
+}
+
+void ReputationMgr::UnlockBonus(FactionEntry const* faction)
+{
+    auto itr = _factions.find(faction->reputationListID);
+    if (itr == _factions.end() || itr->second.hasBonus)
+        return;
+
+    itr->second.hasBonus = true;
+    auto stmt = CharacterDatabase.GetPreparedStatement(CHAR_INS_ACCOUNT_REPUTATION_BONUS);
+    stmt->setUInt32(0, _player->GetSession()->GetAccountId());
+    stmt->setUInt16(1, faction->ID);
+    CharacterDatabase.Execute(stmt);
+
+    // The account bonus bits are part of SMSG_INITIALIZE_FACTIONS in 5.4.8.
+    SendInitialReputations();
 }
 
 void ReputationMgr::SaveToDB(CharacterDatabaseTransaction trans)

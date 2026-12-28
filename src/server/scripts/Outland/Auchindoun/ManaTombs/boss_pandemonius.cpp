@@ -15,113 +15,129 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_Pandemonius
-SD%Complete: 75
-SDComment: Not known how void blast is done (amount of rapid cast seems to be related to players in party). All mobs remaining in surrounding area should aggro when engaged.
-SDCategory: Auchindoun, Mana Tombs
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "mana_tombs.h"
 
-enum Pandemonius
+enum Texts
 {
     SAY_AGGRO                       = 0,
     SAY_KILL                        = 1,
     SAY_DEATH                       = 2,
-    EMOTE_DARK_SHELL                = 3,
+    EMOTE_DARK_SHELL                = 3
+};
 
+enum Spells
+{
     SPELL_VOID_BLAST                = 32325,
     H_SPELL_VOID_BLAST              = 38760,
     SPELL_DARK_SHELL                = 32358,
     H_SPELL_DARK_SHELL              = 38759
 };
 
-class boss_pandemonius : public CreatureScript
+enum Events
 {
-public:
-    boss_pandemonius() : CreatureScript("boss_pandemonius") { }
+    EVENT_VOID_BLAST                = 1,
+    EVENT_DARK_SHELL                = 2
+};
 
-    CreatureAI* GetAI(Creature* creature) const override
+enum RoomAdds
+{
+    NPC_ETHEREAL_SCAVENGER          = 18309,
+    NPC_ETHEREAL_CRYPT_RAIDER       = 18311,
+    NPC_ETHEREAL_SORCERER           = 18313
+};
+
+uint8 const MAX_VOID_BLAST          = 5;
+
+// His room: everything of these three entries between the entrance and the exit joins the fight (AC).
+float const ROOM_PULL_RANGE         = 70.0f;
+float const ROOM_ENTRANCE_Y         = -50.0f;
+float const ROOM_EXIT_Y             = -145.0f;
+
+struct boss_pandemonius : public BossAI
+{
+    boss_pandemonius(Creature* creature) : BossAI(creature, DATA_PANDEMONIUS), _voidBlasts(0) { }
+
+    void Reset() override
     {
-        return new boss_pandemoniusAI(creature);
+        _Reset();
+        _voidBlasts = 0;
     }
 
-    struct boss_pandemoniusAI : public ScriptedAI
+    void JustEngagedWith(Unit* who) override
     {
-        boss_pandemoniusAI(Creature* creature) : ScriptedAI(creature)
-        {
-        }
+        BossAI::JustEngagedWith(who);
+        Talk(SAY_AGGRO);
 
-        uint32 VoidBlast_Timer;
-        uint32 DarkShell_Timer;
-        uint32 VoidBlast_Counter;
+        events.ScheduleEvent(EVENT_VOID_BLAST, urand(8000, 23000));
+        events.ScheduleEvent(EVENT_DARK_SHELL, 20000);
 
-        void Reset() override
-        {
-            VoidBlast_Timer = 8000+rand()%15000;
-            DarkShell_Timer = 20000;
-            VoidBlast_Counter = 0;
-        }
+        PullRoom();
+    }
 
-        void JustDied(Unit* /*killer*/) override
-        {
-            Talk(SAY_DEATH);
-        }
-
-        void KilledUnit(Unit* /*victim*/) override
-        {
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
             Talk(SAY_KILL);
-        }
+    }
 
-        void JustEngagedWith(Unit* /*who*/) override
+    void JustDied(Unit* killer) override
+    {
+        BossAI::JustDied(killer);
+        Talk(SAY_DEATH);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
         {
-            Talk(SAY_AGGRO);
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            if (VoidBlast_Timer <= diff)
-            {
+            case EVENT_VOID_BLAST:
                 if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
+                    DoCast(target, DUNGEON_MODE<uint32>(SPELL_VOID_BLAST, H_SPELL_VOID_BLAST));
+
+                // Five in a row, then a pause.
+                if (++_voidBlasts < MAX_VOID_BLAST)
+                    events.ScheduleEvent(EVENT_VOID_BLAST, 500);
+                else
                 {
-                    DoCast(target, SPELL_VOID_BLAST);
-                    VoidBlast_Timer = 500;
-                    ++VoidBlast_Counter;
+                    _voidBlasts = 0;
+                    events.ScheduleEvent(EVENT_VOID_BLAST, urand(15000, 25000));
+                }
+                break;
+            case EVENT_DARK_SHELL:
+                // Not in the middle of a Void Blast volley.
+                if (_voidBlasts)
+                {
+                    events.ScheduleEvent(EVENT_DARK_SHELL, 500);
+                    break;
                 }
 
-                if (VoidBlast_Counter == 5)
-                {
-                    VoidBlast_Timer = 15000+rand()%10000;
-                    VoidBlast_Counter = 0;
-                }
-            } else VoidBlast_Timer -= diff;
-
-            if (!VoidBlast_Counter)
-            {
-                if (DarkShell_Timer <= diff)
-                {
-                    if (me->IsNonMeleeSpellCasted(false))
-                        me->InterruptNonMeleeSpells(true);
-
-                    Talk(EMOTE_DARK_SHELL);
-
-                    DoCast(me, SPELL_DARK_SHELL);
-                    DarkShell_Timer = 20000;
-                } else DarkShell_Timer -= diff;
-            }
-
-            DoMeleeAttackIfReady();
+                Talk(EMOTE_DARK_SHELL);
+                DoCast(me, DUNGEON_MODE<uint32>(SPELL_DARK_SHELL, H_SPELL_DARK_SHELL));
+                events.ScheduleEvent(EVENT_DARK_SHELL, 20000);
+                break;
+            default:
+                break;
         }
-    };
+    }
 
+private:
+    uint8 _voidBlasts;
+
+    void PullRoom()
+    {
+        std::list<Creature*> adds;
+        for (uint32 entry : { NPC_ETHEREAL_SCAVENGER, NPC_ETHEREAL_CRYPT_RAIDER, NPC_ETHEREAL_SORCERER })
+            me->GetCreatureListWithEntryInGridAppend(adds, entry, ROOM_PULL_RANGE);
+
+        for (Creature* add : adds)
+            if (add->IsAlive() && add->GetPositionY() < ROOM_ENTRANCE_Y && add->GetPositionY() > ROOM_EXIT_Y)
+                add->SetInCombatWithZone();
+    }
 };
 
 void AddSC_boss_pandemonius()
 {
-    new boss_pandemonius();
+    RegisterManaTombsCreatureAI(boss_pandemonius);
 }

@@ -151,21 +151,21 @@ class instance_nexus : public InstanceMapScript
                     case GO_ANOMALUS_CONTAINMENT_SPHERE:
                     {
                         AnomalusContainmentSphere = go->GetGUID();
-                        if (m_auiEncounter[1] == DONE)
+                        if (GetData(DATA_ANOMALUS_EVENT) == DONE)
                             go->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
                         break;
                     }
                     case GO_ORMOROKS_CONTAINMENT_SPHERE:
                     {
                         OrmoroksContainmentSphere = go->GetGUID();
-                        if (m_auiEncounter[2] == DONE)
+                        if (GetData(DATA_ORMOROK_EVENT) == DONE)
                             go->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
                         break;
                     }
                     case GO_TELESTRAS_CONTAINMENT_SPHERE:
                     {
                         TelestrasContainmentSphere = go->GetGUID();
-                        if (m_auiEncounter[0] == DONE)
+                        if (GetData(DATA_MAGUS_TELESTRA_EVENT) == DONE)
                             go->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
                         break;
                     }
@@ -177,10 +177,10 @@ class instance_nexus : public InstanceMapScript
                 switch (type)
                 {
                     case DATA_COMMANDER:            return m_auiEncounter[0];
-                    case DATA_MAGUS_TELESTRA_EVENT: return m_auiEncounter[0];
-                    case DATA_ANOMALUS_EVENT:       return m_auiEncounter[1];
-                    case DATA_ORMOROK_EVENT:        return m_auiEncounter[2];
-                    case DATA_KERISTRASZA_EVENT:    return m_auiEncounter[3];
+                    case DATA_MAGUS_TELESTRA_EVENT: return m_auiEncounter[1];
+                    case DATA_ANOMALUS_EVENT:       return m_auiEncounter[2];
+                    case DATA_ORMOROK_EVENT:        return m_auiEncounter[3];
+                    case DATA_KERISTRASZA_EVENT:    return m_auiEncounter[4];
                 }
                 return 0;
             }

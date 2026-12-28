@@ -17,8 +17,8 @@
 
 /* ScriptData
 SDName: Boss_Sulfuron_Harbringer
-SD%Complete: 80
-SDComment: Adds NYI
+SD%Complete: 100
+SDComment:
 SDCategory: Molten Core
 EndScriptData */
 
@@ -30,7 +30,6 @@ EndScriptData */
 enum Spells
 {
     // Sulfuron Harbringer
-    SPELL_DARK_STRIKE           = 19777,
     SPELL_DEMORALIZING_SHOUT    = 19778,
     SPELL_INSPIRE               = 19779,
     SPELL_KNOCKDOWN             = 19780,
@@ -40,6 +39,7 @@ enum Spells
     SPELL_HEAL                  = 19775,
     SPELL_SHADOWWORDPAIN        = 19776,
     SPELL_IMMOLATE              = 20294,
+    SPELL_DARK_STRIKE           = 19777,
 };
 
 enum Events
@@ -69,9 +69,8 @@ class boss_sulfuron : public CreatureScript
             void JustEngagedWith(Unit* victim) override
             {
                 BossAI::JustEngagedWith(victim);
-                events.ScheduleEvent(EVENT_DARK_STRIKE, 10000);
-                events.ScheduleEvent(EVENT_DEMORALIZING_SHOUT, 15000);
-                events.ScheduleEvent(EVENT_INSPIRE, 13000);
+                events.ScheduleEvent(EVENT_DEMORALIZING_SHOUT, urand(6000, 20000));
+                events.ScheduleEvent(EVENT_INSPIRE, urand(7000, 10000));
                 events.ScheduleEvent(EVENT_KNOCKDOWN, 6000);
                 events.ScheduleEvent(EVENT_FLAMESPEAR, 2000);
             }
@@ -90,13 +89,9 @@ class boss_sulfuron : public CreatureScript
                 {
                     switch (eventId)
                     {
-                        case EVENT_DARK_STRIKE:
-                            DoCast(me, SPELL_DARK_STRIKE);
-                            events.ScheduleEvent(EVENT_DARK_STRIKE, urand(15000, 18000));
-                            break;
                         case EVENT_DEMORALIZING_SHOUT:
                             DoCastVictim(SPELL_DEMORALIZING_SHOUT);
-                            events.ScheduleEvent(EVENT_DEMORALIZING_SHOUT, urand(15000, 20000));
+                            events.ScheduleEvent(EVENT_DEMORALIZING_SHOUT, urand(12000, 18000));
                             break;
                         case EVENT_INSPIRE:
                         {
@@ -105,12 +100,12 @@ class boss_sulfuron : public CreatureScript
                                 DoCast(Trinity::Containers::SelectRandomContainerElement(healers), SPELL_INSPIRE);
 
                             DoCast(me, SPELL_INSPIRE);
-                            events.ScheduleEvent(EVENT_INSPIRE, urand(20000, 26000));
+                            events.ScheduleEvent(EVENT_INSPIRE, urand(13000, 20000));
                             break;
                         }
                         case EVENT_KNOCKDOWN:
                             DoCastVictim(SPELL_KNOCKDOWN);
-                            events.ScheduleEvent(EVENT_KNOCKDOWN, urand(12000, 15000));
+                            events.ScheduleEvent(EVENT_KNOCKDOWN, urand(10000, 20000));
                             break;
                         case EVENT_FLAMESPEAR:
                             if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
@@ -157,8 +152,9 @@ class npc_flamewaker_priest : public CreatureScript
             {
                 ScriptedAI::JustEngagedWith(victim);
                 events.ScheduleEvent(EVENT_HEAL, urand(15000, 30000));
-                events.ScheduleEvent(EVENT_SHADOW_WORD_PAIN, 2000);
-                events.ScheduleEvent(EVENT_IMMOLATE, 8000);
+                events.ScheduleEvent(EVENT_DARK_STRIKE, urand(4000, 7000));
+                events.ScheduleEvent(EVENT_SHADOW_WORD_PAIN, urand(2000, 4000));
+                events.ScheduleEvent(EVENT_IMMOLATE, urand(3500, 6000));
             }
 
             void UpdateAI(uint32 diff) override
@@ -175,20 +171,26 @@ class npc_flamewaker_priest : public CreatureScript
                 {
                     switch (eventId)
                     {
+                        case EVENT_DARK_STRIKE:
+                            DoCastVictim(SPELL_DARK_STRIKE);
+                            events.ScheduleEvent(EVENT_DARK_STRIKE, urand(4000, 7000));
+                            break;
                         case EVENT_HEAL:
+                            // for the others, never for himself
                             if (Unit* target = DoSelectLowestHpFriendly(60.0f, 1))
-                                DoCast(target, SPELL_HEAL);
+                                if (target != me)
+                                    DoCast(target, SPELL_HEAL);
                             events.ScheduleEvent(EVENT_HEAL, urand(15000, 20000));
                             break;
                         case EVENT_SHADOW_WORD_PAIN:
                             if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true, -SPELL_SHADOWWORDPAIN))
                                 DoCast(target, SPELL_SHADOWWORDPAIN);
-                            events.ScheduleEvent(EVENT_SHADOW_WORD_PAIN, urand(18000, 26000));
+                            events.ScheduleEvent(EVENT_SHADOW_WORD_PAIN, urand(2500, 5000));
                             break;
                         case EVENT_IMMOLATE:
                             if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true, -SPELL_IMMOLATE))
                                 DoCast(target, SPELL_IMMOLATE);
-                            events.ScheduleEvent(EVENT_IMMOLATE, urand(15000, 25000));
+                            events.ScheduleEvent(EVENT_IMMOLATE, urand(5000, 7000));
                             break;
                         default:
                             break;

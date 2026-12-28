@@ -18,13 +18,19 @@
 #ifndef DEF_SHATTERED_H
 #define DEF_SHATTERED_H
 
-uint32 const EncounterCount          = 3;
+uint32 const EncounterCount          = 4;
 
+// Boss slots are 0-based, as on AzerothCore. They used to be 1..3 with 3 slots: Kargath was out of range, so his
+// state was never set or saved (Load() still reads those saves).
 enum DataTypes
 {
-    DATA_NETHEKURSE                  = 1,
-    DATA_OMROGG                      = 2,
-    DATA_KARGATH                     = 3
+    DATA_NETHEKURSE                  = 0,
+    DATA_OMROGG                      = 1,
+    DATA_KARGATH                     = 2,
+    DATA_PORUNG                      = 3,   // heroic only
+
+    DATA_ENTERED_ROOM                = 10,  // heroic: a player passed areatrigger 4524, start Kargath's executions
+    DATA_PRISONER_EXECUTED           = 11   // 1 once a prisoner was executed (conditions: no Unused Axe)
 };
 
 enum CreatureIds
@@ -42,12 +48,34 @@ enum CreatureIds
     NPC_STONE_GUARD_STOKTON      = 54931,
     NPC_THRALLMAR_SCRYER         = 57908,
     NPC_THRALLMAR_INVADER        = 57909,
+
+    // Quest givers at the end, shown after Kargath dies
+    NPC_STONE_GUARD_STOKTON_END  = 55136,
+    NPC_ADVANCE_SCOUT_CHADWICK_END = 55138,
+
+    // Heroic: Kargath's executions (the Executioner drops the Unused Axe for Trial of the Naaru: Mercy)
+    NPC_WARCHIEF_KARGATH         = 16808,
+    NPC_BLOOD_GUARD_PORUNG       = 20923,
+    NPC_SHATTERED_EXECUTIONER    = 17301,
+    NPC_RIFLEMAN_BROWNBEARD      = 17289,   // Alliance prisoners
+    NPC_CAPTAIN_ALINA            = 17290,
+    NPC_PRIVATE_JACINT           = 17292,
+    NPC_KORAG_PROUDMANE          = 17295,   // Horde prisoners
+    NPC_CAPTAIN_BONESHATTER      = 17296,
+    NPC_SCOUT_ORGARR             = 17297
 };
 
 enum GameobjectIds
 {
     GO_GRAND_WARLOCK_CHAMBER_DOOR_1  = 182539,
     GO_GRAND_WARLOCK_CHAMBER_DOOR_2  = 182540
+};
+
+enum ShatteredHallsSpells
+{
+    SPELL_KARGATHS_EXECUTIONER_1     = 39288,
+    SPELL_KARGATHS_EXECUTIONER_2     = 39289,
+    SPELL_KARGATHS_EXECUTIONER_3     = 39290
 };
 
 #endif

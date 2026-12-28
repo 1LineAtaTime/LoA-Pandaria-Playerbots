@@ -15,14 +15,16 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include "Containers.h"
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "ruins_of_ahnqiraj.h"
 
 enum Texts
 {
-    EMOTE_AGGRO             = 0,
-    EMOTE_MANA_FULL         = 1
+    EMOTE_AGGRO                 = 0,
+    EMOTE_MANA_FULL             = 1,
+    EMOTE_STONE_PHASE           = 2
 };
 
 enum Spells
@@ -30,158 +32,137 @@ enum Spells
     SPELL_TRAMPLE               = 15550,
     SPELL_DRAIN_MANA            = 25671,
     SPELL_ARCANE_ERUPTION       = 25672,
-    SPELL_SUMMON_MANA_FIEND_1   = 25681, // TARGET_DEST_CASTER_FRONT
-    SPELL_SUMMON_MANA_FIEND_2   = 25682, // TARGET_DEST_CASTER_LEFT
-    SPELL_SUMMON_MANA_FIEND_3   = 25683, // TARGET_DEST_CASTER_RIGHT
-    SPELL_ENERGIZE              = 25685
+    SPELL_ENERGIZE              = 25685  // turns him to stone and gives him mana
 };
 
 enum Events
 {
-    EVENT_TRAMPLE           = 1,
-    EVENT_DRAIN_MANA        = 2,
-    EVENT_STONE_PHASE       = 3,
-    EVENT_STONE_PHASE_END   = 4,
-    EVENT_WIDE_SLASH        = 5,
+    EVENT_TRAMPLE               = 1,
+    EVENT_DRAIN_MANA            = 2,
+    EVENT_STONE_PHASE           = 3,
+    EVENT_STONE_PHASE_END       = 4
 };
 
-enum Actions
+// The server-side spells of this fight (25676 drain, 25684 fiends, 27630 obsidian) do not exist in 5.4.8,
+// the script does their part.
+struct boss_moam : public BossAI
 {
-    ACTION_STONE_PHASE_START = 1,
-    ACTION_STONE_PHASE_END   = 2,
-};
+    boss_moam(Creature* creature) : BossAI(creature, DATA_MOAM) { }
 
-class boss_moam : public CreatureScript
-{
-    public:
-        boss_moam() : CreatureScript("boss_moam") { }
+    void Reset() override
+    {
+        _Reset();
+        // all the mana he gets is drained from the raid
+        me->setRegeneratingMana(false);
+        me->SetPower(POWER_MANA, 0);
+    }
 
-        struct boss_moamAI : public BossAI
-        {
-            boss_moamAI(Creature* creature) : BossAI(creature, DATA_MOAM)
-            {
-            }
+    void JustEngagedWith(Unit* who) override
+    {
+        BossAI::JustEngagedWith(who);
+        Talk(EMOTE_AGGRO);
 
-            void Reset() override
-            {
-                _Reset();
-                me->SetPower(POWER_MANA, 0);
-                _isStonePhase = false;
-                events.ScheduleEvent(EVENT_STONE_PHASE, 90000);
-                //events.ScheduleEvent(EVENT_WIDE_SLASH, 11000);
-            }
+        events.ScheduleEvent(EVENT_DRAIN_MANA, 3000);
+        events.ScheduleEvent(EVENT_TRAMPLE, 9000);
+        events.ScheduleEvent(EVENT_STONE_PHASE, 90000);
+    }
 
-            void DamageTaken(Unit* /*attacker*/, uint32& /*damage*/) override
-            {
-                if (!_isStonePhase && HealthBelowPct(45))
-                {
-                    _isStonePhase = true;
-                    DoAction(ACTION_STONE_PHASE_START);
-                }
-            }
+    void JustDied(Unit* /*killer*/) override
+    {
+        _JustDied();
+        me->SummonGameObject(GO_LARGE_OBSIDIAN_CHUNK, me->GetPositionX(), me->GetPositionY(), me->GetPositionZ(), me->GetOrientation(), { }, 2 * HOUR, GO_SUMMON_TIMED_DESPAWN);
+    }
 
-            void DoAction(int32 action) override
-            {
-                switch (action)
-                {
-                    case ACTION_STONE_PHASE_END:
-                    {
-                        me->RemoveAurasDueToSpell(SPELL_ENERGIZE);
-                        events.ScheduleEvent(EVENT_STONE_PHASE, 90000);
-                        _isStonePhase = false;
-                        break;
-                    }
-                    case ACTION_STONE_PHASE_START:
-                    {
-                        DoCast(me, SPELL_SUMMON_MANA_FIEND_1);
-                        DoCast(me, SPELL_SUMMON_MANA_FIEND_2);
-                        DoCast(me, SPELL_SUMMON_MANA_FIEND_3);
-                        DoCast(me, SPELL_ENERGIZE);
-                        events.ScheduleEvent(EVENT_STONE_PHASE_END, 90000);
-                        break;
-                    }
-                    default:
-                        break;
-                }
-            }
+    void SummonedCreatureDies(Creature* /*summon*/, Unit* /*killer*/) override
+    {
+        // he wakes up early when all three fiends are dead
+        if (!me->HasAura(SPELL_ENERGIZE))
+            return;
 
-            void UpdateAI(uint32 diff) override
-            {
-                if (!UpdateVictim())
+        for (ObjectGuid const& guid : summons)
+            if (Creature* fiend = ObjectAccessor::GetCreature(*me, guid))
+                if (fiend->IsAlive())
                     return;
 
-                events.Update(diff);
+        events.RescheduleEvent(EVENT_STONE_PHASE_END, 1000);
+    }
 
-                if (me->GetPower(POWER_MANA) == me->GetMaxPower(POWER_MANA))
-                {
-                    if (_isStonePhase)
-                        DoAction(ACTION_STONE_PHASE_END);
-                    DoCastAOE(SPELL_ARCANE_ERUPTION);
-                    me->SetPower(POWER_MANA, 0);
-                }
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
 
-                if (_isStonePhase)
-                {
-                    if (events.ExecuteEvent() == EVENT_STONE_PHASE_END)
-                        DoAction(ACTION_STONE_PHASE_END);
-                    return;
-                }
+        events.Update(diff);
 
-                // Messing up mana-drain channel
-                //if (me->HasUnitState(UNIT_STATE_CASTING))
-                //    return;
-
-                while (uint32 eventId = events.ExecuteEvent())
-                {
-                    switch (eventId)
-                    {
-                        case EVENT_STONE_PHASE:
-                            DoAction(ACTION_STONE_PHASE_START);
-                            break;
-                        case EVENT_DRAIN_MANA:
-                        {
-                            std::list<Unit*> targetList;
-                            {
-                                auto threatlist = me->GetThreatManager().GetUnsortedThreatList();
-                                for (ThreatReference const* ref : threatlist)
-                                    if (ref->GetVictim()->GetTypeId() == TYPEID_PLAYER && ref->GetVictim()->GetPowerType() == POWER_MANA)
-                                        targetList.push_back(ref->GetVictim());
-                            }
-
-                            Trinity::Containers::RandomResizeList(targetList, 5);
-
-                            for (std::list<Unit*>::iterator itr = targetList.begin(); itr != targetList.end(); ++itr)
-                                DoCast(*itr, SPELL_DRAIN_MANA);
-
-                            events.ScheduleEvent(EVENT_DRAIN_MANA, urand(5000, 15000));
-                            break;
-                        }/*
-                        case EVENT_WIDE_SLASH:
-                            DoCast(me, SPELL_WIDE_SLASH);
-                            events.ScheduleEvent(EVENT_WIDE_SLASH, 11000);
-                            break;
-                        case EVENT_TRASH:
-                            DoCast(me, SPELL_TRASH);
-                            events.ScheduleEvent(EVENT_WIDE_SLASH, 16000);
-                            break;*/
-                        default:
-                            break;
-                    }
-                }
-
-                DoMeleeAttackIfReady();
-            }
-        private:
-            bool _isStonePhase;
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
+        if (me->GetMaxPower(POWER_MANA) && me->GetPower(POWER_MANA) >= me->GetMaxPower(POWER_MANA))
         {
-            return new boss_moamAI(creature);
+            if (me->HasAura(SPELL_ENERGIZE))
+            {
+                me->RemoveAurasDueToSpell(SPELL_ENERGIZE);
+                events.RescheduleEvent(EVENT_STONE_PHASE_END, 1000);
+            }
+
+            Talk(EMOTE_MANA_FULL);
+            DoCastAOE(SPELL_ARCANE_ERUPTION, true);
+            me->SetPower(POWER_MANA, 0);
         }
+
+        while (uint32 eventId = events.ExecuteEvent())
+        {
+            switch (eventId)
+            {
+                case EVENT_STONE_PHASE:
+                    Talk(EMOTE_STONE_PHASE);
+                    // in front, left and right of him, like 25681-25683. Those make guardians, whose damage ignores the DamageModifier.
+                    for (float const angle : { 0.0f, float(M_PI) / 2.0f, -float(M_PI) / 2.0f })
+                        me->SummonCreature(NPC_MANA_FIEND, me->GetFirstCollisionPosition(10.0f, angle), TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 300s);
+                    DoCastSelf(SPELL_ENERGIZE, true);
+                    events.CancelEvent(EVENT_DRAIN_MANA);
+                    events.CancelEvent(EVENT_TRAMPLE);
+                    events.ScheduleEvent(EVENT_STONE_PHASE_END, 90000);
+                    break;
+                case EVENT_STONE_PHASE_END:
+                    me->RemoveAurasDueToSpell(SPELL_ENERGIZE);
+                    events.RescheduleEvent(EVENT_DRAIN_MANA, urand(2000, 6000));
+                    events.RescheduleEvent(EVENT_TRAMPLE, 9000);
+                    events.RescheduleEvent(EVENT_STONE_PHASE, 90000);
+                    break;
+                case EVENT_DRAIN_MANA:
+                    DrainMana();
+                    events.ScheduleEvent(EVENT_DRAIN_MANA, urand(2000, 6000));
+                    break;
+                case EVENT_TRAMPLE:
+                    DoCastAOE(SPELL_TRAMPLE);
+                    events.ScheduleEvent(EVENT_TRAMPLE, 15000);
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        DoMeleeAttackIfReady();
+    }
+
+private:
+    void DrainMana()
+    {
+        std::list<Unit*> targets;
+        for (ThreatReference const* ref : me->GetThreatManager().GetUnsortedThreatList())
+        {
+            Unit* target = ref->GetVictim();
+            if (target->GetTypeId() == TYPEID_PLAYER && target->IsAlive() && target->GetPowerType() == POWER_MANA && target->GetPower(POWER_MANA) > 0)
+                targets.push_back(target);
+        }
+
+        if (targets.size() > 6)
+            Trinity::Containers::RandomResizeList(targets, 6);
+
+        for (Unit* target : targets)
+            DoCast(target, SPELL_DRAIN_MANA, true);
+    }
 };
 
 void AddSC_boss_moam()
 {
-    new boss_moam();
+    RegisterCreatureAI(boss_moam);
 }

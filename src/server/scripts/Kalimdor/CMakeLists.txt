@@ -110,6 +110,7 @@ set(scripts_STAT_SRCS
   Kalimdor/TempleOfAhnQiraj/boss_twinemperors.cpp
   Kalimdor/TempleOfAhnQiraj/boss_sartura.cpp
   Kalimdor/TempleOfAhnQiraj/boss_cthun.cpp
+  Kalimdor/TempleOfAhnQiraj/temple_of_ahnqiraj.cpp
   Kalimdor/TempleOfAhnQiraj/temple_of_ahnqiraj.h
   Kalimdor/TempleOfAhnQiraj/boss_skeram.cpp
   Kalimdor/TempleOfAhnQiraj/boss_ouro.cpp
@@ -121,6 +122,7 @@ set(scripts_STAT_SRCS
   Kalimdor/RuinsOfAhnQiraj/boss_ossirian.cpp
   Kalimdor/RuinsOfAhnQiraj/boss_ayamiss.cpp
   Kalimdor/RuinsOfAhnQiraj/boss_moam.cpp
+  Kalimdor/RuinsOfAhnQiraj/ruins_of_ahnqiraj.cpp
   Kalimdor/RuinsOfAhnQiraj/ruins_of_ahnqiraj.h
   Kalimdor/RuinsOfAhnQiraj/boss_kurinnaxx.cpp
   Kalimdor/zone_mulgore.cpp

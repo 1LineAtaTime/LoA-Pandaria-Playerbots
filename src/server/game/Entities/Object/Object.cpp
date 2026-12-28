@@ -1647,8 +1647,11 @@ float WorldObject::GetDistanceZ(const WorldObject* obj) const
 
 bool WorldObject::_IsWithinDist(WorldObject const* obj, float dist2compare, bool is3D, bool incOwnRadius, bool incTargetRadius) const
 {
-    float sizefactor = GetObjectSize() + obj->GetObjectSize();
-    float maxdist = dist2compare + sizefactor;
+    float maxdist = dist2compare;
+    if (incOwnRadius)
+        maxdist += GetObjectSize();
+    if (incTargetRadius)
+        maxdist += obj->GetObjectSize();
 
     if (GetTransport() && obj->GetTransport() &&  obj->GetTransport()->GetGUID() == GetTransport()->GetGUID())
     {

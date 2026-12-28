@@ -20,6 +20,7 @@
 #include "Log.h"
 #include "Config.h"
 #include "MapDefines.h"
+#include <atomic>
 
 namespace MMAP
 {
@@ -113,6 +114,29 @@ namespace MMAP
         return uint32(x << 16 | y);
     }
 
+    // Tiles from before the area ids became NavTerrain values carry the same MMAP_VERSION.
+    // Ground, steep ground and water in buildings have the areas 11, 10 and 9 in them,
+    // which the current generator never writes.
+    static void WarnOnOldAreaIds(dtMeshTile const* tile, uint32 mapId, int32 x, int32 y)
+    {
+        static std::atomic<bool> warned(false);
+        if (warned || !tile || !tile->header)
+            return;
+
+        for (int i = 0; i < tile->header->polyCount; ++i)
+        {
+            uint8 const area = tile->polys[i].getArea();
+            if (area < NAV_AREA_WATER || area > NAV_AREA_GROUND)
+                continue;
+
+            if (!warned.exchange(true))
+                TC_LOG_ERROR("maps", "MMAP:loadMap: %04u_%02i_%02i.mmtile has the old area ids, so paths read its terrain wrong "
+                    "(steep ground as magma, lava in buildings as water). Empty the mmaps folder and run mmaps_generator again.",
+                    mapId, x, y);
+            return;
+        }
+    }
+
     bool MMapManager::loadMap(uint32 mapId, int32 x, int32 y)
     {
         // make sure the mmap is loaded and ready to load tiles
@@ -188,6 +212,7 @@ namespace MMAP
             mmap->loadedTileRefs.insert(std::pair<uint32, dtTileRef>(packedGridPos, tileRef));
             ++loadedTiles;
             TC_LOG_DEBUG("maps", "MMAP:loadMap: Loaded mmtile %04i[%02i, %02i] into %04i[%02i, %02i]", mapId, x, y, mapId, header->x, header->y);
+            WarnOnOldAreaIds(mmap->navMesh->getTileByRef(tileRef), mapId, x, y);
             return true;
         }
         else

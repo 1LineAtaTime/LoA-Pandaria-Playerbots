@@ -1852,6 +1852,9 @@ void Unit::DealMeleeDamage(CalcDamageInfo* damageInfo, bool durabilityLoss)
     }
     else
     {
+        if (victim->IsAIEnabled)
+            victim->GetAI()->MeleeDamageTaken(this);
+
         // Call default DealDamage
         CleanDamage cleanDamage(damageInfo->cleanDamage, damageInfo->absorb, damageInfo->attackType, damageInfo->hitOutCome);
         DealDamage(victim, damageInfo->damage, &cleanDamage, DIRECT_DAMAGE, SpellSchoolMask(damageInfo->damageSchoolMask), nullptr, durabilityLoss);        
@@ -11997,8 +12000,6 @@ void Unit::SetInCombatState(bool PvP, Unit* enemy)
                 if (creature->GetEntry() != 69427 && creature->GetEntry() != 69701 && creature->GetEntry() != 69700 && creature->GetEntry() != 69699 && creature->GetEntry() != 72249 && creature->GetEntry() != 71742 && creature->GetEntry() != 71749 && creature->GetEntry() != 71763)
                     RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC); // unit has engaged in combat, remove immunity so players can fight back
             }
-            if (creature->GetFormation())
-                creature->GetFormation()->MemberEngagingTarget(creature, enemy);
         }
 
         creature->RefreshSwimmingFlag();
@@ -12801,9 +12802,10 @@ Unit* Creature::SelectVictim()
         }
     }
 
-    // First checking if we have some taunt on us
+    // First checking if we have some taunt on us. A usable threat list already has the taunter on top (ThreatManager::TauntUpdate).
+    bool const useThreatList = CanHaveThreatList() && !GetThreatManager().IsThreatListEmpty();
     AuraEffectList const& tauntAuras = GetAuraEffectsByType(SPELL_AURA_MOD_TAUNT);
-    if (!tauntAuras.empty())
+    if (!useThreatList && !tauntAuras.empty())
     {
         Unit* caster = tauntAuras.back()->GetCaster();
 
@@ -12835,8 +12837,7 @@ Unit* Creature::SelectVictim()
 
     if (CanHaveThreatList())
     {
-        if (!target && !GetThreatManager().IsThreatListEmpty())
-            // No taunt aura or taunt aura caster is dead standard target selection
+        if (useThreatList)
             target = GetThreatManager().GetCurrentVictim();
     }
     else if (!HasReactState(REACT_PASSIVE))

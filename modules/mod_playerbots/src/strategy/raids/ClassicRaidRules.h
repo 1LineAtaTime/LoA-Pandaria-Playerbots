@@ -669,10 +669,7 @@ public:
 
     void InitTriggers(std::vector<TriggerNode*>& triggers) override
     {
-        for (RaidRule const& rule : LegacyRules)
-            if (rule.map == mapId)
-                triggers.push_back(new TriggerNode(rule.name,
-                    NextAction::array(0, new NextAction(rule.name, rule.priority), nullptr)));
+        RaidContexts::AddLegacyTriggers(mapId, triggers);
     }
 
 private:

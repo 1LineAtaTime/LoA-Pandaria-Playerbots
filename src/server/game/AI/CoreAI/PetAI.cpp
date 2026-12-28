@@ -522,7 +522,7 @@ Unit* PetAI::SelectNextTarget(bool allowAutoSelect) const
     // The parameter: allowAutoSelect lets us disable aggressive pet auto targeting for certain situations
 
     // Passive pets don't do next target selection
-    if (me->HasReactState(REACT_PASSIVE))
+    if (m_holdFire || me->HasReactState(REACT_PASSIVE))
         return NULL;
 
     // Check pet attackers first so we don't drag a bunch of targets to the owner
@@ -594,6 +594,10 @@ void PetAI::HandleReturnMovement()
             me->GetMotionMaster()->MoveFollow(me->GetCharmerOrOwner(), PET_FOLLOW_DIST, me->GetFollowAngle());
         }
     }
+
+    // A returning pet is no longer attacking, even if its owner is still in combat.
+    if (me->IsPet())
+        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PET_IN_COMBAT);
 }
 
 void PetAI::DoAttack(Unit* target, bool chase)
@@ -611,6 +615,9 @@ void PetAI::DoAttack(Unit* target, bool chase)
 
     if (me->Attack(target, true))
     {
+        if (me->IsPet())
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PET_IN_COMBAT);
+
         if (Unit* owner = me->GetOwner())
             owner->SetInCombatWith(target);
 
@@ -696,8 +703,9 @@ bool PetAI::CanAttack(Unit* target)
         return false;
     }
 
-    // Passive - passive pets can attack if told to
-    if (me->HasReactState(REACT_PASSIVE))
+    // A recall stops the current attack. Holding fire also blocks defensive
+    // re-acquisition and offensive autocasts once the pet reaches its owner.
+    if (m_holdFire || me->HasReactState(REACT_PASSIVE))
         return me->GetCharmInfo()->IsCommandAttack();
 
     // CC - mobs under crowd control can be attacked if owner commanded
@@ -769,8 +777,10 @@ void PetAI::SpellRequiresMovement(Unit* target, Spell * spell)
     ChaseUntilSpellCasted(target, spell);
 }
 
-void PetAI::OnPetCommand(CommandStates)
+void PetAI::OnPetCommand(CommandStates command)
 {
+    if (command == COMMAND_ATTACK)
+        m_holdFire = false;
     ResetDelayedSpellIfNeed();
     m_lastAction.NeedToRestore = false;
 }

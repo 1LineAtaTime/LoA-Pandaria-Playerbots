@@ -34,9 +34,11 @@ enum NagaDistiller
     SAY_AGGRO                   = 2,
     SAY_SLAY                    = 3,
     SAY_DEATH                   = 4,
+    EMOTE_DISTILLER             = 5,
 
     SPELL_SPELL_REFLECTION      = 31534,
     SPELL_IMPALE                = 39061,
+    SPELL_HEAD_CRACK            = 16172,
     SPELL_WARLORDS_RAGE         = 37081,
     SPELL_WARLORDS_RAGE_NAGA    = 31543,
 
@@ -123,17 +125,36 @@ public:
         uint32 Reflection_Timer;
         uint32 Impale_Timer;
         uint32 Rage_Timer;
+        uint32 HeadCrack_Timer;
         bool CanRage;
+        bool IntroDone = false;
 
         void Reset() override
         {
-            Reflection_Timer = 10000;
+            // Timers from AC: Spell Reflection 20-36 s, Impale 7-14 s, Head Crack 15 s then every 45-55 s,
+            // the distiller channel 20 s in and every 45 s (was 45 s, then every 3-18 s).
+            Reflection_Timer = urand(20000, 36000);
             Impale_Timer = 7000+rand()%7000;
-            Rage_Timer = 45000;
+            Rage_Timer = 20000;
+            HeadCrack_Timer = 15000;
             CanRage = false;
 
-            if (instance)
+            // Reset() also runs from the constructor and when the boss is recreated dead with his grid: keep a
+            // finished state (DONE, or SPECIAL once his access panel is used), as BossAI::_Reset does.
+            if (instance && me->IsAlive() && instance->GetBossState(DATA_WARLORD_KALITHRESH) != DONE && instance->GetBossState(DATA_WARLORD_KALITHRESH) != SPECIAL)
                 instance->SetBossState(DATA_WARLORD_KALITHRESH, NOT_STARTED);
+        }
+
+        // AC: the intro yell when a player first comes within 35 yd.
+        void MoveInLineOfSight(Unit* who) override
+        {
+            if (!IntroDone && who->GetTypeId() == TYPEID_PLAYER && me->IsWithinDistInMap(who, 35.0f))
+            {
+                IntroDone = true;
+                Talk(SAY_INTRO);
+            }
+
+            ScriptedAI::MoveInLineOfSight(who);
         }
 
         void JustEngagedWith(Unit* /*who*/) override
@@ -176,27 +197,34 @@ public:
                 if (Creature* distiller = me->FindNearestCreature(17954, 100.0f))
                 {
                     Talk(SAY_REGEN);
+                    Talk(EMOTE_DISTILLER);
                     DoCast(me, SPELL_WARLORDS_RAGE);
                     CAST_AI(npc_naga_distiller::npc_naga_distillerAI, distiller->AI())->StartRageGen(me);
                 }
-                Rage_Timer = 3000+rand()%15000;
+                Rage_Timer = 45000;
             } else Rage_Timer -= diff;
 
             //Reflection_Timer
             if (Reflection_Timer <= diff)
             {
                 DoCast(me, SPELL_SPELL_REFLECTION);
-                Reflection_Timer = 15000+rand()%10000;
+                Reflection_Timer = urand(20000, 36000);
             } else Reflection_Timer -= diff;
 
-            //Impale_Timer
+            //Impale_Timer: a random target within 10 yd (AC)
             if (Impale_Timer <= diff)
             {
-                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 10.0f))
                     DoCast(target, SPELL_IMPALE);
 
                 Impale_Timer = 7500+rand()%5000;
             } else Impale_Timer -= diff;
+
+            if (HeadCrack_Timer <= diff)
+            {
+                DoCastVictim(SPELL_HEAD_CRACK);
+                HeadCrack_Timer = urand(45000, 55000);
+            } else HeadCrack_Timer -= diff;
 
             DoMeleeAttackIfReady();
         }

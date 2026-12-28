@@ -59,10 +59,13 @@ class boss_mennu_the_betrayer : public CreatureScript
         {
             boss_mennu_the_betrayerAI(Creature* creature) : BossAI(creature, DATA_MENNU_THE_BETRAYER) { }
 
+            bool healingWardCast = false;
+
             void Reset() override
             {
                 _Reset();
                 events.Reset();
+                healingWardCast = false;
 
                 if (instance)
                     instance->SetData(DATA_MENNU_THE_BETRAYER, NOT_STARTED);
@@ -76,7 +79,8 @@ class boss_mennu_the_betrayer : public CreatureScript
                 events.ScheduleEvent(EVENT_STONESKIN_TOTEM, urand(18 * IN_MILLISECONDS, 26 * IN_MILLISECONDS));
                 events.ScheduleEvent(EVENT_EARTHGRAB_TOTEM, urand(19 * IN_MILLISECONDS, 26.2 * IN_MILLISECONDS));
                 events.ScheduleEvent(EVENT_NOVE_TOTEM, urand(20 * IN_MILLISECONDS, 27 * IN_MILLISECONDS));
-                events.ScheduleEvent(EVENT_HEALING_WARD, urand(5 * IN_MILLISECONDS, 7 * IN_MILLISECONDS));
+                // Mennu's Healing Ward: once, at 60% health (AzerothCore), see UpdateAI. It was recast every
+                // 8-11 s, and the wards couldn't be attacked, so he healed through the fight.
                 events.ScheduleEvent(EVENT_LIGHTNING_BOLT, 3 * IN_MILLISECONDS);
             }
 
@@ -99,7 +103,8 @@ class boss_mennu_the_betrayer : public CreatureScript
                 summons.Summon(summon);
                 summon->setActive(true);
                 summon->AddUnitState(UNIT_STATE_ROOT);
-                summon->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_PACIFIED);
+                // Pacified, not unattackable: the group is meant to kill the totems and the healing ward.
+                summon->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PACIFIED);
 
                 switch (summon->GetEntry())
                 {
@@ -139,6 +144,13 @@ class boss_mennu_the_betrayer : public CreatureScript
 
                 events.Update(diff);
 
+                if (!healingWardCast && HealthBelowPct(60) && !me->HasUnitState(UNIT_STATE_CASTING))
+                {
+                    healingWardCast = true;
+                    DoCast(me, SPELL_MENNUS_HEALING_WARD);
+                    return;
+                }
+
                 while (uint32 eventId = events.ExecuteEvent())
                 {
                     switch (eventId)
@@ -154,10 +166,6 @@ class boss_mennu_the_betrayer : public CreatureScript
                         case EVENT_NOVE_TOTEM:
                             DoCast(me, SPELL_CORRUPTED_NOVE_TOTEM);
                             events.ScheduleEvent(EVENT_NOVE_TOTEM, urand(20 * IN_MILLISECONDS, 27 * IN_MILLISECONDS));
-                            break;
-                        case EVENT_HEALING_WARD:
-                            DoCast(me, SPELL_MENNUS_HEALING_WARD);
-                            events.ScheduleEvent(EVENT_HEALING_WARD, urand(8 * IN_MILLISECONDS, 11 * IN_MILLISECONDS));
                             break;
                         case EVENT_LIGHTNING_BOLT:
                             if (Unit* vict = me->GetVictim())

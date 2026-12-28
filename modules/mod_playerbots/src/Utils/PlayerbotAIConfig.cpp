@@ -107,6 +107,7 @@ bool PlayerbotAIConfig::Initialize()
     shootDistance = sConfigMgr->GetFloatDefault("AiPlayerbot.ShootDistance", 25.0f);
     healDistance = sConfigMgr->GetFloatDefault("AiPlayerbot.HealDistance", 25.0f);
     lootDistance = sConfigMgr->GetFloatDefault("AiPlayerbot.LootDistance", 15.0f);
+    fleeStopAttack = sConfigMgr->GetBoolDefault("AiPlayerbot.FleeStopAttack", false);
     fleeDistance = sConfigMgr->GetFloatDefault("AiPlayerbot.FleeDistance", 7.5f);
     aggroDistance = sConfigMgr->GetFloatDefault("AiPlayerbot.AggroDistance", 22.0f);
     tooCloseDistance = sConfigMgr->GetFloatDefault("AiPlayerbot.TooCloseDistance", 5.0f);
@@ -200,6 +201,7 @@ bool PlayerbotAIConfig::Initialize()
 
     // #134 mount/riding (AC parity): same keys/defaults as AC PlayerbotAIConfig.cpp:471-474; already
     // documented in playerbots.conf.dist but never loaded, so random bots never actually got riding.
+    keepRequestedYak = sConfigMgr->GetBoolDefault("AiPlayerbot.KeepRequestedYak", false);
     useGroundMountAtMinLevel = sConfigMgr->GetIntDefault("AiPlayerbot.UseGroundMountAtMinLevel", 20);
     useFastGroundMountAtMinLevel = sConfigMgr->GetIntDefault("AiPlayerbot.UseFastGroundMountAtMinLevel", 40);
     useFlyMountAtMinLevel = sConfigMgr->GetIntDefault("AiPlayerbot.UseFlyMountAtMinLevel", 60);
