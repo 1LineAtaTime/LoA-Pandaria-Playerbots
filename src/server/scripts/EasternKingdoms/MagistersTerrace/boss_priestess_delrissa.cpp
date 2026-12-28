@@ -994,6 +994,12 @@ struct boss_zelfan : public boss_priestess_lackey_commonAI
                 events.ScheduleEvent(EVENT_RECOMBOBULATE, 10000);
                 break;
             case EVENT_HIGH_EXPLOSIVE_SHEEP:
+                // His own Rocket Launch knocks him down for 2 seconds just before this (13360)
+                if (me->HasUnitState(UNIT_STATE_STUNNED))
+                {
+                    events.ScheduleEvent(EVENT_HIGH_EXPLOSIVE_SHEEP, 1000);
+                    break;
+                }
                 DoCastAOE(SPELL_HIGH_EXPLOSIVE_SHEEP);
                 events.ScheduleEvent(EVENT_HIGH_EXPLOSIVE_SHEEP, 60000);
                 break;
