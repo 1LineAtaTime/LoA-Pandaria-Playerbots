@@ -381,6 +381,14 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
     if (unk)
         recvData.read_skip<uint32>();
 
+    // Only valid on the character screen, but STATUS_AUTHED also lets it through with a character in the world. The new
+    // character borrows the session's player pointer below, which would leave the one in the world without a session.
+    if (GetPlayer() || PlayerLoading())
+    {
+        TC_LOG_ERROR("network", "WorldSession::HandleCharCreateOpcode: account %u tried to create a character while one is in the world, ignored", GetAccountId());
+        return;
+    }
+
     WorldPacket data(SMSG_CHAR_CREATE, 1);                  // returned with diff.values in all cases
 
     if (!HasPermission(rbac::RBAC_PERM_SKIP_CHECK_CHARACTER_CREATION_TEAMMASK))
@@ -704,12 +712,23 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
                 TC_LOG_DEBUG("network", "Character creation %s (account %u) has unhandled tail data: [%u]", createInfo->Name.c_str(), GetAccountId(), unk);
             }
 
+            // A login can start while the queries above are running
+            if (GetPlayer() || PlayerLoading())
+            {
+                WorldPacket data(SMSG_CHAR_CREATE, 1);
+                data << uint8(CHAR_CREATE_ERROR);
+                SendPacket(&data);
+                delete createInfo;
+                return;
+            }
+
             Player newChar(this);
             newChar.GetMotionMaster()->Initialize();
             if (!newChar.Create(sObjectMgr->GetGenerator<HighGuid::Player>().Generate(), createInfo))
             {
                 // Player not create (race/class/etc problem?)
                 newChar.CleanupsBeforeDelete();
+                SetPlayer(nullptr);                               // Player::Create sets it, and newChar ends here
 
                 WorldPacket data(SMSG_CHAR_CREATE, 1);
                 data << uint8(CHAR_CREATE_ERROR);
