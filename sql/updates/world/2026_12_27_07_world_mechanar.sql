@@ -14,6 +14,21 @@ DELETE FROM `creature_addon` WHERE `guid` IN (80702, 80703, 80704, 80705, 80706,
 DELETE FROM `creature` WHERE `guid` IN (80702, 80703, 80704, 80705, 80706, 80735, 80736, 80737, 80738, 80739, 80740, 80741, 80742) AND `id` IN (20478, 20481, 21062);
 -- The normal Cache of the Legion only existed on heroic, on top of the heroic one; normal had no cache.
 UPDATE `gameobject` SET `spawnMask` = 2 WHERE `guid` = 39496 AND `id` = 184465;
+-- Opening it is saved with the instance, so that a loaded instance has it again only when nobody has opened it.
+UPDATE `gameobject_template` SET `ScriptName` = 'go_cache_of_the_legion_mechanar' WHERE `entry` IN (184465, 184849);
+
+-- =======================================================================================
+-- Quests
+-- =======================================================================================
+-- "With Great Power, Comes Great Responsibility" is accepted on entering (https://www.wowhead.com/mop-classic/quest=29657), but
+-- the trigger at the entrance had no quest. "The Calculator" (https://www.wowhead.com/mop-classic/quest=29658) starts and ends at
+-- A'dal, here nobody took it. Both quests are newer than WotLK, AC does not have them.
+DELETE FROM `areatrigger_queststarter` WHERE `id` = 6959;
+INSERT INTO `areatrigger_queststarter` (`id`, `quest`) VALUES (6959, 29657);
+DELETE FROM `creature_queststarter` WHERE `id` = 18481 AND `quest` = 29658;
+INSERT INTO `creature_queststarter` (`id`, `quest`) VALUES (18481, 29658);
+DELETE FROM `creature_questender` WHERE `id` = 18481 AND `quest` = 29658;
+INSERT INTO `creature_questender` (`id`, `quest`) VALUES (18481, 29658);
 
 -- =======================================================================================
 -- Packs
@@ -163,6 +178,8 @@ INSERT INTO `creature_text` (`CreatureID`,`GroupID`,`ID`,`Text`,`Type`,`Language
 -- AC's scripts, with the heroic rank of a spell as its own row. New against the old rows: the Slayers' and Centurions'
 -- random weapon enchant, the Tinkerers throw bombs until half health and then charge and blow up, the Nether Charge and
 -- the Nether Wraith.
+-- Differs from AC: the Tinkerer's charge interrupts the bomb he is casting (flag 1), else it is refused and he stands still, and his
+-- explosion is triggered (flag 2), because he kills himself in the same step and never finished its 1 second cast.
 DELETE FROM `smart_scripts` WHERE `source_type` = 0 AND `entryorguid` IN (19166, 19167, 19168, 19231, 19510, 19712, 19713, 19716, 19735, 20059, 20405, 20478, 20988, 20990, 21062);
 DELETE FROM `smart_scripts` WHERE `source_type` = 9 AND `entryorguid` IN (1916700, 1916701, 1916702, 1916703, 1951000, 1951001, 1951002, 1951003, 2040500);
 INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type`,`event_phase_mask`,`event_chance`,`event_flags`,`event_param1`,`event_param2`,`event_param3`,`event_param4`,`event_param5`,`action_type`,`action_param1`,`action_param2`,`action_param3`,`action_param4`,`action_param5`,`action_param6`,`target_type`,`target_param1`,`target_param2`,`target_param3`,`target_param4`,`target_x`,`target_y`,`target_z`,`target_o`,`comment`) VALUES
@@ -196,9 +213,9 @@ INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type
 (19716, 0, 0, 0, 25, 0, 100, 0, 0, 0, 0, 0, 0, 22, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Mechanar Tinkerer - On Reset - Set Phase 1'),
 (19716, 0, 1, 0, 0, 1, 100, 2, 0, 0, 1200, 1200, 0, 11, 35057, 64, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 'Mechanar Tinkerer - In Combat CMC - Cast Netherbomb (Normal Dungeon) (Phase 1)'),
 (19716, 0, 2, 3, 2, 0, 100, 1, 0, 50, 0, 0, 0, 22, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Mechanar Tinkerer - Between 0-50% Health - Set Phase 2 (No Repeat)'),
-(19716, 0, 3, 4, 61, 0, 100, 0, 0, 0, 0, 0, 0, 11, 35062, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 'Mechanar Tinkerer - On Link - Cast Maniacal Charge'),
+(19716, 0, 3, 4, 61, 0, 100, 0, 0, 0, 0, 0, 0, 11, 35062, 1, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 'Mechanar Tinkerer - On Link - Cast Maniacal Charge'),
 (19716, 0, 4, 0, 61, 0, 100, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Mechanar Tinkerer - On Link - Set Reactstate Passive'),
-(19716, 0, 5, 6, 34, 2, 100, 1, 8, 0, 0, 0, 0, 11, 35058, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Mechanar Tinkerer - On Reached Point 0 - Cast Nether Explosion (Phase 2) (No Repeat)'),
+(19716, 0, 5, 6, 34, 2, 100, 1, 8, 0, 0, 0, 0, 11, 35058, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Mechanar Tinkerer - On Reached Point 0 - Cast Nether Explosion (Phase 2) (No Repeat)'),
 (19716, 0, 6, 0, 61, 2, 100, 1, 0, 0, 0, 0, 0, 37, 1001, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Mechanar Tinkerer - On Reached Point 0 - Kill Self (Phase 2) (No Repeat)'),
 (19716, 0, 7, 0, 0, 1, 100, 4, 0, 0, 1200, 1200, 0, 11, 38925, 64, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 'Mechanar Tinkerer - In Combat CMC - Cast Netherbomb (Normal Dungeon) (Phase 1) (Heroic)'),
 (19735, 0, 0, 0, 0, 0, 100, 0, 8400, 16900, 9600, 20500, 0, 11, 36582, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Tempest-Forge Destroyer - In Combat - Cast Charged Fist'),

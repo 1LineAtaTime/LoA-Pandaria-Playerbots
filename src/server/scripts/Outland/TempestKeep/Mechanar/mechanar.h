@@ -32,7 +32,8 @@ enum DataTypes
     DATA_NETHERMANCER_SEPRETHREA        = 3,
     DATA_PATHALEON_THE_CALCULATOR       = 4,
 
-    DATA_BRIDGE_CLEARED                 = 5
+    DATA_BRIDGE_CLEARED                 = 5,
+    DATA_CACHE_OPENED                   = 6
 };
 
 enum CreatureIds

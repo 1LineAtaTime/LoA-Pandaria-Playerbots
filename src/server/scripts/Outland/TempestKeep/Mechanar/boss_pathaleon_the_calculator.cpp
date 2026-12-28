@@ -164,11 +164,16 @@ struct boss_pathaleon_the_calculator : public BossAI
                 events.ScheduleEvent(EVENT_ARCANE_TORRENT, 15000);
                 break;
             case EVENT_DOMINATION:
-                // never the tank
-                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1, 50.0f, true))
+                // never the tank, as in AzerothCore: after a taunt he is not always first in the threat list
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, [this](Unit* unit)
+                {
+                    return unit->GetTypeId() == TYPEID_PLAYER && unit != me->GetVictim() && me->IsWithinCombatRange(unit, 50.0f);
+                }))
                 {
                     DoCast(target, SPELL_DOMINATION);
-                    Talk(SAY_DOMINATION);
+                    // it is refused above level 70: no yell then, as in AzerothCore
+                    if (target->HasAura(SPELL_DOMINATION))
+                        Talk(SAY_DOMINATION);
                 }
                 events.ScheduleEvent(EVENT_DOMINATION, urand(27000, 40000));
                 break;

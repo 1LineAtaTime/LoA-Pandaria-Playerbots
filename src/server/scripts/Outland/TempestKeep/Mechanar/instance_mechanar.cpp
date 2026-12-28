@@ -57,7 +57,7 @@ class instance_mechanar : public InstanceMapScript
             {
                 SetBossNumber(EncounterCount);
                 LoadDoorData(doorData);
-                _chestAvailable = false;
+                _cacheOpened = false;
                 _bridgeStage = 0;
                 _bridgeTimer = 1000;
             }
@@ -80,6 +80,9 @@ class instance_mechanar : public InstanceMapScript
                     case GO_CACHE_OF_THE_LEGION:
                     case GO_CACHE_OF_THE_LEGION_HEROIC:
                         _cacheGUID = gameObject->GetGUID();
+                        // loaded again after a gatewatcher died: it is still there unless somebody has opened it
+                        if (!_cacheOpened && (GetBossState(DATA_GATEWATCHER_GYROKILL) == DONE || GetBossState(DATA_GATEWATCHER_IRON_HAND) == DONE))
+                            gameObject->SetRespawnTime(DAY);
                         break;
                     default:
                         break;
@@ -110,19 +113,23 @@ class instance_mechanar : public InstanceMapScript
                     case DATA_GATEWATCHER_GYROKILL:
                     case DATA_GATEWATCHER_IRON_HAND:
                         // 4.0.3 : Require to kill any (not both)
-                        if (state == DONE && !_chestAvailable)
-                        {
-                            _chestAvailable = true;
-
-                            if (_cacheGUID)
-                                DoRespawnGameObject(_cacheGUID, DAY);
-                        }
+                        if (state == DONE && !_cacheOpened && _cacheGUID)
+                            DoRespawnGameObject(_cacheGUID, DAY);
                         break;
                     default:
                         break;
                 }
 
                 return true;
+            }
+
+            void SetData(uint32 type, uint32 data) override
+            {
+                if (type == DATA_CACHE_OPENED && data && !_cacheOpened)
+                {
+                    _cacheOpened = true;
+                    SaveToDB();
+                }
             }
 
             uint32 GetData(uint32 type) const override
@@ -188,7 +195,7 @@ class instance_mechanar : public InstanceMapScript
                 OUT_SAVE_INST_DATA;
 
                 std::ostringstream saveStream;
-                saveStream << "M C " << GetBossSaveData() << uint32(_bridgeStage);
+                saveStream << "M C " << GetBossSaveData() << uint32(_bridgeStage) << ' ' << uint32(_cacheOpened);
 
                 OUT_SAVE_INST_DATA_COMPLETE;
                 return saveStream.str();
@@ -220,10 +227,14 @@ class instance_mechanar : public InstanceMapScript
                         SetBossState(i, EncounterState(tmpState));
                     }
 
-                    // older saves end after the boss states
+                    // older saves end after the boss states or the bridge
                     uint32 stage = 0;
                     if (loadStream >> stage)
                         _bridgeStage = std::min<uint32>(stage, bridgeWaves.size() + 1);
+
+                    uint32 opened = 0;
+                    if (loadStream >> opened)
+                        _cacheOpened = opened != 0;
                 }
                 else
                     OUT_LOAD_INST_DATA_FAIL;
@@ -300,7 +311,7 @@ class instance_mechanar : public InstanceMapScript
 
             ObjectGuid _cacheGUID;
             ObjectGuid _pathaleonGUID;
-            bool _chestAvailable;
+            bool _cacheOpened;
             uint32 _bridgeStage;                // waves that have appeared, one more once Pathaleon has
             uint32 _bridgeTimer;
         };
@@ -311,7 +322,22 @@ class instance_mechanar : public InstanceMapScript
         }
 };
 
+// 184465, 184849 - Cache of the Legion
+class go_cache_of_the_legion_mechanar : public GameObjectScript
+{
+public:
+    go_cache_of_the_legion_mechanar() : GameObjectScript("go_cache_of_the_legion_mechanar") { }
+
+    void OnLootStateChanged(GameObject* go, uint32 state, Unit* /*unit*/) override
+    {
+        if (state == GO_ACTIVATED)
+            if (InstanceScript* instance = go->GetInstanceScript())
+                instance->SetData(DATA_CACHE_OPENED, 1);
+    }
+};
+
 void AddSC_instance_mechanar()
 {
     new instance_mechanar();
+    new go_cache_of_the_legion_mechanar();
 }
