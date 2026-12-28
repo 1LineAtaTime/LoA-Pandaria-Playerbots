@@ -12,16 +12,21 @@ namespace GilneasRidePath
     template<class Path> Snapshot Copy(Path const& source)
     {
         Snapshot result;
-        std::uint32_t expected = 1;
         for (auto const& node : source)
         {
-            // A ride indexes points1..N. Reject gaps instead of recursively
-            // searching a huge invalid point-ID range. Never retain DB pointers.
-            if (node.first != expected++ || !node.second || !std::isfinite(node.second->x) ||
+            // Never retain DB pointers.
+            if (!node.second || !std::isfinite(node.second->x) ||
                 !std::isfinite(node.second->y) || !std::isfinite(node.second->z))
                 return {};
             result.emplace(node.first, Point{node.second->x,node.second->y,node.second->z});
         }
+
+        // A ride indexes points 1..N. Reject gaps instead of recursively searching a huge invalid point-ID range.
+        // Check the sorted copy: the source is an unordered_map and iterates in any order (reversed with libstdc++).
+        std::uint32_t expected = 1;
+        for (auto const& node : result)
+            if (node.first != expected++)
+                return {};
         return result;
     }
 }
