@@ -156,6 +156,7 @@ class boss_anzu : public CreatureScript
                         case EVENT_PARALYZING_SCREECH:
                             DoCast(me, SPELL_PARALYZING_SCREECH);
                             events.ScheduleEvent(EVENT_PARALYZING_SCREECH, 23000);
+                            events.DelayEvents(3000); // AC pushes everything back after each ability
                             break;
                         case EVENT_CYCLONE_OF_FEATHERS:
                             // anybody but the tank
@@ -165,6 +166,7 @@ class boss_anzu : public CreatureScript
                             }))
                                 DoCast(target, SPELL_CYCLONE_OF_FEATHERS);
                             events.ScheduleEvent(EVENT_CYCLONE_OF_FEATHERS, urand(22000, 27000));
+                            events.DelayEvents(3000);
                             break;
                         case EVENT_SUMMON:
                             Talk(SAY_SUMMON_BROOD);
@@ -191,6 +193,7 @@ class boss_anzu : public CreatureScript
                                 Talk(SAY_SPELL_BOMB, target);
                             }
                             events.ScheduleEvent(EVENT_SPELL_BOMB, urand(16000, 24500));
+                            events.DelayEvents(3000);
                             break;
                         default:
                             break;
