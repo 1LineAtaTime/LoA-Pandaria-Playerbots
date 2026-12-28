@@ -239,6 +239,8 @@ INSERT INTO `creature_text` (`CreatureID`,`GroupID`,`ID`,`Text`,`Type`,`Language
 -- =======================================================================================
 -- AC's scripts. The second versions of the keepers and dragonkin had none; the others picked one of two random phases, and
 -- only the whelps ever cast Corrupt Medivh.
+-- Cast flag 1 on Frost Nova (21136) and Corruption (21139): both NPCs cast one bolt after another, and this core drops a
+-- cast that comes up during another one instead of trying again like AC, so these two were never cast.
 DELETE FROM `smart_scripts` WHERE `source_type` = 0 AND `entryorguid` IN (17835, 17839, 17892, 17918, 18994, 18995, 20201, 21104, 21136, 21137, 21138, 21139, 21140, 21148, 21818);
 INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type`,`event_phase_mask`,`event_chance`,`event_flags`,`event_param1`,`event_param2`,`event_param3`,`event_param4`,`event_param5`,`action_type`,`action_param1`,`action_param2`,`action_param3`,`action_param4`,`action_param5`,`action_param6`,`target_type`,`target_param1`,`target_param2`,`target_param3`,`target_param4`,`target_x`,`target_y`,`target_z`,`target_o`,`comment`) VALUES
 (17835, 0, 0, 0, 6, 0, 50, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Assassin - On Death - Talk'),
@@ -296,8 +298,8 @@ INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type
 (21136, 0, 0, 0, 6, 0, 50, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Chronomancer - On Death - Talk'),
 (21136, 0, 1, 0, 0, 0, 100, 2, 0, 0, 1500, 1500, 0, 11, 15497, 64, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Chronomancer - In Combat - Cast Frostbolt'),
 (21136, 0, 2, 0, 0, 0, 100, 4, 0, 0, 1500, 1500, 0, 11, 12675, 64, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Chronomancer - In Combat - Cast Frostbolt'),
-(21136, 0, 3, 0, 9, 0, 100, 2, 0, 10, 10000, 10000, 0, 11, 15063, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Chronomancer - Within Range 0-10yd - Cast Frost Nova'),
-(21136, 0, 4, 0, 9, 0, 100, 4, 0, 10, 10000, 10000, 0, 11, 15531, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Chronomancer - Within Range 0-10yd - Cast Frost Nova'),
+(21136, 0, 3, 0, 9, 0, 100, 2, 0, 10, 10000, 10000, 0, 11, 15063, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Chronomancer - Within Range 0-10yd - Cast Frost Nova'),
+(21136, 0, 4, 0, 9, 0, 100, 4, 0, 10, 10000, 10000, 0, 11, 15531, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Chronomancer - Within Range 0-10yd - Cast Frost Nova'),
 (21136, 0, 5, 0, 25, 0, 100, 0, 0, 0, 0, 0, 0, 11, 31326, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Chronomancer - On Reset - Cast Corrupt Medivh'),
 (21137, 0, 0, 0, 6, 0, 50, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Assassin - On Death - Talk'),
 (21137, 0, 1, 0, 0, 0, 100, 2, 8000, 12000, 15000, 17000, 0, 11, 14874, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Assassin - In Combat - Cast Rupture'),
@@ -315,8 +317,8 @@ INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type
 (21139, 0, 0, 0, 6, 0, 50, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Vanquisher - On Death - Talk'),
 (21139, 0, 1, 0, 0, 0, 100, 2, 0, 0, 2000, 2000, 0, 11, 12739, 64, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Vanquisher - In Combat - Cast Shadow Bolt'),
 (21139, 0, 2, 0, 0, 0, 100, 4, 0, 0, 2000, 2000, 0, 11, 15472, 64, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Vanquisher - In Combat - Cast Shadow Bolt'),
-(21139, 0, 3, 0, 9, 0, 100, 2, 0, 30, 12000, 18000, 0, 11, 32063, 0, 0, 0, 0, 0, 5, 30, 0, 0, 0, 0, 0, 0, 0, 'Infinite Vanquisher - In Combat - Cast Corruption'),
-(21139, 0, 4, 0, 9, 0, 100, 4, 0, 30, 12000, 18000, 0, 11, 32197, 0, 0, 0, 0, 0, 5, 30, 0, 0, 0, 0, 0, 0, 0, 'Infinite Vanquisher - In Combat - Cast Corruption'),
+(21139, 0, 3, 0, 9, 0, 100, 2, 0, 30, 12000, 18000, 0, 11, 32063, 1, 0, 0, 0, 0, 5, 30, 0, 0, 0, 0, 0, 0, 0, 'Infinite Vanquisher - In Combat - Cast Corruption'),
+(21139, 0, 4, 0, 9, 0, 100, 4, 0, 30, 12000, 18000, 0, 11, 32197, 1, 0, 0, 0, 0, 5, 30, 0, 0, 0, 0, 0, 0, 0, 'Infinite Vanquisher - In Combat - Cast Corruption'),
 (21139, 0, 5, 0, 25, 0, 100, 0, 0, 0, 0, 0, 0, 11, 31326, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Vanquisher - On Reset - Cast Corrupt Medivh'),
 (21140, 0, 0, 0, 11, 0, 100, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Rift Lord - On Respawn - Say Line 0'),
 (21140, 0, 1, 0, 4, 0, 100, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Rift Lord - On Aggro - Say Line 1'),
