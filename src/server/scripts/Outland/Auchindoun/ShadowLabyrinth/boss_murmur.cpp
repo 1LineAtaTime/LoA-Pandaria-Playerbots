@@ -74,6 +74,19 @@ struct boss_murmur : public BossAI
             BossAI::EnterEvadeMode(why);
     }
 
+    void UpdateAI(uint32 diff) override
+    {
+        // He never chases, so the core does not see that his last enemy left the fight (Vanish, a teleport). Without a reset
+        // the next pull would run all timers twice.
+        if (IsEngaged() && me->IsAlive() && !me->IsInCombat() && !me->IsInEvadeMode())
+        {
+            BossAI::EnterEvadeMode(EVADE_REASON_NO_HOSTILES);
+            return;
+        }
+
+        BossAI::UpdateAI(diff);
+    }
+
     void DamageTaken(Unit* attacker, uint32& /*damage*/) override
     {
         if (attacker && !me->GetVictim() && attacker->IsControlledByPlayer())

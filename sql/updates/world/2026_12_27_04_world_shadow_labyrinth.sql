@@ -510,16 +510,16 @@ INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type
 (18848, 0, 3, 0, 0, 0, 100, 0, 9600, 16900, 7200, 18100, 0, 11, 33501, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Malicious Instructor - In Combat - Cast Shadow Nova'),
 (18891, 0, 0, 0, 19, 0, 100, 1, 10091, 0, 0, 0, 0, 80, 1889100, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Spy Togun - On Quest The Soul Devices Taken - Run Script (No Repeat)'),
 (1863320, 9, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 90, 8, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Set Flag Standstate Kneel'),
-(1863320, 9, 1, 0, 0, 0, 100, 0, 10000, 20000, 0, 0, 0, 90, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Set Flag Standstate Stand Up'),
+(1863320, 9, 1, 0, 0, 0, 100, 0, 10000, 20000, 0, 0, 0, 91, 8, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Remove Flag Standstate Kneel'),
 (1863320, 9, 2, 0, 0, 0, 100, 0, 3600, 3600, 0, 0, 0, 53, 0, 1863321, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Start Waypoint'),
 (1863321, 9, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 90, 8, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Set Flag Standstate Kneel'),
-(1863321, 9, 1, 0, 0, 0, 100, 0, 10000, 20000, 0, 0, 0, 90, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Set Flag Standstate Stand Up'),
+(1863321, 9, 1, 0, 0, 0, 100, 0, 10000, 20000, 0, 0, 0, 91, 8, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Remove Flag Standstate Kneel'),
 (1863321, 9, 2, 0, 0, 0, 100, 0, 3600, 3600, 0, 0, 0, 53, 0, 1863322, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Start Waypoint'),
 (1863322, 9, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 90, 8, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Set Flag Standstate Kneel'),
-(1863322, 9, 1, 0, 0, 0, 100, 0, 10000, 20000, 0, 0, 0, 90, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Set Flag Standstate Stand Up'),
+(1863322, 9, 1, 0, 0, 0, 100, 0, 10000, 20000, 0, 0, 0, 91, 8, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Remove Flag Standstate Kneel'),
 (1863322, 9, 2, 0, 0, 0, 100, 0, 3600, 3600, 0, 0, 0, 53, 0, 1863323, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Start Waypoint'),
 (1863323, 9, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 90, 8, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Set Flag Standstate Kneel'),
-(1863323, 9, 1, 0, 0, 0, 100, 0, 10000, 20000, 0, 0, 0, 90, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Set Flag Standstate Stand Up'),
+(1863323, 9, 1, 0, 0, 0, 100, 0, 10000, 20000, 0, 0, 0, 91, 8, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Remove Flag Standstate Kneel'),
 (1863323, 9, 2, 0, 0, 0, 100, 0, 3600, 3600, 0, 0, 0, 53, 0, 1863320, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Start Waypoint'),
 (1863330, 9, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 5, 5, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Play Emote 5'),
 (1863330, 9, 1, 0, 0, 0, 100, 0, 800, 800, 0, 0, 0, 5, 273, 0, 0, 0, 0, 0, 12, 1, 0, 0, 0, 0, 0, 0, 0, 'Cabal Acolyte/Deathsworn - Actionlist - Play Emote 273'),
@@ -558,9 +558,8 @@ INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type
 -- =======================================================================================
 -- Wowhead mop-classic. Netherweave Cloth on all four (Murmur had it without a mode), the three heroic gems together
 -- 32 / 34 / 32 / 24% (20 here), Mark of Sargeras 7-8% on normal and 23-37% on heroic, Fel Armament 2.4% and normal only.
--- Vorpil dropped a Green Winter Hat in 20% of the kills and no Mark of Sargeras on heroic; his Lexicon Demonica (quest
--- item) drops in both modes.
-DELETE FROM `creature_loot_template` WHERE `entry` IN (18667, 18708, 18731, 18732) AND `item` IN (21877, 30809, 29740, 21525);
+-- Vorpil dropped no Mark of Sargeras on heroic; his Lexicon Demonica (quest item) drops in both modes.
+DELETE FROM `creature_loot_template` WHERE `entry` IN (18667, 18708, 18731, 18732) AND `item` IN (21877, 30809, 29740);
 DELETE FROM `creature_loot_template` WHERE `entry` = 18732 AND `item` = 30827;
 INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`lootmode`,`groupid`,`mincountOrRef`,`maxcount`) VALUES
 (18731, 21877, 4.3, @NORMAL, 0, 2, 3),
@@ -995,6 +994,7 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 -- Four of AC's scenes have their NPCs here, so these Deathsworn start them: 80627 walks from pack to pack and kneels at each stop
 -- (AC spawn 146059), 80617, 80621 and 80625 talk with the two NPCs of their pack (146058, 146050, 146036). A script of a single
 -- spawn replaces the one of its entry, so the combat rows are repeated. Action 53: 0 is walking here, 1 on AC.
+-- He gets up with action 91 (remove the kneel flag): AC's action 90 with 0 adds nothing, so he walked on his knees.
 DELETE FROM `smart_scripts` WHERE `source_type` = 0 AND `entryorguid` IN (-80627, -80617, -80621, -80625);
 INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type`,`event_phase_mask`,`event_chance`,`event_flags`,`event_param1`,`event_param2`,`event_param3`,`event_param4`,`event_param5`,`action_type`,`action_param1`,`action_param2`,`action_param3`,`action_param4`,`action_param5`,`action_param6`,`target_type`,`target_param1`,`target_param2`,`target_param3`,`target_param4`,`target_x`,`target_y`,`target_z`,`target_o`,`comment`) VALUES
 (-80627, 0, 0, 0, 4, 0, 10, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 'Cabal Deathsworn - On Aggro - Say Line 0'),
