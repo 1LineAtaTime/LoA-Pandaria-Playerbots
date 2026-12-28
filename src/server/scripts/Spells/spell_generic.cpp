@@ -912,6 +912,24 @@ class spell_gen_create_lance : public SpellScriptLoader
         }
 };
 
+// 32343 - Revive Self. The client effect is a dummy, not a heal.
+class spell_gen_revive_self : public SpellScript
+{
+    PrepareSpellScript(spell_gen_revive_self);
+
+    void HandleDummy(SpellEffIndex /*effIndex*/)
+    {
+        Unit* caster = GetCaster();
+        caster->SetFullHealth();
+        caster->SetPower(POWER_MANA, caster->GetMaxPower(POWER_MANA));
+    }
+
+    void Register() override
+    {
+        OnEffectHit += SpellEffectFn(spell_gen_revive_self::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
 class spell_gen_creature_permanent_feign_death : public SpellScriptLoader
 {
     public:
@@ -4766,6 +4784,7 @@ void AddSC_generic_spell_scripts()
     new spell_gen_count_pct_from_max_hp("spell_gen_default_count_pct_from_max_hp");
     new spell_gen_count_pct_from_max_hp("spell_gen_50pct_count_pct_from_max_hp", 50);
     new spell_gen_create_lance();
+    new spell_script<spell_gen_revive_self>("spell_gen_revive_self");
     new spell_gen_creature_permanent_feign_death();
     new spell_gen_dalaran_disguise("spell_gen_sunreaver_disguise");
     new spell_gen_dalaran_disguise("spell_gen_silver_covenant_disguise");
