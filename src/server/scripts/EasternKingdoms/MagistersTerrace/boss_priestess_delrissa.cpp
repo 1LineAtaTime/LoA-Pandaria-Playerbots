@@ -565,7 +565,7 @@ struct boss_ellris_duskhallow : public boss_priestess_lackey_commonAI
 
     void ScheduleAbilities() override
     {
-        DoCastAOE(SPELL_SUMMON_IMP);
+        DoCastAOE(SPELL_SUMMON_IMP, true); // not castable in combat, takes 5 seconds
         events.ScheduleEvent(EVENT_IMMOLATE, 3000);
         events.ScheduleEvent(EVENT_SHADOW_BOLT, 1000);
         events.ScheduleEvent(EVENT_SEED_OF_CORRUPTION, 10000);

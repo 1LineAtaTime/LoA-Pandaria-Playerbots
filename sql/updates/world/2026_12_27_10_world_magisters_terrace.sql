@@ -12,6 +12,9 @@ SET @HEROIC := 'DUNGEON_HEROIC';
 -- recorded a second time on its way.
 DELETE FROM `creature_addon` WHERE `guid` IN (100584, 100593);
 DELETE FROM `creature` WHERE `guid` IN (100584, 100593) AND `id` IN (24848, 24685);
+-- Selin summons his five Fel Crystals himself, AC has none as spawns: these copies stood beside them, and nobody could use or kill them.
+DELETE FROM `creature_addon` WHERE `guid` BETWEEN 100532 AND 100536;
+DELETE FROM `creature` WHERE `guid` BETWEEN 100532 AND 100536 AND `id` = 24722;
 -- One Bruiser too many beside the Skulker 57803, and Wretched of the wrong kind: each pack has two Skulkers, two or three
 -- Bruisers and two Husks. There were no Husks at all.
 DELETE FROM `creature_addon` WHERE `guid` = 100522;
@@ -84,6 +87,17 @@ INSERT INTO `creature_addon` (`guid`,`path_id`,`SheathState`) VALUES
 (102465, 102465, 1),
 (102466, 102466, 1),
 (102467, 102467, 1);
+-- Kalecgos flies in after the Scrying Orb was used: his script follows this path (AC's), which was missing.
+DELETE FROM `waypoint_data` WHERE `id` = 248440;
+INSERT INTO `waypoint_data` (`id`,`point`,`position_x`,`position_y`,`position_z`,`orientation`,`delay`,`move_flag`,`action`,`action_chance`,`wpguid`) VALUES
+(248440, 1, 163.973, -398.091, 2.08333, 0, 0, 0, 0, 100, 0),
+(248440, 2, 164.38, -397.177, 2.08333, 0, 0, 0, 0, 100, 0),
+(248440, 3, 162.792, -386.196, 15.6709, 0, 0, 0, 0, 100, 0),
+(248440, 4, 151.555, -345.349, 5.92646, 0, 0, 0, 0, 100, 0),
+(248440, 5, 162.242, -299.803, -5.43669, 0, 0, 0, 0, 100, 0),
+(248440, 6, 199.748, -272.332, -7.18668, 0, 0, 0, 0, 100, 0),
+(248440, 7, 199.748, -272.332, -7.18668, 0, 0, 0, 0, 100, 0),
+(248440, 8, 199.748, -272.332, -7.18668, 0.0698132, 0, 0, 0, 100, 0);
 DELETE FROM `waypoint_data` WHERE `id` IN (102464, 102465, 102466, 102467);
 INSERT INTO `waypoint_data` (`id`,`point`,`position_x`,`position_y`,`position_z`,`delay`,`move_flag`,`action`,`action_chance`,`wpguid`) VALUES
 (102464, 1, 17.696, -399.062, -59.801, 0, 0, 0, 100, 0),
@@ -226,8 +240,13 @@ DELETE FROM `waypoint_data` WHERE `id` IN (5850001);
 -- The Crystals channel into the beam above them by themselves, the Energy has nothing to do but follow its aura. The Flame
 -- Strike was friendly to players, the Sheep had no script, the Broken Sentinels are wrecks nobody can target.
 UPDATE `creature_template` SET `unit_flags` = 33554432, `AIName` = 'SmartAI', `ScriptName` = '' WHERE `entry` = 24722;
-UPDATE `creature_template` SET `AIName` = 'NullCreatureAI', `ScriptName` = '' WHERE `entry` = 24745;
+-- A trigger can not be selected (Creature.cpp), so no player could kill the Energy. AC has it without that flag.
+UPDATE `creature_template` SET `AIName` = 'NullCreatureAI', `ScriptName` = '', `flags_extra` = 0 WHERE `entry` = 24745;
 UPDATE `creature_template` SET `faction` = 14, `unit_flags` = 33554432 WHERE `entry` = 24666;
+-- Delrissa's helpers can be crowd controlled, on heroic their medallion frees them. They were immune to polymorph, fear, roots and sap,
+-- AC only has charm and distract (creature_immunities -19). Neither they nor Delrissa can be taunted (flag 256).
+UPDATE `creature_template` SET `mechanic_immune_mask` = 9, `flags_extra` = `flags_extra` | 256 WHERE `entry` BETWEEN 24553 AND 24559 OR `entry` = 24561;
+UPDATE `creature_template` SET `flags_extra` = `flags_extra` | 256 WHERE `entry` = 24560;
 UPDATE `creature_template` SET `faction` = 14, `unit_flags` = 33685504 WHERE `entry` = 24708;
 UPDATE `creature_template` SET `faction` = 14, `ScriptName` = 'npc_high_explosive_sheep' WHERE `entry` = 24715;
 UPDATE `creature_template` SET `faction` = 90 WHERE `entry` = 24815;
