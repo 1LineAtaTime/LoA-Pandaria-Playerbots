@@ -1112,6 +1112,7 @@ class WorldClient:
         self.orientation = 0.0
         self.in_bg_map = False
         self.char_guid = None
+        self.char_in_world = False        # True from CMSG_PLAYER_LOGIN until SMSG_LOGOUT_COMPLETE (guards char_create)
         self.char_name = None
         self.char_race = None
         self.language = LANG_COMMON
@@ -1419,6 +1420,7 @@ class WorldClient:
         # (ObjectGuid::ObjectGuid(HighGuid, counter)) - send the FULL raw value, not just the counter.
         raw_guid = (0x070 << 52) | (int(guid) & 0xFFFFFFFFFFFF)
         self.char_guid = raw_guid
+        self.char_in_world = True
         body = struct.pack("<I", 0) + packed_guid(raw_guid, (1, 4, 7, 3, 2, 6, 5, 0),
                                                   (5, 1, 0, 6, 2, 4, 7, 3))
         self.send_packet(CMSG_PLAYER_LOGIN, body)
@@ -1841,6 +1843,7 @@ class WorldClient:
                         % struct.unpack("<I", body[:4])[0])
                     return False
                 if op == SMSG_LOGOUT_COMPLETE:
+                    self.char_in_world = False
                     log("logout complete")
                     return True
         except (OSError, RuntimeError, struct.error) as exc:
@@ -3042,6 +3045,11 @@ class WorldClient:
         """CMSG_CHAR_CREATE (CharacterHandler.cpp:365-378): u8 outfitId,
         hairStyle, class, skin, face, race, facialHair, gender, hairColor,
         bits [nameLen(6), unk(1)], name."""
+        # Only valid on the character screen, as in the real client; the server does not expect it from a character in the world.
+        if self.char_in_world:
+            log("ERROR: create refused: a character is in the world on this session. Use --cmd create --create-name NAME "
+                "--create-race N --create-class N (character screen)")
+            raise SystemExit(1)
         name_b = name.encode("utf-8")
         body = struct.pack("<BBBBBBBBB", outfit, hair_style, klass, skin, face,
                             race, facial_hair, gender, hair_color)
