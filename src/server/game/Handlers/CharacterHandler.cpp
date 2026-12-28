@@ -912,12 +912,55 @@ void WorldSession::HandlePlayerLoginOpcode(WorldPackets::Character::PlayerLogin&
         if (parked->GetPlayer())
             parked->LogoutPlayer(true); // World::UpdateSessions deletes the empty parked session
 
-    m_playerLoading = true;
+    // Reserve this character before releasing an altbot. A pending bot query
+    // must not put the same character back in the world during the handoff.
+    _loadingPlayerGuid = packet.Guid;
+    if (Player* existing = ObjectAccessor::FindConnectedPlayer(packet.Guid))
+    {
+        WorldSession* session = existing->GetSession();
+        if (!session || !session->IsBot() || session->GetAccountId() != GetAccountId())
+        {
+            _loadingPlayerGuid.Clear();
+            KickPlayer();
+            return;
+        }
 
-    std::shared_ptr<LoginQueryHolder> holder = std::make_shared<LoginQueryHolder>(GetAccountId(), packet.Guid);
+        CharacterDatabaseTransaction handoff = CharacterDatabase.BeginTransaction();
+        sScriptMgr->OnPlayerbotOwnerLogin(packet.Guid, handoff);
+        if (!handoff->GetSize() || ObjectAccessor::FindConnectedPlayer(packet.Guid))
+        {
+            TC_LOG_ERROR("playerbots", "Unable to release active bot %u for its owner", packet.Guid.GetCounter());
+            _loadingPlayerGuid.Clear();
+            KickPlayer();
+            return;
+        }
+
+        // Login queries can run on another database worker. Schedule them
+        // only after the final character and inventory save has committed.
+        AddTransactionCallback(CharacterDatabase.AsyncCommitTransaction(handoff)).AfterComplete([this](bool success)
+        {
+            if (!success)
+            {
+                TC_LOG_ERROR("playerbots", "Failed to save bot %u before owner login", _loadingPlayerGuid.GetCounter());
+                _loadingPlayerGuid.Clear();
+                KickPlayer();
+                return;
+            }
+
+            BeginPlayerLoginQuery();
+        });
+        return;
+    }
+
+    BeginPlayerLoginQuery();
+}
+
+void WorldSession::BeginPlayerLoginQuery()
+{
+    std::shared_ptr<LoginQueryHolder> holder = std::make_shared<LoginQueryHolder>(GetAccountId(), _loadingPlayerGuid);
     if (!holder->Initialize())
     {
-        m_playerLoading = false;
+        _loadingPlayerGuid.Clear();
         return;
     }
 
@@ -948,7 +991,7 @@ void WorldSession::HandlePlayerLogin(LoginQueryHolder const& holder)
         SetPlayer(NULL);
         KickPlayer();                                       // disconnect client, player no set to session and it will not deleted or saved at kick
         delete pCurrChar;                                   // delete it manually
-        m_playerLoading = false;
+        _loadingPlayerGuid.Clear();
         return;
     }
 
@@ -1245,7 +1288,7 @@ void WorldSession::HandlePlayerLogin(LoginQueryHolder const& holder)
     if (!pCurrChar->IsStandState() && !pCurrChar->HasUnitState(UNIT_STATE_STUNNED))
         pCurrChar->SetStandState(UNIT_STAND_STATE_STAND);
 
-    m_playerLoading = false;
+    _loadingPlayerGuid.Clear();
 
     // Handle Login-Achievements (should be handled after loading)
     _player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_ON_LOGIN, 1);

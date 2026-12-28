@@ -121,7 +121,6 @@ WorldSession::WorldSession(uint32 id, std::string const& accountName, std::share
     _warden(nullptr),
     _logoutTime(0),
     m_inQueue(false),
-    m_playerLoading(false),
     m_playerLogout(false),
     m_playerRecentlyLogout(false),
     m_playerSave(false),
@@ -560,7 +559,7 @@ bool WorldSession::Update(uint32 diff, PacketFilter& updater)
         sScriptMgr->OnPlayerbotUpdateSessions(GetPlayer());
 
         ///- If necessary, log the player out
-        if (ShouldLogOut(currentTime) && !m_playerLoading)
+        if (ShouldLogOut(currentTime) && !PlayerLoading())
             LogoutPlayer(true);
 
         if (m_Socket && GetPlayer() && _warden)
@@ -581,7 +580,7 @@ bool WorldSession::Update(uint32 diff, PacketFilter& updater)
 }
 
 /// %Log the player out
-void WorldSession::LogoutPlayer(bool save)
+void WorldSession::LogoutPlayer(bool save, CharacterDatabaseTransaction handoff)
 {
     // finish pending transfers before starting the logout
     while (_player && _player->IsBeingTeleportedFar())
@@ -737,7 +736,7 @@ void WorldSession::LogoutPlayer(bool save)
 
                 _player->SetUInt32Value(PLAYER_FIELD_BUYBACK_TIMESTAMP + eslot, 0);
             }
-            _player->SaveToDB();
+            _player->SaveToDB(false, handoff);
         }
 
         ///- Leave all channels before player delete...
@@ -809,10 +808,14 @@ void WorldSession::LogoutPlayer(bool save)
 
         TC_LOG_DEBUG("network", "SESSION: Sent SMSG_LOGOUT_COMPLETE Message");
 
-        //! Since each account can only have one online character at any given time, ensure all characters for active account are marked as offline
-        CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_UPD_ACCOUNT_ONLINE);
-        stmt->setUInt32(0, GetAccountId());
-        CharacterDatabase.Execute(stmt);
+        // A bot handoff already saves this character offline in the transaction.
+        // A separate account-wide update could race the owner's login.
+        if (!handoff)
+        {
+            CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_UPD_ACCOUNT_ONLINE);
+            stmt->setUInt32(0, GetAccountId());
+            CharacterDatabase.Execute(stmt);
+        }
     }
 
     m_playerLogout = false;

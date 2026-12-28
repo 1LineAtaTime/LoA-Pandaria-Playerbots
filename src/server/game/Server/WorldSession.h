@@ -37,6 +37,7 @@
 #include "AccountMgr.h"
 #include "Object.h"
 #include "AsyncCallbackProcessor.h"
+#include "ObjectGuid.h"
 #include "DatabaseEnvFwd.h"
 #include <boost/circular_buffer.hpp>
 
@@ -286,7 +287,8 @@ class TC_GAME_API WorldSession
         WorldSession(uint32 id, std::string const& accountName, std::shared_ptr<WorldSocket> sock, AccountTypes sec, uint8 expansion, time_t mute_time, LocaleConstant locale, uint32 recruiter, uint32 flags, bool isARecruiter, bool hasBoost, bool isBot = false);
         ~WorldSession();
 
-        bool PlayerLoading() const { return m_playerLoading; }
+        bool PlayerLoading() const { return !_loadingPlayerGuid.IsEmpty(); }
+        bool IsLoadingCharacter(ObjectGuid guid) const { return _loadingPlayerGuid == guid; }
         bool PlayerLogout() const { return m_playerLogout; }
         bool PlayerLogoutWithSave() const { return m_playerLogout && m_playerSave; }
         bool PlayerRecentlyLoggedOut() const { return m_playerRecentlyLogout; }
@@ -365,7 +367,7 @@ class TC_GAME_API WorldSession
             return (_logoutTime > 0 && currTime >= _logoutTime + 20);
         }
 
-        void LogoutPlayer(bool save);
+        void LogoutPlayer(bool save, CharacterDatabaseTransaction handoff = nullptr);
         void KickPlayerOP(std::string const & reason);
         // AC shape (#27): a kick marks the session kicked unless setKicked is false (AC WorldSessionMgr::KickSession)
         void KickPlayer(bool setKicked = true);
@@ -521,6 +523,7 @@ class TC_GAME_API WorldSession
         void HandlePlayerLoginOpcode(WorldPackets::Character::PlayerLogin& packet);
         void HandleLoadScreenOpcode(WorldPacket& recvPacket);
         void HandleCharEnum(PreparedQueryResult result);
+        void BeginPlayerLoginQuery();
         void HandlePlayerLogin(LoginQueryHolder const& holder);
         void HandleCharFactionOrRaceChange(WorldPacket& recvData);
         void HandleRandomizeCharNameOpcode(WorldPacket& recvData);
@@ -1297,7 +1300,7 @@ class TC_GAME_API WorldSession
 
         time_t _logoutTime;
         bool m_inQueue;                                     // session wait in auth.queue
-        bool m_playerLoading;                               // code processed in LoginPlayer
+        ObjectGuid _loadingPlayerGuid;
         bool m_playerLogout;                                // code processed in LogoutPlayer
         bool m_playerRecentlyLogout;
         bool m_playerSave;

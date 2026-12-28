@@ -1886,7 +1886,7 @@ class TC_GAME_API Player : public Unit, public GridObject<Player>
     /***                   SAVE SYSTEM                     ***/
     /*********************************************************/
 
-    void SaveToDB(bool create = false);
+    void SaveToDB(bool create = false, CharacterDatabaseTransaction handoff = nullptr);
     void SaveInventoryAndGoldToDB(CharacterDatabaseTransaction trans);                    // fast save function for item/money cheating preventing
     void SaveGoldToDB(CharacterDatabaseTransaction trans);
 
