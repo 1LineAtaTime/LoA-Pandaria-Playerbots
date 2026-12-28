@@ -1160,8 +1160,8 @@ namespace Trinity
                 if (!u->CanAssistTo(i_funit, i_enemy))
                     return false;
 
-                // too far
-                if (!i_funit->IsWithinDistInMap(u, i_range))
+                // too far, centre to centre: with both combat reaches on top, separate packs of large creatures called each other
+                if (!i_funit->IsWithinDistInMap(u, i_range, true, false, false))
                     return false;
 
                 // only if see assisted creature

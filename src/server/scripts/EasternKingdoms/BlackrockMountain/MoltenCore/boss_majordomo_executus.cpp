@@ -17,8 +17,8 @@
 
 /* ScriptData
 SDName: Boss_Majordomo_Executus
-SD%Complete: 30
-SDComment: Correct spawning and Event NYI
+SD%Complete: 90
+SDComment: summoned with his adds by the instance script
 SDCategory: Molten Core
 EndScriptData */
 
@@ -84,6 +84,13 @@ class boss_majordomo : public CreatureScript
                     Talk(SAY_SLAY);
             }
 
+            // He never dies here: he submits when his adds are dead, and Ragnaros kills him later
+            void DamageTaken(Unit* attacker, uint32& damage) override
+            {
+                if (damage >= me->GetHealth() && attacker && attacker->GetEntry() != NPC_RAGNAROS)
+                    damage = me->GetHealth() - 1;
+            }
+
             void JustEngagedWith(Unit* who) override
             {
                 BossAI::JustEngagedWith(who);
@@ -106,10 +113,11 @@ class boss_majordomo : public CreatureScript
                     if (!me->FindNearestCreature(NPC_FLAMEWAKER_HEALER, 100.0f) && !me->FindNearestCreature(NPC_FLAMEWAKER_ELITE, 100.0f))
                     {
                         instance->UpdateEncounterState(ENCOUNTER_CREDIT_KILL_CREATURE, me->GetEntry(), me);
+                        // DONE before the evade: Reset() would report a wipe and bring the adds back
+                        _JustDied();
                         me->SetFaction(35);
                         me->AI()->EnterEvadeMode();
                         Talk(SAY_DEFEAT);
-                        _JustDied();
                         events.ScheduleEvent(EVENT_OUTRO_1, 32000);
                         return;
                     }
@@ -180,6 +188,8 @@ class boss_majordomo : public CreatureScript
                 {
                     me->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
                     Talk(SAY_SUMMON_MAJ);
+                    if (instance)
+                        instance->SetData(DATA_RAGNAROS_INTRO, 1);
                     events.ScheduleEvent(EVENT_OUTRO_2, 8000);
                     events.ScheduleEvent(EVENT_OUTRO_3, 24000);
                 }

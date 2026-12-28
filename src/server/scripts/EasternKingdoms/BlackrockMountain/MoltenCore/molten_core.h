@@ -39,6 +39,11 @@ enum Actions
     ACTION_START_RAGNAROS_ALT   = 1,
 };
 
+enum MajordomoTexts
+{
+    SAY_MAJORDOMO_SPAWN         = 1,
+};
+
 Position const RagnarosTelePos   = {829.159f, -815.773f, -228.972f, 5.30500f};
 Position const RagnarosSummonPos = {838.510f, -829.840f, -232.000f, 2.00000f};
 
@@ -62,16 +67,41 @@ enum Creatures
     NPC_RAGNAROS                    = 11502,
     NPC_FLAMEWAKER_HEALER           = 11663,
     NPC_FLAMEWAKER_ELITE            = 11664,
+    NPC_FLAMEWAKER                  = 11661,
+    NPC_FLAMEWAKER_PRIEST           = 11662,
+    NPC_FLAMEWAKER_PROTECTOR        = 12119,
+    NPC_FIRESWORN                   = 12099,
+    NPC_CORE_RAGER                  = 11672,
 };
 
 enum GameObjects
 {
     GO_CACHE_OF_THE_FIRELORD        = 179703,
+
+    GO_CIRCLE_SULFURON              = 178187,
+    GO_CIRCLE_GEDDON                = 178188,
+    GO_CIRCLE_SHAZZRAH              = 178189,
+    GO_CIRCLE_GOLEMAGG              = 178190,
+    GO_CIRCLE_GARR                  = 178191,
+    GO_CIRCLE_MAGMADAR              = 178192,
+    GO_CIRCLE_GEHENNAS              = 178193,
+
+    GO_RUNE_KORO                    = 176951,   // Sulfuron
+    GO_RUNE_ZETH                    = 176952,   // Geddon
+    GO_RUNE_MAZJ                    = 176953,   // Shazzrah
+    GO_RUNE_THERI                   = 176954,   // Golemagg
+    GO_RUNE_BLAZ                    = 176955,   // Garr
+    GO_RUNE_KRESS                   = 176956,   // Magmadar
+    GO_RUNE_MOHN                    = 176957,   // Gehennas
+
+    GO_LAVA_STEAM                   = 178107,
+    GO_LAVA_SPLASH                  = 178108,
 };
 
 enum Data
 {
     DATA_RAGNAROS_ADDS  = 0,
+    DATA_RAGNAROS_INTRO = 1,    // lava steam and splash while Majordomo summons Ragnaros
 };
 
 #endif
