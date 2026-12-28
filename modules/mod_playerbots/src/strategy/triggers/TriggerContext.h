@@ -11,6 +11,7 @@
 #include "GenericTriggers.h"
 #include "MasterOnOtherMapTrigger.h"
 #include "PullTriggers.h"
+#include "WaitForAttackTriggers.h"
 #include "LfgTriggers.h"
 #include "LootTriggers.h"
 #include "FishingTriggers.h"
@@ -208,6 +209,8 @@ public:
         creators["pull start"] = &TriggerContext::pull_start;
         creators["pull end"] = &TriggerContext::pull_end;
         creators["return to pull position"] = &TriggerContext::return_to_pull_position;
+        // AC TriggerContext.h:255: only the "wait for attack" strategy uses it.
+        creators["wait for attack safe distance"] = &TriggerContext::wait_for_attack_safe_distance;
         creators["target changed"] = &TriggerContext::target_changed;
         creators["invalid target"] = &TriggerContext::invalid_target;
 
@@ -456,6 +459,7 @@ private:
     static Trigger* unknown_dungeon(PlayerbotAI* botAI) { return new UnknownDungeonTrigger(botAI); }
 
     // #408 (AC TriggerContext.h)
+    static Trigger* wait_for_attack_safe_distance(PlayerbotAI* botAI) { return new WaitForAttackSafeDistanceTrigger(botAI); }
     static Trigger* pull_start(PlayerbotAI* botAI) { return new PullStartTrigger(botAI); }
     static Trigger* pull_end(PlayerbotAI* botAI) { return new PullEndTrigger(botAI); }
     static Trigger* return_to_pull_position(PlayerbotAI* botAI) { return new ReturnToPullPositionTrigger(botAI); }

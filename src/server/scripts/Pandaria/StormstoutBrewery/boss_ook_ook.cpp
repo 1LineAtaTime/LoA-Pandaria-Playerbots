@@ -433,7 +433,9 @@ class npc_hozen_hollerer : public CreatureScript
                     switch (eventId)
                     {
                         case EVENT_BARREL_TOSS:
-                            DoCastBarrel();
+                            // Ook-Ook keeps the area active, so without this the barrels pile up in an empty instance
+                            if (me->GetMap()->HavePlayers())
+                                DoCastBarrel();
                             events.ScheduleEvent(EVENT_BARREL_TOSS, GetBarrelTimer());
                             break;
                     }

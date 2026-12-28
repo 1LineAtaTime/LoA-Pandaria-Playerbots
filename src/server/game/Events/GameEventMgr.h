@@ -115,6 +115,8 @@ class GameEventMgr
         GameEventDataMap const& GetEventMap() const { return mGameEvent; }
         bool CheckOneGameEvent(uint16 entry) const;
         uint32 NextCheck(uint16 entry) const;
+        // Start of the index-th occurrence that ends after the given time, 0 if the holiday has no such date
+        time_t GetHolidayStart(GameEventData const& event, time_t from, uint32 index) const;
         void LoadFromDB();
         void LoadHolidayDates();
         uint32 Update();
@@ -152,6 +154,7 @@ class GameEventMgr
         bool hasCreatureActiveEventExcept(uint32 creature_guid, uint16 event_id);
         bool hasGameObjectActiveEventExcept(uint32 go_guid, uint16 event_id);
         void SetHolidayEventTime(GameEventData& event);
+        void SetDarkmoonFaireDates();
 
         typedef std::list<uint32> GuidList;
         typedef std::list<uint32> IdList;

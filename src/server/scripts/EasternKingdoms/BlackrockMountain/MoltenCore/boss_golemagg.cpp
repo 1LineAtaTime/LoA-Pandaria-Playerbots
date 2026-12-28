@@ -17,8 +17,8 @@
 
 /* ScriptData
 SDName: Boss_Golemagg
-SD%Complete: 90
-SDComment: Timers need to be confirmed, Golemagg's Trust need to be checked
+SD%Complete: 100
+SDComment:
 SDCategory: Molten Core
 EndScriptData */
 
@@ -138,15 +138,17 @@ class npc_core_rager : public CreatureScript
                 mangleTimer = 7*IN_MILLISECONDS;                 // These times are probably wrong
             }
 
-            void DamageTaken(Unit* /*attacker*/, uint32& /*damage*/) override
+            // He refuses to die while his master is endangered, however hard the hit
+            void DamageTaken(Unit* /*attacker*/, uint32& damage) override
             {
-                if (HealthAbovePct(50) || !instance)
+                if (!instance || !me->HealthBelowPctDamaged(50, damage))
                     return;
 
                 if (Creature* pGolemagg = instance->instance->GetCreature(instance->GetGuidData(BOSS_GOLEMAGG_THE_INCINERATOR)))
                 {
                     if (pGolemagg->IsAlive())
                     {
+                        damage = 0;
                         me->AddAura(SPELL_GOLEMAGG_TRUST, me);
                         Talk(EMOTE_LOWHP);
                         me->SetFullHealth();

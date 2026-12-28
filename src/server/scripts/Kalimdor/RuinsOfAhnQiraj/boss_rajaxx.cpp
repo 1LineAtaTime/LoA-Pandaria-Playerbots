@@ -220,6 +220,9 @@ struct npc_general_andorov : public npc_escortAI
         _atBattlePosition = false;
         _faceRaid = false;
         _initialAttackTimer = 5 * IN_MILLISECONDS;
+
+        // there is trash close to where he appears
+        me->SetReactState(REACT_PASSIVE);
     }
 
     void Reset() override
@@ -251,7 +254,13 @@ struct npc_general_andorov : public npc_escortAI
             }
         }
 
+        // with a victim Start() refuses, and he would stand at the entrance for good
+        if (me->IsInCombat())
+            me->CombatStop(true);
+
         Start(false, false);
+        // never walked: the escort stops updating him once the last waypoint is behind him
+        AddWaypoint(WAYPOINT_BATTLE_POSITION + 1, -8939.95f, 1551.13f, 21.5669f);
 
         // Start() clears these, set them after it
         me->SetUnitFlag(UNIT_FLAG_IMMUNE_TO_NPC);

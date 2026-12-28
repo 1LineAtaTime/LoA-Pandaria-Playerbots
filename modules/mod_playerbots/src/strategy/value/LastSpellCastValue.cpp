@@ -9,6 +9,7 @@ void LastSpellCast::Set(uint32 newId, ObjectGuid newTarget, time_t newTime)
     id = newId;
     target = newTarget;
     timer = newTime;
+    fromCommand = false;
 }
 
 void LastSpellCast::Reset()
@@ -16,4 +17,5 @@ void LastSpellCast::Reset()
     id = 0;
     target.Clear();
     timer = 0;
+    fromCommand = false;
 }

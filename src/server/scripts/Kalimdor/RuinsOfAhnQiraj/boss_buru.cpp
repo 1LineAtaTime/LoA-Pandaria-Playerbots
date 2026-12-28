@@ -34,8 +34,8 @@ enum Spells
     SPELL_THORNS                = 25640,
     SPELL_BURU_TRANSFORM        = 24721,
     SPELL_SUMMON_HATCHLING      = 1881,
-    SPELL_EXPLODE               = 19593,
-    SPELL_EXPLODE_2             = 5255,
+    SPELL_EGG_EXPLOSION         = 19593,
+    SPELL_EGG_EXPLOSION_DAMAGE  = 5255,
     SPELL_BURU_EGG_TRIGGER      = 26646
 };
 
@@ -43,239 +43,246 @@ enum Events
 {
     EVENT_DISMEMBER             = 1,
     EVENT_GATHERING_SPEED       = 2,
-    EVENT_FULL_SPEED            = 3,
-    EVENT_CREEPING_PLAGUE       = 4,
-    EVENT_RESPAWN_EGG           = 5
+    EVENT_CREEPING_PLAGUE       = 3
 };
 
 enum Phases
 {
-    PHASE_EGG                   = 0,
-    PHASE_TRANSFORM             = 1
+    PHASE_EGG                   = 1,
+    PHASE_TRANSFORM             = 2
 };
 
 enum Actions
 {
-    ACTION_EXPLODE              = 0
+    ACTION_EGG_DESTROYED        = 1
 };
 
-class boss_buru : public CreatureScript
+struct boss_buru : public BossAI
 {
-    public:
-        boss_buru() : CreatureScript("boss_buru") { }
+    boss_buru(Creature* creature) : BossAI(creature, DATA_BURU), _phase(PHASE_EGG) { }
 
-        struct boss_buruAI : public BossAI
+    void Reset() override
+    {
+        _Reset();
+        _phase = PHASE_EGG;
+    }
+
+    void EnterEvadeMode(EvadeReason why) override
+    {
+        BossAI::EnterEvadeMode(why);
+
+        // he only crawls while he hunts somebody
+        DoCastSelf(SPELL_FULL_SPEED, true);
+        RespawnEggs();
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        BossAI::JustEngagedWith(who);
+
+        _phase = PHASE_EGG;
+        me->RemoveAurasDueToSpell(SPELL_FULL_SPEED);
+        DoCastSelf(SPELL_THORNS, true);
+        RespawnEggs();
+
+        me->GetThreatManager().AddThreat(who, 1000000.0f);
+        Talk(EMOTE_TARGET, who);
+
+        events.ScheduleEvent(EVENT_DISMEMBER, 5000);
+        events.ScheduleEvent(EVENT_GATHERING_SPEED, 2000);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _JustDied();
+        instance->DoRemoveAurasDueToSpellOnPlayers(SPELL_CREEPING_PLAGUE);
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
+            ChaseNewVictim();
+    }
+
+    void DoAction(int32 action) override
+    {
+        if (action == ACTION_EGG_DESTROYED && me->IsInCombat())
+            ChaseNewVictim();
+    }
+
+    void DamageTaken(Unit* attacker, uint32& damage) override
+    {
+        // the eggs do most of the work: count it for the raid, or nobody could loot him
+        if (attacker && attacker->GetEntry() == NPC_BURU_EGG)
+            me->LowerPlayerDamageReq(damage);
+
+        if (_phase == PHASE_EGG && me->IsInCombat() && damage < me->GetHealth() && me->HealthBelowPctDamaged(20, damage))
+            StartTransformPhase();
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
         {
-            boss_buruAI(Creature* creature) : BossAI(creature, DATA_BURU)
-            {
-            }
-
-            void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
-            {
-                BossAI::EnterEvadeMode();
-
-                for (std::list<ObjectGuid>::iterator i = Eggs.begin(); i != Eggs.end(); ++i)
-                    if (Creature* egg = me->GetMap()->GetCreature(*Eggs.begin()))
-                        egg->Respawn();
-
-                Eggs.clear();
-            }
-
-            void JustEngagedWith(Unit* who) override
-            {
-                _JustEngagedWith();
-                Talk(EMOTE_TARGET, who);
-                DoCast(me, SPELL_THORNS);
-
+            case EVENT_DISMEMBER:
+                DoCastVictim(SPELL_DISMEMBER);
                 events.ScheduleEvent(EVENT_DISMEMBER, 5000);
+                break;
+            case EVENT_GATHERING_SPEED:
+                DoCastSelf(SPELL_GATHERING_SPEED);
                 events.ScheduleEvent(EVENT_GATHERING_SPEED, 9000);
-                events.ScheduleEvent(EVENT_FULL_SPEED, 60000);
-
-                _phase = PHASE_EGG;
-            }
-
-            void DoAction(int32 action) override
-            {
-                if (action == ACTION_EXPLODE)
-                    if (_phase == PHASE_EGG)
-                        me->DealDamage(me, 45000);
-            }
-
-            void KilledUnit(Unit* victim) override
-            {
-                if (victim->GetTypeId() == TYPEID_PLAYER)
-                    ChaseNewVictim();
-            }
-
-            void ChaseNewVictim()
-            {
-                if (_phase != PHASE_EGG)
-                    return;
-
-                me->RemoveAurasDueToSpell(SPELL_FULL_SPEED);
-                me->RemoveAurasDueToSpell(SPELL_GATHERING_SPEED);
-                events.ScheduleEvent(EVENT_GATHERING_SPEED, 9000);
-                events.ScheduleEvent(EVENT_FULL_SPEED, 60000);
-
-                if (Unit* victim = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
-                {
-                    DoResetThreat();
-                    AttackStart(victim);
-                    Talk(EMOTE_TARGET, victim);
-                }
-            }
-
-            void ManageRespawn(ObjectGuid EggGUID)
-            {
-                ChaseNewVictim();
-                Eggs.push_back(EggGUID);
-                events.ScheduleEvent(EVENT_RESPAWN_EGG, 100000);
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (!UpdateVictim())
-                    return;
-
-                events.Update(diff);
-
-                while (uint32 eventId = events.ExecuteEvent())
-                {
-                    switch (eventId)
-                    {
-                        case EVENT_DISMEMBER:
-                            DoCastVictim(SPELL_DISMEMBER);
-                            events.ScheduleEvent(EVENT_DISMEMBER, 5000);
-                            break;
-                        case EVENT_GATHERING_SPEED:
-                            DoCast(me, SPELL_GATHERING_SPEED);
-                            events.ScheduleEvent(EVENT_GATHERING_SPEED, 9000);
-                            break;
-                        case EVENT_FULL_SPEED:
-                            DoCast(me, SPELL_FULL_SPEED);
-                            break;
-                        case EVENT_CREEPING_PLAGUE:
-                            DoCast(me, SPELL_CREEPING_PLAGUE);
-                            events.ScheduleEvent(EVENT_CREEPING_PLAGUE, 6000);
-                            break;
-                        case EVENT_RESPAWN_EGG:
-                            if (Creature* egg = me->GetMap()->GetCreature(*Eggs.begin()))
-                            {
-                                egg->Respawn();
-                                Eggs.pop_front();
-                            }
-                            break;
-                        default:
-                            break;
-                    }
-                }
-
-                if (me->GetHealthPct() < 20.0f && _phase == PHASE_EGG)
-                {
-                    DoCast(me, SPELL_BURU_TRANSFORM); // Enrage
-                    DoCast(me, SPELL_FULL_SPEED, true);
-                    me->RemoveAurasDueToSpell(SPELL_THORNS);
-                    _phase = PHASE_TRANSFORM;
-                }
-
-                DoMeleeAttackIfReady();
-            }
-        private:
-            uint8 _phase;
-            std::list<ObjectGuid> Eggs;
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new boss_buruAI(creature);
+                break;
+            case EVENT_CREEPING_PLAGUE:
+                DoCastAOE(SPELL_CREEPING_PLAGUE);
+                events.ScheduleEvent(EVENT_CREEPING_PLAGUE, 6000);
+                break;
+            default:
+                break;
         }
+    }
+
+private:
+    void ChaseNewVictim()
+    {
+        if (_phase != PHASE_EGG)
+            return;
+
+        me->RemoveAurasDueToSpell(SPELL_GATHERING_SPEED);
+        events.RescheduleEvent(EVENT_GATHERING_SPEED, 2000);
+
+        if (Unit* victim = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
+        {
+            DoResetThreat();
+            AttackStart(victim);
+            me->GetThreatManager().AddThreat(victim, 1000000.0f);
+            Talk(EMOTE_TARGET, victim);
+        }
+    }
+
+    void StartTransformPhase()
+    {
+        _phase = PHASE_TRANSFORM;
+        events.Reset();
+
+        me->RemoveAurasDueToSpell(SPELL_THORNS);
+        me->RemoveAurasDueToSpell(SPELL_GATHERING_SPEED);
+        DoCastSelf(SPELL_FULL_SPEED, true);
+        DoCastSelf(SPELL_BURU_TRANSFORM, true);
+
+        std::list<Creature*> eggs;
+        me->GetCreatureListWithEntryInGrid(eggs, NPC_BURU_EGG, 150.0f);
+        for (Creature* egg : eggs)
+            if (egg->IsAlive())
+                me->Kill(egg);
+
+        DoResetThreat();
+        events.ScheduleEvent(EVENT_CREEPING_PLAGUE, 2000);
+    }
+
+    void RespawnEggs()
+    {
+        std::list<Creature*> eggs;
+        me->GetCreatureListWithEntryInGrid(eggs, NPC_BURU_EGG, 150.0f);
+        for (Creature* egg : eggs)
+            if (!egg->IsAlive())
+                egg->Respawn(true);
+    }
+
+    uint8 _phase;
 };
 
-class npc_buru_egg : public CreatureScript
+struct npc_buru_egg : public ScriptedAI
 {
-    public:
-        npc_buru_egg() : CreatureScript("npc_buru_egg") { }
+    npc_buru_egg(Creature* creature) : ScriptedAI(creature), _instance(creature->GetInstanceScript())
+    {
+        SetCombatMovement(false);
+        me->SetCorpseDelay(5);
+    }
 
-        struct npc_buru_eggAI : public ScriptedAI
-        {
-            npc_buru_eggAI(Creature* creature) : ScriptedAI(creature)
-            {
-                _instance = me->GetInstanceScript();
-                SetCombatMovement(false);
-            }
+    void Reset() override
+    {
+        me->SetReactState(REACT_PASSIVE);
+        me->SetControlled(true, UNIT_STATE_STUNNED);
+    }
 
-            void JustEngagedWith(Unit* attacker) override
-            {
-                if (Creature* buru = me->GetMap()->GetCreature(_instance->GetGuidData(DATA_BURU)))
-                    if (!buru->IsInCombat())
-                        buru->AI()->AttackStart(attacker);
-            }
+    void DamageTaken(Unit* attacker, uint32& /*damage*/) override
+    {
+        // hitting an egg wakes him up
+        if (!attacker || attacker->GetEntry() == NPC_BURU)
+            return;
 
-            void JustSummoned(Creature* who) override
-            {
-                if (who->GetEntry() == NPC_HATCHLING)
-                    if (Creature* buru = me->GetMap()->GetCreature(_instance->GetGuidData(DATA_BURU)))
-                        if (Unit* target = buru->AI()->SelectTarget(SELECT_TARGET_RANDOM))
-                            who->AI()->AttackStart(target);
-            }
+        if (Creature* buru = GetBuru())
+            if (buru->IsAlive() && !buru->IsInCombat() && buru->IsAIEnabled)
+                buru->AI()->AttackStart(attacker);
+    }
 
-            void JustDied(Unit* /*killer*/) override
-            {
-                DoCastAOE(SPELL_EXPLODE, true);
-                DoCastAOE(SPELL_EXPLODE_2, true); // Unknown purpose
-                DoCast(me, SPELL_SUMMON_HATCHLING, true);
+    void JustSummoned(Creature* summon) override
+    {
+        if (summon->GetEntry() != NPC_HATCHLING)
+            return;
 
-                if (Creature* buru = me->GetMap()->GetCreature(_instance->GetGuidData(DATA_BURU)))
-                    if (boss_buru::boss_buruAI* buruAI = dynamic_cast<boss_buru::boss_buruAI*>(buru->AI()))
-                        buruAI->ManageRespawn(me->GetGUID());
-            }
-        private:
-            InstanceScript* _instance;
-        };
+        if (Creature* buru = GetBuru())
+            if (Unit* target = buru->AI()->SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
+                summon->AI()->AttackStart(target);
+    }
 
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new npc_buru_eggAI(creature);
-        }
+    void JustDied(Unit* killer) override
+    {
+        DoCastSelf(SPELL_SUMMON_HATCHLING, true);
+
+        // Buru crushes the remaining eggs himself when he changes: those do not explode
+        if (killer && killer->GetEntry() == NPC_BURU)
+            return;
+
+        DoCastSelf(SPELL_EGG_EXPLOSION, true);
+        DoCastSelf(SPELL_BURU_EGG_TRIGGER, true);
+
+        if (Creature* buru = GetBuru())
+            if (buru->IsAlive())
+                buru->AI()->DoAction(ACTION_EGG_DESTROYED);
+    }
+
+    void UpdateAI(uint32 /*diff*/) override { }
+
+private:
+    Creature* GetBuru() const
+    {
+        return _instance ? ObjectAccessor::GetCreature(*me, _instance->GetGuidData(DATA_BURU)) : nullptr;
+    }
+
+    InstanceScript* _instance;
 };
 
-class spell_egg_explosion : public SpellScriptLoader
+// 19593 - Egg Explosion: 7% of Buru's health, and up to 500 damage to players, less the farther away they stand
+class spell_egg_explosion : public SpellScript
 {
-    public:
-        spell_egg_explosion() : SpellScriptLoader("spell_egg_explosion") { }
+    PrepareSpellScript(spell_egg_explosion);
 
-        class spell_egg_explosion_SpellScript : public SpellScript
-        {
-            PrepareSpellScript(spell_egg_explosion_SpellScript);
+    void HandleDummyHitTarget(SpellEffIndex /*effIndex*/)
+    {
+        Unit* target = GetHitUnit();
+        if (!target)
+            return;
 
-            void HandleAfterCast()
-            {
-                if (Creature* buru = GetCaster()->FindNearestCreature(NPC_BURU, 5.f))
-                    buru->AI()->DoAction(ACTION_EXPLODE);
-            }
+        int32 damage = 0;
+        if (target->GetTypeId() == TYPEID_PLAYER)
+            damage = int32(500.0f - 16.0f * GetCaster()->GetDistance(target));
+        else if (target->GetEntry() == NPC_BURU && target->HasAura(SPELL_THORNS))
+            damage = int32(target->CountPctFromMaxHealth(7));
 
-            void HandleDummyHitTarget(SpellEffIndex /*effIndex*/)
-            {
-                if (Unit* target = GetHitUnit())
-                    GetCaster()->DealDamage(target, -16 * GetCaster()->GetDistance(target) + 500);
-            }
+        if (damage > 0)
+            GetCaster()->CastCustomSpell(target, SPELL_EGG_EXPLOSION_DAMAGE, &damage, nullptr, nullptr, true);
+    }
 
-            void Register() override
-            {
-                AfterCast += SpellCastFn(spell_egg_explosion_SpellScript::HandleAfterCast);
-                OnEffectHitTarget += SpellEffectFn(spell_egg_explosion_SpellScript::HandleDummyHitTarget, EFFECT_0, SPELL_EFFECT_DUMMY);
-            }
-        };
-
-        SpellScript* GetSpellScript() const override
-        {
-            return new spell_egg_explosion_SpellScript();
-        }
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_egg_explosion::HandleDummyHitTarget, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
 };
 
 void AddSC_boss_buru()
 {
-    new boss_buru();
-    new npc_buru_egg();
-    new spell_egg_explosion();
+    RegisterCreatureAI(boss_buru);
+    RegisterCreatureAI(npc_buru_egg);
+    RegisterSpellScript(spell_egg_explosion);
 }

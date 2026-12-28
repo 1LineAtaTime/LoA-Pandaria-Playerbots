@@ -26,6 +26,8 @@ enum eData
     DATA_ROKMAR             = 1,
     DATA_QUAGMIRRAN         = 2,
     MAX_DATA,
+
+    DATA_QUAGMIRRAN_CALLED  = 10,   // areatrigger 4295 sent Quagmirran up the ramp
 };
 
 enum eCreatures
@@ -52,6 +54,11 @@ enum eCreatures
     NPC_NOVA_TOTEM            = 18179,
     NPC_STONESKIN_TOTEM       = 18177,
     NPC_HEALING_WARD          = 20208,
+};
+
+enum eMisc
+{
+    PATH_QUAGMIRRAN_RAMP      = 1794200, // waypoint_data, AzerothCore's path up the ramp
 };
 
 #endif // THE_SLAVE_PENS_H_

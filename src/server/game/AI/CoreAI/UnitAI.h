@@ -226,13 +226,14 @@ class TC_GAME_API UnitAI
         // order, if <targetType> is SelectTargetMethod::Random) are skipped.
         template <class PREDICATE> Unit* SelectTarget(SelectAggroTarget targetType, uint32 position, PREDICATE const& predicate)
         {
-            auto threatlist = me->GetThreatManager().GetUnsortedThreatList();
+            // highest threat first: <position> and the aggro types count from the top
+            auto threatlist = me->GetThreatManager().GetSortedThreatList();
             if (position >= me->GetThreatManager().GetThreatListSize())
                 return NULL;
 
             std::list<Unit*> targetList;
             for (ThreatReference const* ref : threatlist)
-                if (predicate(ref->GetVictim()))
+                if (!ref->IsOffline() && predicate(ref->GetVictim()))
                     targetList.push_back(ref->GetVictim());
 
             if (position >= targetList.size())
@@ -287,12 +288,13 @@ class TC_GAME_API UnitAI
         // order, if <targetType> is SelectTargetMethod::Random) are skipped.
         template <class PREDICATE> void SelectTargetList(std::list<Unit*>& targetList, PREDICATE const& predicate, uint32 maxTargets, SelectAggroTarget targetType)
         {
-            auto threatlist = me->GetThreatManager().GetUnsortedThreatList();
+            // highest threat first: <position> and the aggro types count from the top
+            auto threatlist = me->GetThreatManager().GetSortedThreatList();
             if (me->GetThreatManager().IsThreatListEmpty())
                 return;
 
             for (ThreatReference const* ref : threatlist)
-                if (predicate(ref->GetVictim()))
+                if (!ref->IsOffline() && predicate(ref->GetVictim()))
                     targetList.push_back(ref->GetVictim());
 
             if (targetList.size() < maxTargets)
@@ -327,6 +329,9 @@ class TC_GAME_API UnitAI
         // Note: it for recalculation damage or special reaction at damage
         // for attack reaction use AttackedBy called for not DOT damage in Unit::DealDamage also
         virtual void DamageTaken(Unit* /*attacker*/, uint32& /*damage*/) { }
+
+        // Called for a melee swing (no spell or ability) that lands, right before its DamageTaken
+        virtual void MeleeDamageTaken(Unit* /*attacker*/) { }
 
         // Called when the creature receives heal
         virtual void HealReceived(Unit* /*done_by*/, uint32& /*addhealth*/) { }

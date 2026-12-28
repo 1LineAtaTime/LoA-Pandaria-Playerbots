@@ -48,6 +48,10 @@ Run every command from the repository root.
   `docker-compose.yml`; the servers do not need it.
 + The realm address is `127.0.0.1`. To connect from other machines, change it in the `realmlist`
   table of the `auth` database.
++ The database and the servers run in UTC. Set `SERVER_TZ` in `.env` to use another timezone, then
+  run `docker compose up -d` to recreate the containers. On a server that already has characters,
+  this can move the next raid reset to another day: the core keeps the local date of the resets
+  stored in `characters.instance_reset` and only corrects the hour.
 + The dumps are imported only when the `db-data` volume is first created. Rebuilding the image
   does not update an existing database: the image holds no SQL files, so apply new files from
   `sql/updates` yourself, after a backup.

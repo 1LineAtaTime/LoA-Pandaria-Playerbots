@@ -7,6 +7,9 @@
 
 #include "Playerbots.h"
 
+#include <set>
+#include <string>
+
 // AC parity (issue #141 item 5, AC Ai/Base/Strategy/WaitForAttackStrategy.cpp:29-58).
 bool WaitForAttackStrategy::ShouldWait(PlayerbotAI* botAI)
 {
@@ -43,4 +46,34 @@ bool WaitForAttackStrategy::ShouldWait(PlayerbotAI* botAI)
 uint8 WaitForAttackStrategy::GetWaitTime(PlayerbotAI* botAI)
 {
     return botAI->GetAiObjectContext()->GetValue<uint8>("wait for attack time")->Get();
+}
+
+float WaitForAttackStrategy::GetSafeDistance()
+{
+    return sPlayerbotAIConfig->spellDistance;
+}
+
+void WaitForAttackStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
+{
+    triggers.push_back(new TriggerNode("wait for attack safe distance",
+        NextAction::array(0, new NextAction("wait for attack keep safe distance", ACTION_RAID), nullptr)));
+}
+
+void WaitForAttackStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
+{
+    multipliers.push_back(new WaitForAttackMultiplier(botAI));
+}
+
+float WaitForAttackMultiplier::GetValue(Action* action)
+{
+    static std::set<std::string> const allowedActions =
+    {
+        "wait for attack keep safe distance", "avoid aoe", "dps assist", "set facing", "pull my target",
+        "pull rti target", "reach pull", "pull start", "pull action", "pull end"
+    };
+
+    if (!action || allowedActions.find(action->getName()) != allowedActions.end())
+        return 1.0f;
+
+    return WaitForAttackStrategy::ShouldWait(botAI) ? 0.0f : 1.0f;
 }

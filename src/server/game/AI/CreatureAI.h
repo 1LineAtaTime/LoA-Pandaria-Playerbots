@@ -186,6 +186,9 @@ class TC_GAME_API CreatureAI : public UnitAI
 
         bool IsEngaged() const { return _isEngaged; }
 
+        // true while the instance has this creature's own encounter in progress (BossAI)
+        virtual bool IsOwnEncounterInProgress() const { return false; }
+
         // Called at reaching home after evade
         virtual void JustReachedHome() { }
 

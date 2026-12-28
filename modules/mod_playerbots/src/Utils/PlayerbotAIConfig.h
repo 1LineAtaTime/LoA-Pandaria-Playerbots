@@ -92,6 +92,7 @@ public:
     uint32 globalCoolDown, reactDelay, maxWaitForMove, disableMoveSplinePath, maxMovementSearchTime, expireActionTime,
         dispelAuraDuration, passiveDelay, repeatDelay, errorDelay, rpgDelay, sitDelay, returnDelay, lootDelay;
     bool dynamicReactDelay;
+    bool fleeStopAttack;
     float sightDistance, spellDistance, reactDistance, grindDistance, lootDistance, shootDistance, fleeDistance,
         tooCloseDistance, meleeDistance, followDistance, whisperDistance, contactDistance, aoeRadius, rpgDistance,
         targetPosRecalcDistance, farDistance, healDistance, aggroDistance;
@@ -111,6 +112,7 @@ public:
     // #134 mount/riding (AC parity): the level a random bot naturally trains each riding tier at,
     // matching AC's PlayerbotAIConfig.h/.cpp (Bot/Factory/PlayerbotFactory.cpp InitSkills reads these
     // same four keys/defaults). Consumed by BotFactory::InitMountSpells().
+    bool keepRequestedYak;
     uint32 useGroundMountAtMinLevel;
     uint32 useFastGroundMountAtMinLevel;
     uint32 useFlyMountAtMinLevel;

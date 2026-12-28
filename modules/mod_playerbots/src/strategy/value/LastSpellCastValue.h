@@ -16,6 +16,7 @@ public:
     uint32 id;
     ObjectGuid target;
     time_t timer;
+    bool fromCommand = false;
 };
 
 class LastSpellCastValue : public ManualSetValue<LastSpellCast&>

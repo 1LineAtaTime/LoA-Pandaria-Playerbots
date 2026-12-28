@@ -15,8 +15,10 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
+
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "GameObjectAI.h"
 #include "PassiveAI.h"
 #include "blackwing_lair.h"
 #include "Player.h"
@@ -45,34 +47,51 @@ Position const SummonPosition[8] =
     {-7584.175781f, -989.6691289f, 407.199585f, 4.527447f},
 };
 
-uint32 const Entry[5] = {12422, 12458, 12416, 12420, 12459};
+uint32 const RazorgoreAdds[3] = { NPC_BLACKWING_DRAGON, NPC_BLACKWING_LEGIONAIRE, NPC_BLACKWING_MAGE };
 
+enum RazorgoreAddCaps
+{
+    MAX_DRAGONKIN   = 12,
+    MAX_ORCS        = 40
+};
+
+// A door with several rows opens only when all of them allow it
 static std::vector<DoorData> const doorData =
 {
     { GO_PORTCULLIS_RAZORGORE_ENT, BOSS_RAZORGORE,  DOOR_TYPE_ROOM,    BOUNDARY_NONE },
     { GO_PORTCULLIS_RAZORGORE,     BOSS_RAZORGORE,  DOOR_TYPE_PASSAGE, BOUNDARY_NONE },
+    { GO_PORTCULLIS_VAELASTRASZ,   BOSS_VAELASTRAZ, DOOR_TYPE_PASSAGE, BOUNDARY_NONE },
     { GO_PORTCULLIS_LASHLAYER,     BOSS_BROODLORD,  DOOR_TYPE_PASSAGE, BOUNDARY_NONE },
+    { GO_PORTCULLIS_FLAMEGOR,      BOSS_FIREMAW,    DOOR_TYPE_PASSAGE, BOUNDARY_NONE },
+    { GO_PORTCULLIS_FLAMEGOR,      BOSS_EBONROC,    DOOR_TYPE_PASSAGE, BOUNDARY_NONE },
     { GO_PORTCULLIS_FLAMEGOR,      BOSS_FLAMEGOR,   DOOR_TYPE_PASSAGE, BOUNDARY_NONE },
     { GO_PORTCULLIS_CHROMAGGUS,    BOSS_CHROMAGGUS, DOOR_TYPE_PASSAGE, BOUNDARY_NONE },
+    { GO_PORTCULLIS_CHROMAGGUS,    BOSS_NEFARIAN,   DOOR_TYPE_ROOM,    BOUNDARY_NONE },
     { GO_PORTCULLIS_NEFARIAN,      BOSS_NEFARIAN,   DOOR_TYPE_ROOM,    BOUNDARY_NONE },
 };
 
 class instance_blackwing_lair : public InstanceMapScript
 {
     public:
-        instance_blackwing_lair() : InstanceMapScript(BRLScriptName, 469) { }
+        instance_blackwing_lair() : InstanceMapScript(BRLScriptName, MAP_BLACKWING_LAIR) { }
 
         struct instance_blackwing_lair_InstanceMapScript : public InstanceScript
         {
             instance_blackwing_lair_InstanceMapScript(Map* map) : InstanceScript(map) { }
-            uint32 m_auiEncounter[MAX_TYPES];
 
-            std::list<ObjectGuid> EggList;
             // Misc
             EventMap _events;
+
             // Razorgore
-            uint8 EggCount;
             uint32 EggEvent;
+            uint32 DragonkinCount;
+            uint32 OrcCount;
+            bool AddWaveScheduled;
+            GuidList EggList;
+            GuidSet BrokenEggs;
+            GuidList GuardList;
+            ObjectGuid GrethokGUID;
+            ObjectGuid NefarianTroopsGUID;
             ObjectGuid RazorgoreTheUntamedGUID;
 
             // Vaelastrasz the Corrupt
@@ -80,6 +99,7 @@ class instance_blackwing_lair : public InstanceMapScript
 
             // Broodlord Lashlayer
             ObjectGuid BroodlordLashlayerGUID;
+            GuidList SuppressionDevices;
 
             // 3 Dragons
             ObjectGuid FiremawGUID;
@@ -88,33 +108,24 @@ class instance_blackwing_lair : public InstanceMapScript
 
             // Chormaggus
             ObjectGuid ChromaggusGUID;
+            ObjectGuid ChromaggusCageGUID;
 
             // Nefarian
             ObjectGuid LordVictorNefariusGUID;
             ObjectGuid NefarianGUID;
+            uint32 NefarianLeftTunnel;
+            uint32 NefarianRightTunnel;
 
             void Initialize() override
             {
                 SetBossNumber(MAX_TYPES);
                 LoadDoorData(doorData);
-                memset(&m_auiEncounter, 0, sizeof(m_auiEncounter));
-                // Razorgore
-                EggCount = 0;
-                RazorgoreTheUntamedGUID = ObjectGuid::Empty;
-                EggList.clear();
-                // Vaelastrasz the Corrupt
-                VaelastraszTheCorruptGUID = ObjectGuid::Empty;
-                // Broodlord Lashlayer
-                BroodlordLashlayerGUID = ObjectGuid::Empty;
-                // 3 Dragons
-                FiremawGUID = ObjectGuid::Empty;
-                EbonrocGUID = ObjectGuid::Empty;
-                FlamegorGUID = ObjectGuid::Empty;
-                // Chormaggus
-                ChromaggusGUID = ObjectGuid::Empty;
-                // Nefarian
-                LordVictorNefariusGUID = ObjectGuid::Empty;
-                NefarianGUID = ObjectGuid::Empty;
+                EggEvent = NOT_STARTED;
+                DragonkinCount = 0;
+                OrcCount = 0;
+                AddWaveScheduled = false;
+                NefarianLeftTunnel = 0;
+                NefarianRightTunnel = 0;
             }
 
             void OnCreatureCreate(Creature* creature) override
@@ -125,11 +136,22 @@ class instance_blackwing_lair : public InstanceMapScript
                         RazorgoreTheUntamedGUID = creature->GetGUID();
                         break;
                     case NPC_BLACKWING_DRAGON:
-                    case NPC_BLACKWING_TASKMASTER:
+                        ++DragonkinCount;
+                        AddRazorgoreSummon(creature);
+                        break;
                     case NPC_BLACKWING_LEGIONAIRE:
-                    case NPC_BLACKWING_WARLOCK:
-                        if (Creature* razor = instance->GetCreature(RazorgoreTheUntamedGUID))
-                            razor->AI()->JustSummoned(creature);
+                    case NPC_BLACKWING_MAGE:
+                        ++OrcCount;
+                        AddRazorgoreSummon(creature);
+                        break;
+                    case NPC_GRETHOK:
+                        GrethokGUID = creature->GetGUID();
+                        break;
+                    case NPC_BLACKWING_GUARDSMAN:
+                        GuardList.push_back(creature->GetGUID());
+                        break;
+                    case NPC_NEFARIAN_TROOPS:
+                        NefarianTroopsGUID = creature->GetGUID();
                         break;
                     case NPC_VAELASTRAZ:
                         VaelastraszTheCorruptGUID = creature->GetGUID();
@@ -150,7 +172,9 @@ class instance_blackwing_lair : public InstanceMapScript
                         ChromaggusGUID = creature->GetGUID();
                         break;
                     case NPC_VICTOR_NEFARIUS:
-                        LordVictorNefariusGUID = creature->GetGUID();
+                        // Vaelastrasz summons a second one for his intro
+                        if (!creature->IsSummon())
+                            LordVictorNefariusGUID = creature->GetGUID();
                         break;
                     case NPC_NEFARIAN:
                         NefarianGUID = creature->GetGUID();
@@ -158,15 +182,47 @@ class instance_blackwing_lair : public InstanceMapScript
                 }
             }
 
+            void OnCreatureRemove(Creature* creature) override
+            {
+                if (creature->GetEntry() == NPC_BLACKWING_GUARDSMAN)
+                    GuardList.remove(creature->GetGUID());
+            }
+
+            // The waves are summoned by the map: he has to know them to clean them up
+            void AddRazorgoreSummon(Creature* creature)
+            {
+                if (Creature* razor = instance->GetCreature(RazorgoreTheUntamedGUID))
+                    if (razor->AI())
+                        razor->AI()->JustSummoned(creature);
+            }
+
             void OnGameObjectCreate(GameObject* go) override
             {
                 switch (go->GetEntry())
                 {
-                    case GO_BLACK_DRAGON_EGG: // Egg
-                        GetBossState(BOSS_FIREMAW) == DONE ? go->Delete() : EggList.push_back(go->GetGUID());
+                    case GO_BLACK_DRAGON_EGG:
+                        EggList.push_back(go->GetGUID());
+                        if (GetBossState(BOSS_RAZORGORE) == DONE)
+                            go->SetPhaseMask(2, false);
+                        break;
+                    case GO_SUPPRESSION_DEVICE:
+                        SuppressionDevices.push_back(go->GetGUID());
+                        break;
+                    case GO_CHROMAGGUS_CAGE:
+                        ChromaggusCageGUID = go->GetGUID();
+                        if (GetBossState(BOSS_CHROMAGGUS) == DONE)
+                            go->SetGoState(GO_STATE_ACTIVE);
+                        break;
+                    case GO_CHROMAGGUS_LEVER:
+                        if (GetBossState(BOSS_CHROMAGGUS) == DONE)
+                        {
+                            go->SetFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE | GO_FLAG_IN_USE);
+                            go->SetGoState(GO_STATE_ACTIVE);
+                        }
                         break;
                     case GO_PORTCULLIS_RAZORGORE_ENT:
                     case GO_PORTCULLIS_RAZORGORE:
+                    case GO_PORTCULLIS_VAELASTRASZ:
                     case GO_PORTCULLIS_LASHLAYER:
                     case GO_PORTCULLIS_FLAMEGOR:
                     case GO_PORTCULLIS_CHROMAGGUS:
@@ -178,8 +234,22 @@ class instance_blackwing_lair : public InstanceMapScript
 
             void OnGameObjectRemove(GameObject* go) override
             {
-                if (go->GetEntry() == GO_BLACK_DRAGON_EGG) // Egg
+                if (go->GetEntry() == GO_BLACK_DRAGON_EGG)
                     EggList.remove(go->GetGUID());
+                else if (go->GetEntry() == GO_SUPPRESSION_DEVICE)
+                    SuppressionDevices.remove(go->GetGUID());
+            }
+
+            bool CheckRequiredBosses(uint32 bossId, Player const* player = NULL) const override
+            {
+                if (_SkipCheckRequiredBosses(player))
+                    return true;
+
+                // Broodlord can be reached without killing Vaelastrasz
+                if (bossId == BOSS_BROODLORD && GetBossState(BOSS_VAELASTRAZ) != DONE)
+                    return false;
+
+                return true;
             }
 
             bool SetBossState(uint32 type, EncounterState state) override
@@ -187,32 +257,24 @@ class instance_blackwing_lair : public InstanceMapScript
                 if (!InstanceScript::SetBossState(type, state))
                     return false;
 
+                if (state != DONE)
+                    return true;
+
                 switch (type)
                 {
                     case BOSS_RAZORGORE:
-                        if (state == DONE)
-                            for (auto &&eggItr : EggList)
-                                if (GameObject* egg = instance->GetGameObject(eggItr))
-                                    egg->SetPhaseMask(2, true);
+                        for (ObjectGuid const& guid : EggList)
+                            if (GameObject* egg = instance->GetGameObject(guid))
+                                egg->SetPhaseMask(2, true);
+                        break;
+                    case BOSS_BROODLORD:
+                        for (ObjectGuid const& guid : SuppressionDevices)
+                            if (GameObject* device = instance->GetGameObject(guid))
+                                device->AI()->DoAction(ACTION_DEACTIVATE);
                         break;
                     case BOSS_NEFARIAN:
-                        switch (state)
-                        {
-                            case NOT_STARTED:
-                                if (Creature* nefarian = instance->GetCreature(NefarianGUID))
-                                    nefarian->DespawnOrUnsummon();
-                                break;
-                            case FAIL:
-                                _events.ScheduleEvent(EVENT_RESPAWN_NEFARIUS, 15 * IN_MILLISECONDS * MINUTE);
-                                SetBossState(BOSS_NEFARIAN, NOT_STARTED);
-                                break;
-                            case DONE:
-                                if (Creature* nefarius = instance->GetCreature(LordVictorNefariusGUID))
-                                    nefarius->DespawnOrUnsummon();
-                                break;
-                            default:
-                                break;
-                        }
+                        if (Creature* nefarius = instance->GetCreature(LordVictorNefariusGUID))
+                            nefarius->DespawnOrUnsummon();
                         break;
                 }
                 return true;
@@ -231,44 +293,169 @@ class instance_blackwing_lair : public InstanceMapScript
                     case DATA_CHROMAGGUS:             return ChromaggusGUID;
                     case DATA_LORD_VICTOR_NEFARIUS:   return LordVictorNefariusGUID;
                     case DATA_NEFARIAN:               return NefarianGUID;
+                    case DATA_NEFARIAN_TROOPS:        return NefarianTroopsGUID;
+                    case DATA_GO_CHROMAGGUS_DOOR:     return ChromaggusCageGUID;
                 }
 
                 return ObjectGuid::Empty;
             }
 
+            // An egg was broken
+            void SetGuidData(uint32 id, ObjectGuid guid) override
+            {
+                if (id != DATA_EGG_EVENT || EggEvent == DONE)
+                    return;
+
+                if (EggEvent != IN_PROGRESS)
+                    SetData(DATA_EGG_EVENT, IN_PROGRESS);
+
+                if (!BrokenEggs.insert(guid).second)
+                    return;
+
+                _events.CancelEvent(EVENT_HIDE_BROKEN_EGGS);
+                _events.ScheduleEvent(EVENT_HIDE_BROKEN_EGGS, 2000);
+
+                if (BrokenEggs.size() >= EggList.size())
+                {
+                    SetData(DATA_EGG_EVENT, DONE);
+                    _events.ScheduleEvent(EVENT_RAZOR_PHASE_TWO, 1000);
+                }
+            }
+
+            uint32 GetData(uint32 type) const override
+            {
+                switch (type)
+                {
+                    case DATA_EGG_EVENT:              return EggEvent;
+                    case DATA_NEFARIAN_LEFT_TUNNEL:   return NefarianLeftTunnel;
+                    case DATA_NEFARIAN_RIGHT_TUNNEL:  return NefarianRightTunnel;
+                }
+
+                return 0;
+            }
+
             void SetData(uint32 type, uint32 data) override
             {
-                if (type == DATA_EGG_EVENT)
+                switch (type)
                 {
-                    switch (data)
+                    case DATA_NEFARIAN_LEFT_TUNNEL:
+                        NefarianLeftTunnel = data;
+                        break;
+                    case DATA_NEFARIAN_RIGHT_TUNNEL:
+                        NefarianRightTunnel = data;
+                        break;
+                    case DATA_EGG_EVENT:
+                        if (EggEvent == data)
+                            break;
+
+                        EggEvent = data;
+                        switch (data)
+                        {
+                            case IN_PROGRESS:
+                                ScheduleAddWave(45 * IN_MILLISECONDS);
+                                break;
+                            case NOT_STARTED:
+                                CancelAddWaves();
+                                _events.CancelEvent(EVENT_RAZOR_PHASE_TWO);
+                                _events.CancelEvent(EVENT_HIDE_BROKEN_EGGS);
+                                DragonkinCount = 0;
+                                OrcCount = 0;
+                                if (GetBossState(BOSS_RAZORGORE) != DONE)
+                                    ResetRazorgoreRoom();
+                                break;
+                            case FAIL:
+                            case DONE:
+                                CancelAddWaves();
+                                break;
+                        }
+                        break;
+                }
+            }
+
+            void ResetRazorgoreRoom()
+            {
+                // all of them, not only the broken ones: every egg counts in EggList
+                for (ObjectGuid const& guid : EggList)
+                {
+                    if (GameObject* egg = instance->GetGameObject(guid))
                     {
-                        case IN_PROGRESS:
-                            _events.ScheduleEvent(EVENT_RAZOR_SPAWN, 45*IN_MILLISECONDS);
-                            EggEvent = data;
-                            EggCount = 0;
-                            break;
-                        case NOT_STARTED:
-                            _events.CancelEvent(EVENT_RAZOR_SPAWN);
-                            EggEvent = data;
-                            EggCount = 0;
-                            break;
-                        case SPECIAL:
-                            if (++EggCount == 15)
-                            {
-                                if (Creature* razor = instance->GetCreature(RazorgoreTheUntamedGUID))
-                                {
-                                    SetData(DATA_EGG_EVENT, DONE);
-                                    razor->RemoveAurasDueToSpell(42013); // MindControl
-                                    DoRemoveAurasDueToSpellOnPlayers(42013);
-                                }
-                                _events.ScheduleEvent(EVENT_RAZOR_PHASE_TWO, IN_MILLISECONDS);
-                                _events.CancelEvent(EVENT_RAZOR_SPAWN);
-                            }
-                            if (EggEvent == NOT_STARTED)
-                                SetData(DATA_EGG_EVENT, IN_PROGRESS);
-                            break;
+                        egg->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_IN_USE);
+                        egg->SetGoState(GO_STATE_READY);
+                        egg->SetLootState(GO_READY);
+                        egg->Respawn();
+                        egg->SetPhaseMask(1, true);
                     }
                 }
+                BrokenEggs.clear();
+
+                RespawnIfDead(GrethokGUID);
+                for (ObjectGuid const& guid : GuardList)
+                    RespawnIfDead(guid);
+            }
+
+            void RespawnIfDead(ObjectGuid guid)
+            {
+                if (Creature* creature = instance->GetCreature(guid))
+                    if (!creature->IsAlive())
+                        creature->Respawn();
+            }
+
+            void ScheduleAddWave(uint32 time)
+            {
+                if (AddWaveScheduled)
+                    return;
+
+                AddWaveScheduled = true;
+                _events.ScheduleEvent(EVENT_RAZOR_SPAWN, time);
+            }
+
+            void CancelAddWaves()
+            {
+                AddWaveScheduled = false;
+                _events.CancelEvent(EVENT_RAZOR_SPAWN);
+            }
+
+            void OnUnitDeath(Unit* unit) override
+            {
+                if (unit->GetTypeId() != TYPEID_UNIT)
+                    return;
+
+                switch (unit->GetEntry())
+                {
+                    case NPC_BLACKWING_DRAGON:
+                        if (DragonkinCount)
+                            --DragonkinCount;
+                        break;
+                    case NPC_BLACKWING_LEGIONAIRE:
+                    case NPC_BLACKWING_MAGE:
+                        if (OrcCount)
+                            --OrcCount;
+                        break;
+                    default:
+                        return;
+                }
+
+                // The waves stopped because the room was full
+                if (EggEvent == IN_PROGRESS)
+                    ScheduleAddWave(1000);
+            }
+
+            void SummonAddWave()
+            {
+                for (uint8 i = urand(2, 5); i > 0; --i)
+                {
+                    if (DragonkinCount >= MAX_DRAGONKIN && OrcCount >= MAX_ORCS)
+                        return;
+
+                    uint32 entry = RazorgoreAdds[urand(0, 2)];
+                    if (entry == NPC_BLACKWING_DRAGON ? DragonkinCount >= MAX_DRAGONKIN : OrcCount >= MAX_ORCS)
+                        continue;
+
+                    if (Creature* summon = instance->SummonCreature(entry, SummonPosition[urand(0, 7)]))
+                        summon->AI()->DoZoneInCombat(summon, 200.0f);
+                }
+
+                ScheduleAddWave(15 * IN_MILLISECONDS);
             }
 
             void Update(uint32 diff) override
@@ -283,26 +470,19 @@ class instance_blackwing_lair : public InstanceMapScript
                     switch (eventId)
                     {
                         case EVENT_RAZOR_SPAWN:
-                            for (uint8 i = urand(2, 5); i > 0 ; --i)
-                                if (Creature* summon =  instance->SummonCreature(Entry[urand(0, 4)], SummonPosition[urand(0, 7)]))
-                                    summon->SetInCombatWithZone();
-
-                            _events.ScheduleEvent(EVENT_RAZOR_SPAWN, urand(12 * IN_MILLISECONDS, 17 * IN_MILLISECONDS));
+                            AddWaveScheduled = false;
+                            if (EggEvent == IN_PROGRESS)
+                                SummonAddWave();
                             break;
                         case EVENT_RAZOR_PHASE_TWO:
-                            _events.CancelEvent(EVENT_RAZOR_SPAWN);
-
                             if (Creature* razor = instance->GetCreature(RazorgoreTheUntamedGUID))
                                 razor->AI()->DoAction(ACTION_PHASE_TWO);
                             break;
-                        case EVENT_RESPAWN_NEFARIUS:
-                            if (Creature* nefarius = instance->GetCreature(LordVictorNefariusGUID))
-                            {
-                                nefarius->SetPhaseMask(1, true);
-                                nefarius->setActive(true);
-                                nefarius->Respawn();
-                                nefarius->GetMotionMaster()->MoveTargetedHome();
-                            }
+                        case EVENT_HIDE_BROKEN_EGGS:
+                            // Destroy Egg looks for the nearest egg and would find the broken ones again
+                            for (ObjectGuid const& guid : BrokenEggs)
+                                if (GameObject* egg = instance->GetGameObject(guid))
+                                    egg->SetPhaseMask(2, true);
                             break;
                     }
                 }
@@ -313,7 +493,7 @@ class instance_blackwing_lair : public InstanceMapScript
                 OUT_SAVE_INST_DATA;
 
                 std::ostringstream saveStream;
-                saveStream << "B W L " << GetBossSaveData();
+                saveStream << "B W L " << GetBossSaveData() << ' ' << NefarianLeftTunnel << ' ' << NefarianRightTunnel;
 
                 OUT_SAVE_INST_DATA_COMPLETE;
                 return saveStream.str();
@@ -338,12 +518,20 @@ class instance_blackwing_lair : public InstanceMapScript
                 {
                     for (uint8 i = 0; i < MAX_TYPES; ++i)
                     {
-                        uint32 tmpState;
+                        uint32 tmpState = NOT_STARTED;
                         loadStream >> tmpState;
-                        if (tmpState == IN_PROGRESS || tmpState > SPECIAL)
+                        if (tmpState == IN_PROGRESS || tmpState > TO_BE_DECIDED)
                             tmpState = NOT_STARTED;
 
                         SetBossState(i, EncounterState(tmpState));
+                    }
+
+                    // Missing in saves made before the colours were kept: Nefarius picks new ones
+                    uint32 left = 0, right = 0;
+                    if (loadStream >> left >> right)
+                    {
+                        NefarianLeftTunnel = left;
+                        NefarianRightTunnel = right;
                     }
                 }
                 else OUT_LOAD_INST_DATA_FAIL;
@@ -358,7 +546,29 @@ class instance_blackwing_lair : public InstanceMapScript
         }
 };
 
+enum OrbOfCommand
+{
+    QUEST_BLACKHANDS_COMMAND = 7761
+};
+
+// 3847 - ghosts who may use the Orb of Command get back into the raid
+class at_orb_of_command : public AreaTriggerScript
+{
+    public:
+        at_orb_of_command() : AreaTriggerScript("at_orb_of_command") { }
+
+        bool OnTrigger(Player* player, AreaTriggerEntry const* /*trigger*/) override
+        {
+            if (player->IsAlive() || !player->GetQuestRewardStatus(QUEST_BLACKHANDS_COMMAND))
+                return false;
+
+            player->TeleportTo(MAP_BLACKWING_LAIR, -7672.46f, -1107.19f, 396.65f, 0.59f);
+            return true;
+        }
+};
+
 void AddSC_instance_blackwing_lair()
 {
     new instance_blackwing_lair();
+    new at_orb_of_command();
 }

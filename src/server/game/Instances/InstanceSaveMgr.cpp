@@ -277,8 +277,8 @@ void InstanceSaveManager::LoadInstances()
     CharacterDatabase.DirectExecute("DELETE FROM instance WHERE difficulty = 8");
 
     // Delete expired instances (Instance related spawns are removed in the following cleanup queries)
-    CharacterDatabase.DirectExecute("DELETE i FROM instance i LEFT JOIN instance_reset ir ON mapid = map AND i.difficulty = ir.difficulty "
-                                    "WHERE (i.resettime > 0 AND i.resettime < UNIX_TIMESTAMP()) OR (ir.resettime IS NOT NULL AND ir.resettime < UNIX_TIMESTAMP())");
+    CharacterDatabase.DirectExecute("DELETE FROM instance WHERE resettime > 0 AND resettime < UNIX_TIMESTAMP()");
+    _ExpireLocksMissedWhileOffline();
 
     // Delete invalid character_instance and group_instance references
     CharacterDatabase.DirectExecute("DELETE ci.* FROM character_instance AS ci LEFT JOIN characters AS c ON ci.guid = c.guid WHERE c.guid IS NULL");
@@ -305,6 +305,55 @@ void InstanceSaveManager::LoadInstances()
 
     TC_LOG_INFO("server.loading", ">> Loaded instances in %u ms", GetMSTimeDiffToNow(oldMSTime));
 
+}
+
+// Global resets that came due while the server was down: does in the database what _ResetOrWarnAll does at runtime
+void InstanceSaveManager::_ExpireLocksMissedWhileOffline()
+{
+    time_t now = GameTime::GetGameTime();
+    QueryResult result = CharacterDatabase.PQuery("SELECT DISTINCT ir.mapid, ir.difficulty, ir.resettime FROM instance_reset ir "
+        "INNER JOIN instance i ON i.map = ir.mapid AND i.difficulty = ir.difficulty WHERE ir.resettime < " UI64FMTD, uint64(now));
+    if (!result)
+        return;
+
+    do
+    {
+        Field* fields = result->Fetch();
+        uint32 mapId = fields[0].GetUInt16();
+        uint32 difficulty = fields[1].GetUInt8();
+        time_t resetTime = time_t(fields[2].GetUInt32());
+
+        // an extension covers one reset only
+        MapDifficulty const* mapDiff = sDBCManager.GetMapDifficultyData(mapId, Difficulty(difficulty));
+        if (!mapDiff || resetTime + time_t(GetResetPeriod(mapDiff)) < now)
+            CharacterDatabase.DirectPExecute("UPDATE character_instance ci INNER JOIN instance i ON ci.instance = i.id SET ci.extended = 0 WHERE i.map = %u AND i.difficulty = %u", mapId, difficulty);
+
+        for (uint32 statement : { CHAR_DEL_CHAR_INSTANCE_BY_MAP_DIFF, CHAR_DEL_GROUP_INSTANCE_BY_MAP_DIFF, CHAR_DEL_INSTANCE_BY_MAP_DIFF, CHAR_UPD_CHAR_INSTANCE_EXTENSION_USED_BY_MAP_DIFF })
+        {
+            CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CharacterDatabaseStatements(statement));
+            stmt->setUInt16(0, uint16(mapId));
+            stmt->setUInt8(1, uint8(difficulty));
+            CharacterDatabase.DirectExecute(stmt);
+        }
+    }
+    while (result->NextRow());
+}
+
+uint32 InstanceSaveManager::GetResetPeriod(MapDifficulty const* mapDiff)
+{
+    // the reset delay must be at least one day
+    uint32 period = uint32(((mapDiff->resetTime * sWorld->getRate(RATE_INSTANCE_RESET_TIME)) / DAY) * DAY);
+    return std::max<uint32>(period, DAY);
+}
+
+time_t InstanceSaveManager::GetLockEndTime(InstanceSave const* save, bool extended) const
+{
+    time_t end = save->GetResetTime();
+    if (extended)
+        if (MapDifficulty const* mapDiff = sDBCManager.GetMapDifficultyData(save->GetMapId(), save->GetDifficulty()))
+            end += GetResetPeriod(mapDiff);
+
+    return end;
 }
 
 void InstanceSaveManager::LoadResetTimes()
@@ -439,10 +488,7 @@ void InstanceSaveManager::LoadResetTimes()
         if (!mapDiff->resetTime)
             continue;
 
-        // the reset_delay must be at least one day
-        uint32 period = uint32(((mapDiff->resetTime * sWorld->getRate(RATE_INSTANCE_RESET_TIME)) / DAY) * DAY);
-        if (period < DAY)
-            period = DAY;
+        uint32 period = GetResetPeriod(mapDiff);
 
         time_t t = GetResetTimeFor(mapid, difficulty);
         if (!t)
@@ -622,6 +668,34 @@ void InstanceSaveManager::_ResetSave(InstanceSaveHashMap::iterator &itr)
     lock_instLists = false;
 }
 
+// Global reset of a save that at least one player extended: everyone else loses it
+void InstanceSaveManager::_KeepExtendedSave(InstanceSave* save, std::set<uint32> const& extendedPlayers, time_t nextReset)
+{
+    // the binds removed here must not unload the save
+    lock_instLists = true;
+
+    InstanceSave::PlayerListType const players = save->m_playerList;
+    for (Player* player : players)
+    {
+        Player::BoundInstancesMap& binds = player->GetBoundInstances(save->GetDifficulty());
+        Player::BoundInstancesMap::iterator bind = binds.find(save->GetMapId());
+        if (bind != binds.end() && bind->second.save == save && extendedPlayers.count(player->GetGUID().GetCounter()))
+            bind->second.extended = false;                  // used up, the next reset ends the lock
+        else
+            player->UnbindInstance(save->GetMapId(), save->GetDifficulty(), true);
+    }
+
+    // a group follows the lock of its leader
+    InstanceSave::GroupListType const groups = save->m_groupList;
+    for (Group* group : groups)
+        if (!extendedPlayers.count(group->GetLeaderGUID().GetCounter()))
+            group->UnbindInstance(save->GetMapId(), save->GetDifficulty(), true);
+
+    save->SetResetTime(nextReset);
+
+    lock_instLists = false;
+}
+
 void InstanceSaveManager::_ResetInstance(uint32 mapid, uint32 instanceId)
 {
     TC_LOG_DEBUG("maps", "InstanceSaveMgr::_ResetInstance %u, %u", mapid, instanceId);
@@ -657,6 +731,7 @@ void InstanceSaveManager::_ResetOrWarnAll(uint32 mapid, Difficulty difficulty, b
         return;
 
     time_t now = time(NULL);
+    std::map<uint32 /*instanceId*/, std::set<uint32 /*player guid*/>> extendedLocks;
 
     if (!warn)
     {
@@ -667,19 +742,55 @@ void InstanceSaveManager::_ResetOrWarnAll(uint32 mapid, Difficulty difficulty, b
             return;
         }
 
-        // remove all binds to instances of the given map
-        for (InstanceSaveHashMap::iterator itr = m_instanceSaveById.begin(); itr != m_instanceSaveById.end();)
+        // calculate the next reset time
+        uint32 hour = sWorld->getIntConfig(CONFIG_INSTANCE_RESET_TIME_HOUR);
+        uint32 period = GetResetPeriod(mapDiff);
+
+        time_t next = resetTime + period;
+        tm tmNext = *localtime(&next);
+        tmNext.tm_hour = hour;
+        tmNext.tm_min = 0;
+        tmNext.tm_sec = 0;
+
+        uint32 next_reset = mktime(&tmNext);
+
+        // instances with an extended lock live on for the players who extended it (they may be offline)
+        CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_EXTENDED_CHAR_INSTANCE_BY_MAP_DIFF);
+        stmt->setUInt16(0, uint16(mapid));
+        stmt->setUInt8(1, uint8(difficulty));
+        if (PreparedQueryResult result = CharacterDatabase.Query(stmt))
         {
-            if (itr->second->GetMapId() == mapid && itr->second->GetDifficulty() == difficulty)
-                _ResetSave(itr);
-            else
-                ++itr;
+            do
+            {
+                Field* fields = result->Fetch();
+                extendedLocks[fields[1].GetUInt32()].insert(fields[0].GetUInt32());
+            }
+            while (result->NextRow());
         }
 
-        // delete them from the DB, even if not loaded
+        // remove all other binds to instances of the given map
+        for (InstanceSaveHashMap::iterator itr = m_instanceSaveById.begin(); itr != m_instanceSaveById.end();)
+        {
+            if (itr->second->GetMapId() != mapid || itr->second->GetDifficulty() != difficulty)
+            {
+                ++itr;
+                continue;
+            }
+
+            auto extended = extendedLocks.find(itr->first);
+            if (extended == extendedLocks.end())
+                _ResetSave(itr);
+            else
+            {
+                _KeepExtendedSave(itr->second, extended->second, next_reset);
+                ++itr;
+            }
+        }
+
+        // delete them from the DB, even if not loaded (the order matters: extended locks keep their group bind and instance)
         CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
 
-        CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_CHAR_INSTANCE_BY_MAP_DIFF);
+        stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_CHAR_INSTANCE_BY_MAP_DIFF);
         stmt->setUInt16(0, uint16(mapid));
         stmt->setUInt8(1, uint8(difficulty));
         trans->Append(stmt);
@@ -694,22 +805,12 @@ void InstanceSaveManager::_ResetOrWarnAll(uint32 mapid, Difficulty difficulty, b
         stmt->setUInt8(1, uint8(difficulty));
         trans->Append(stmt);
 
+        stmt = CharacterDatabase.GetPreparedStatement(CHAR_UPD_CHAR_INSTANCE_EXTENSION_USED_BY_MAP_DIFF);
+        stmt->setUInt16(0, uint16(mapid));
+        stmt->setUInt8(1, uint8(difficulty));
+        trans->Append(stmt);
+
         CharacterDatabase.CommitTransaction(trans);
-
-        // calculate the next reset time
-        uint32 hour = sWorld->getIntConfig(CONFIG_INSTANCE_RESET_TIME_HOUR);
-
-        uint32 period = uint32(((mapDiff->resetTime * sWorld->getRate(RATE_INSTANCE_RESET_TIME)) / DAY) * DAY);
-        if (period < DAY)
-            period = DAY;
-
-        time_t next = resetTime + period;
-        tm tmNext = *localtime(&next);
-        tmNext.tm_hour = hour;
-        tmNext.tm_min = 0;
-        tmNext.tm_sec = 0;
-
-        uint32 next_reset = mktime(&tmNext);
 
         SetResetTimeFor(mapid, difficulty, next_reset);
         ScheduleReset(true, time_t(next_reset-3600), InstResetEvent(1, mapid, difficulty, 0));
@@ -757,6 +858,10 @@ void InstanceSaveManager::_ResetOrWarnAll(uint32 mapid, Difficulty difficulty, b
         if (!map2->IsDungeon() && !map2->IsScenario())
             continue;
 
+        // the other difficulties have their own reset
+        if (map2->GetSpawnMode() != difficulty)
+            continue;
+
         if (warn)
         {
             if (now <= resetTime)
@@ -766,6 +871,8 @@ void InstanceSaveManager::_ResetOrWarnAll(uint32 mapid, Difficulty difficulty, b
 
             ((InstanceMap*)map2)->SendResetWarnings(timeLeft);
         }
+        else if (extendedLocks.count(map2->GetInstanceId()))
+            ((InstanceMap*)map2)->HomebindPlayersWithoutLock();
         else
             ((InstanceMap*)map2)->Reset(INSTANCE_RESET_GLOBAL);
     }

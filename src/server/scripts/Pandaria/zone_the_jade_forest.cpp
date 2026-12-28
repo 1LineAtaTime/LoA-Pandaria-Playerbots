@@ -5341,8 +5341,317 @@ class spell_jade_cho_fireworks : public SpellScript
     }
 };
 
+// Finding Your Center (29890)
+struct npc_finding_your_center : public ScriptedAI
+{
+    npc_finding_your_center(Creature* creature) : ScriptedAI(creature) { }
+
+    void Guide(Player* player)
+    {
+        if (me->GetEntry() != 56287 || player->GetQuestStatus(29890) != QUEST_STATUS_INCOMPLETE)
+            return;
+
+        std::list<Creature*> guides;
+        me->GetCreatureListWithEntryInGrid(guides, 56269, 120.0f);
+        for (Creature* guide : guides)
+            if (guide->GetPrivateObjectOwner() == player->GetGUID())
+                return;
+
+        if (Creature* guide = me->SummonCreature(56269, me->GetPosition(), TEMPSUMMON_TIMED_DESPAWN, 4min, 0, player->GetGUID()))
+        {
+            guide->SetReactState(REACT_PASSIVE);
+            guide->SetWalk(false);
+            guide->GetMotionMaster()->MovePoint(1, -626.0f, -2361.0f, 22.97f);
+        }
+    }
+
+    void OnQuestAccept(Player* player, Quest const* quest) override
+    {
+        if (quest->GetQuestId() == 29890)
+            Guide(player);
+    }
+
+    bool OnGossipHello(Player* player) override
+    {
+        if (player->GetQuestStatus(29890) != QUEST_STATUS_INCOMPLETE)
+            return false;
+
+        // Players returning after logout or a failed attempt can restart the walk.
+        player->PrepareQuestMenu(me->GetGUID());
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Lead me to the pagoda.", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
+        SendGossipMenuFor(player, player->GetGossipTextId(me), me->GetGUID());
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, uint32 /*menuId*/, uint32 gossipListId) override
+    {
+        if (player->PlayerTalkClass->GetGossipOptionAction(gossipListId) != GOSSIP_ACTION_INFO_DEF)
+            return false;
+
+        CloseGossipMenuFor(player);
+        Guide(player);
+        return true;
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (me->GetEntry() != 56269 || !me->GetPrivateObjectOwner() || !timer)
+            return;
+
+        if (timer > diff)
+        {
+            timer -= diff;
+            return;
+        }
+
+        timer = 500;
+        Player* player = ObjectAccessor::GetPlayer(*me, me->GetPrivateObjectOwner());
+        if (!player || player->GetQuestStatus(29890) != QUEST_STATUS_INCOMPLETE)
+        {
+            me->DespawnOrUnsummon();
+            return;
+        }
+
+        if (me->GetDistance2d(-626.0f, -2361.0f) > 4.0f || !me->IsWithinDistInMap(player, 8.0f) ||
+            !player->IsAlive() || player->IsInCombat() || player->GetVehicle() || player->IsFlying())
+            return;
+
+        if (Creature* seat = player->SummonCreature(56268, -629.0f, -2363.0f, 22.97f, 0.78f,
+            TEMPSUMMON_TIMED_DESPAWN, 1min, player->GetGUID()))
+        {
+            timer = 0;
+            player->EnterVehicle(seat, 1);
+            me->DespawnOrUnsummon(35000);
+        }
+    }
+
+    uint32 timer = 500;
+};
+
+struct npc_pagoda_meditation : public ScriptedAI
+{
+    npc_pagoda_meditation(Creature* creature) : ScriptedAI(creature) { }
+
+    // Keep this AI while the player controls the two meditation buttons.
+    void OnCharmed(bool /*apply*/) override { }
+
+    void PassengerBoarded(Unit* passenger, int8 seat, bool apply) override
+    {
+        if (seat != 1 || passenger->GetGUID() != me->GetPrivateObjectOwner())
+            return;
+
+        if (apply)
+        {
+            passenger->CastSpell(passenger, 105113, true); // Meditation: Power Bar
+            passenger->SetPower(POWER_ALTERNATE_POWER, 50);
+            me->CastSpell(me, 105112, true); // Meditation Mist
+            active = true;
+        }
+        else
+        {
+            active = false;
+            passenger->RemoveAurasDueToSpell(105113);
+            me->DespawnOrUnsummon(100);
+        }
+    }
+
+    void SpellHitTarget(Unit* target, SpellInfo const* spell) override
+    {
+        // Focus energizes normally. EffectEnergize ignores the negative value on Relax.
+        if (active && spell->Id == 105114 && target->GetGUID() == me->GetPrivateObjectOwner())
+            target->ModifyPower(POWER_ALTERNATE_POWER, -21);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!active)
+            return;
+
+        if (timer > diff)
+        {
+            timer -= diff;
+            return;
+        }
+
+        timer = 1000;
+        Player* player = ObjectAccessor::GetPlayer(*me, me->GetPrivateObjectOwner());
+        if (!player || player->GetVehicleBase() != me)
+        {
+            active = false;
+            me->DespawnOrUnsummon(100);
+            return;
+        }
+
+        int32 power = player->GetPower(POWER_ALTERNATE_POWER);
+        if (!player->IsAlive() || player->GetQuestStatus(29890) != QUEST_STATUS_INCOMPLETE ||
+            !player->HasAura(105113) || power <= 0 || power >= 100)
+        {
+            player->ExitVehicle();
+            return;
+        }
+
+        // Keep the marker away from either edge through successive distractions.
+        if (++elapsed == 30)
+        {
+            player->KilledMonsterCredit(56269);
+            player->ExitVehicle();
+            return;
+        }
+
+        player->ModifyPower(POWER_ALTERNATE_POWER, (elapsed / 10) % 2 ? 7 : -6);
+    }
+
+    bool active = false;
+    uint32 timer = 1000;
+    uint32 elapsed = 0;
+};
+
+// A Visit with Lorewalker Cho (31130). The six chore auras encode their
+// individual finishing spell in effect 0. It handles the visuals and credit.
+class spell_jade_forest_cho_chore : public AuraScript
+{
+    PrepareAuraScript(spell_jade_forest_cho_chore);
+
+    bool Validate(SpellInfo const* info) override
+    {
+        return sSpellMgr->GetSpellInfo(info->Effects[EFFECT_0].BasePoints) != nullptr;
+    }
+
+    void Finish(AuraEffect const* /*effect*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (GetTargetApplication()->GetRemoveMode() != AURA_REMOVE_BY_EXPIRE)
+            return;
+
+        Player* player = GetTarget()->ToPlayer();
+        if (player && player->GetQuestStatus(31130) == QUEST_STATUS_INCOMPLETE)
+            player->CastSpell(player, GetSpellInfo()->Effects[EFFECT_0].BasePoints, true);
+    }
+
+    void Register() override
+    {
+        AfterEffectRemove += AuraEffectRemoveFn(spell_jade_forest_cho_chore::Finish, EFFECT_0, SPELL_AURA_MOD_STUN, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// What's Mined Is Yours (29930)
+namespace JadeCart
+{
+    enum
+    {
+        QuestMined      = 29930,
+        NpcHao          = 56510,
+        NpcMovingCart   = 59388,
+        NpcDelivered    = 56508,
+        PointOmen       = 1
+    };
+
+    // From the quarry, past Hutia and around the rock face to Foreman Mann.
+    // Hao takes the same route one point ahead of the cart at either end.
+    Position const Path[] =
+    {
+        { 2290.00f, -1799.00f, 236.33f },
+        { 2291.55f, -1801.55f, 236.47f },
+        { 2295.16f, -1807.51f, 236.44f },
+        { 2310.65f, -1833.08f, 232.78f },
+        { 2331.07f, -1866.77f, 226.75f },
+        { 2338.71f, -1879.37f, 223.30f },
+        { 2350.40f, -1898.67f, 223.06f },
+        { 2351.00f, -1903.00f, 222.33f },
+        { 2348.80f, -1906.67f, 221.72f },
+        { 2347.45f, -1910.56f, 219.77f },
+        { 2337.74f, -1938.48f, 215.24f },
+        { 2329.54f, -1962.08f, 215.11f },
+        { 2321.38f, -1985.55f, 218.04f },
+        { 2319.76f, -1990.21f, 217.73f },
+        { 2316.27f, -2000.27f, 214.79f },
+        { 2316.27f, -2005.26f, 215.05f },
+        { 2316.27f, -2017.07f, 218.52f },
+        { 2322.13f, -2029.60f, 218.52f },
+        { 2322.94f, -2034.26f, 218.44f },
+        { 2325.33f, -2048.00f, 224.92f },
+        { 2324.53f, -2050.13f, 225.72f },
+        { 2324.80f, -2058.93f, 228.66f },
+        { 2332.83f, -2070.59f, 232.60f },
+        { 2343.64f, -2086.27f, 240.20f },
+        { 2349.07f, -2096.27f, 237.99f },
+        { 2354.13f, -2101.87f, 237.72f },
+        { 2358.47f, -2104.23f, 237.62f },
+        { 2368.00f, -2108.80f, 235.06f },
+        { 2379.47f, -2108.80f, 231.85f },
+        { 2390.00f, -2107.00f, 230.65f },
+        { 2393.00f, -2106.50f, 230.40f }
+    };
+
+    struct npc_jade_cart : public ScriptedAI
+    {
+        explicit npc_jade_cart(Creature* creature) : ScriptedAI(creature) { }
+
+        void OnSpellClick(Unit* clicker, bool& result) override
+        {
+            Player* player = clicker->ToPlayer();
+            if (!player || !player->IsAlive() || player->GetVehicle() || !me->IsWithinDistInMap(player, INTERACTION_DISTANCE) ||
+                player->GetQuestStatus(QuestMined) != QUEST_STATUS_INCOMPLETE)
+                return;
+
+            if (TempSummon* cart = player->SummonCreature(NpcMovingCart, *me, TEMPSUMMON_TIMED_DESPAWN, 90s, 0, player->GetGUID()))
+            {
+                player->EnterVehicle(cart, 0);
+                result = true;
+            }
+        }
+    };
+
+    struct npc_moving_jade_cart : public VehicleAI
+    {
+        explicit npc_moving_jade_cart(Creature* creature) : VehicleAI(creature), puller(creature) { }
+
+        SummonList puller;
+
+        void PassengerBoarded(Unit* passenger, int8 seat, bool apply) override
+        {
+            if (seat != 0 || passenger->GetGUID() != me->GetPrivateObjectOwner())
+                return;
+
+            if (!apply)
+            {
+                puller.DespawnAll();
+                me->DespawnOrUnsummon(1000);
+                return;
+            }
+
+            if (TempSummon* hao = me->SummonCreature(NpcHao, Path[1], TEMPSUMMON_TIMED_DESPAWN, 90s, 0, passenger->GetGUID()))
+            {
+                puller.Summon(hao);
+                hao->SetReactState(REACT_PASSIVE);
+                hao->GetMotionMaster()->MoveSmoothPath(PointOmen, Path + 1, std::size(Path) - 1);
+            }
+            me->GetMotionMaster()->MoveSmoothPath(PointOmen, Path, std::size(Path) - 1);
+        }
+
+        void MovementInform(uint32 type, uint32 id) override
+        {
+            if (type != EFFECT_MOTION_TYPE || id != PointOmen)
+                return;
+
+            Player* player = ObjectAccessor::GetPlayer(*me, me->GetPrivateObjectOwner());
+            if (!player || player->GetVehicleBase() != me)
+                return;
+
+            if (me->GetExactDist(&Path[std::size(Path) - 2]) < 5.0f && player->GetQuestStatus(QuestMined) == QUEST_STATUS_INCOMPLETE)
+                player->KilledMonsterCredit(NpcDelivered);
+
+            player->ExitVehicle();
+        }
+    };
+}
+
 void AddSC_jade_forest()
 {
+    new creature_script<JadeCart::npc_jade_cart>("npc_jade_cart");
+    new creature_script<JadeCart::npc_moving_jade_cart>("npc_moving_jade_cart");
+    new aura_script<spell_jade_forest_cho_chore>("spell_jade_forest_cho_chore");
+    new creature_script<npc_finding_your_center>("npc_finding_your_center");
+    new creature_script<npc_pagoda_meditation>("npc_pagoda_meditation");
     new spell_script<spell_jade_cho_fireworks>("spell_jade_cho_fireworks");
     new JadeReport::npc_report_giver();
     new JadeReport::npc_report_vehicle();

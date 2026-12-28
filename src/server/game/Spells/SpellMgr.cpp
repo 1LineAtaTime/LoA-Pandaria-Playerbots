@@ -3158,6 +3158,17 @@ void SpellMgr::LoadSpellInfoCorrections()
                 case 49838: // Stop Time
                     spellInfo->AttributesEx3 |= SPELL_ATTR3_NO_INITIAL_AGGRO;
                     break;
+                case 32302: // Fiery Blast (Shirrak the Dead Watcher)
+                    // AC's damage for a level 66 Focus Fire: 5.4.8 has 24-29, about 700 with the level multiplier
+                    spellInfo->Attributes &= ~SPELL_ATTR0_LEVEL_DAMAGE_CALCULATION;
+                    spellInfo->Effects[EFFECT_0].BasePoints = 1612;
+                    spellInfo->Effects[EFFECT_0].DieSides = 83;     // 1613-1695
+                    break;
+                case 38382: // Fiery Blast (heroic), level 72
+                    spellInfo->Attributes &= ~SPELL_ATTR0_LEVEL_DAMAGE_CALCULATION;
+                    spellInfo->Effects[EFFECT_0].BasePoints = 3825;
+                    spellInfo->Effects[EFFECT_0].DieSides = 198;    // 3826-4023
+                    break;
                 case 89909: // Water Spout
                     spellInfo->Attributes &= ~SPELL_ATTR0_LEVEL_DAMAGE_CALCULATION;
                     break;

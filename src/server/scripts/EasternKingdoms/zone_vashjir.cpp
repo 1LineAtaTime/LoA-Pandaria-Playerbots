@@ -17,6 +17,7 @@
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "ScriptedGossip.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "DBCStores.h"
@@ -320,8 +321,53 @@ private:
     }
 };
 
+// Ain't Too Proud to Beg (25598)
+struct npc_captain_samir : public ScriptedAI
+{
+    explicit npc_captain_samir(Creature* creature) : ScriptedAI(creature) { }
+
+    bool OnGossipSelect(Player* player, uint32 menuId, uint32 gossipListId) override
+    {
+        if (menuId != 11444 || gossipListId != 0 || player->GetQuestStatus(25598) != QUEST_STATUS_INCOMPLETE)
+            return false;
+
+        CloseGossipMenuFor(player);
+
+        // The departing pair is private. Leave the stranded captain in place for other rescuers.
+        TempSummon* samir = player->SummonCreature(39866, *me, TEMPSUMMON_TIMED_DESPAWN, 35s, 0, player->GetGUID());
+        if (!samir)
+            return true;
+
+        TempSummon* mack = player->SummonCreature(39862, *me, TEMPSUMMON_TIMED_DESPAWN, 35s, 0, player->GetGUID());
+        if (!mack)
+        {
+            samir->DespawnOrUnsummon();
+            return true;
+        }
+
+        // Seat 0 on vehicle 792 tows Mack behind Samir. Avoid the area ride spell
+        // picking up another player's Mack when two players rescue them together.
+        mack->EnterVehicle(samir, 0);
+        samir->CastSpell(mack, 76348, true); // Samir Drag Mack Rope
+        samir->AI()->Talk(0, player);
+
+        static Position const divePath[] =
+        {
+            { -4738.0f, 3693.0f, -114.0f },
+            { -4698.0f, 3644.0f, -110.0f },
+            { -4678.0f, 3619.0f, -106.0f },
+            { -4664.0f, 3594.0f, -109.0f },
+            { -4663.2f, 3559.4f, -116.0f } // Smuggler's Scar entrance
+        };
+        samir->GetMotionMaster()->MoveSplinePath(divePath, std::size(divePath), true, false, 6.0f);
+        player->KilledMonsterCredit(me->GetEntry());
+        return true;
+    }
+};
+
 void AddSC_vashjir()
 {
     new creature_script<npc_drowning_soldier_and_warrior>("npc_drowning_soldier_and_warrior");
+    new creature_script<npc_captain_samir>("npc_captain_samir");
     new transport_ship_to_vashjir();
 }

@@ -1324,6 +1324,17 @@ DungeonFinder.OptionsMask = 1
 #                     1 - (Enabled)
 
 LFG.Boot.BotsFollowLeader = 0
+
+#
+#    MoltenCore.CoreHound.UnattackableWhileSmoldering
+#        Description: A Core Hound that plays dead for 10 seconds (Molten Core packs) can't be attacked meanwhile. It
+#                     takes no damage in that time, but playerbots keep hitting it instead of the hounds that are
+#                     still up, and the pack reignites. Beyond AzerothCore.
+#        Default:     0 - (Disabled)
+#                     1 - (Enabled)
+
+MoltenCore.CoreHound.UnattackableWhileSmoldering = 0
+
 #
 #    LFGSolo.Enabled
 #        Description: Solo dungeon finder. Every dungeon queue becomes 0 tanks / 0 healers / 1 damage dealer, so a
@@ -1349,6 +1360,16 @@ DBC.EnforceItemAttributes = 1
 #        Default:     5
 
 AccountInstancesPerHour = 5
+
+#
+#   TempleOfAhnQiraj.Viscidus.ScaleHitsToRaidSize
+#        Description: Viscidus freezes after 200 frost hits and bursts after 150 melee swings within 15 seconds, numbers
+#                     made for 40 players. With this option a smaller raid needs proportionally fewer hits, down to a
+#                     quarter for 10 players. Beyond AzerothCore.
+#        Default:     0 - (Disabled, always the full numbers)
+#                     1 - (Enabled)
+
+TempleOfAhnQiraj.Viscidus.ScaleHitsToRaidSize = 0
 
 #
 #   BirthdayTime

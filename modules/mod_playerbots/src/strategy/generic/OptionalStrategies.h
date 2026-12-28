@@ -8,21 +8,8 @@
 #pragma once
 
 #include "NonCombatStrategy.h"
-#include "PassiveMultiplier.h"
 #include "PassTroughStrategy.h"
 #include "Strategy.h"
-
-class PassiveStrategy : public Strategy
-{
-public:
-    PassiveStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
-    std::string const getName() override { return "passive"; }
-
-    void InitMultipliers(std::vector<Multiplier*>& multipliers) override
-    {
-        multipliers.push_back(new PassiveMultiplier(botAI));
-    }
-};
 
 class AggressiveStrategy : public NonCombatStrategy
 {

@@ -498,6 +498,10 @@ void WorldSession::HandleMovementOpcode(OpcodeClient opcode, MovementInfo& movem
                 }
             }
         }
+        // A player that survives the fall (GM, damage immunity) keeps the flag until it is
+        // cleared here; the client renders an empty world while it is set.
+        else if (plrMover->HasFlag(PLAYER_FIELD_PLAYER_FLAGS, PLAYER_FLAGS_IS_OUT_OF_BOUNDS))
+            plrMover->RemoveFlag(PLAYER_FIELD_PLAYER_FLAGS, PLAYER_FLAGS_IS_OUT_OF_BOUNDS);
     }
 }
 

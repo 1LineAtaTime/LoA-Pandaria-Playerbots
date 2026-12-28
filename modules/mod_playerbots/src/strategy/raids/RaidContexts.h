@@ -7,9 +7,9 @@
 // Raid half of the instance contexts (AC Ai/Raid/RaidStrategyContext.h + the raid entries of AC
 // Bot/Engine/BuildShared{Strategy,Action,Trigger,Value}Contexts.cpp). Same shape as dungeons/DungeonContexts.h:
 // AiObjectContext.cpp adds these, and a new raid touches only this folder.
-// AC's own raids (Molten Core .. Icecrown Citadel) are not ported here; this registry holds the Mists of Pandaria
-// raids: Mogu'shan Vaults (1008), Heart of Fear (1009), Terrace of Endless Spring (996), Throne of Thunder (1098),
-// Siege of Orgrimmar (1136).
+// Of AC's own raids (Molten Core .. Icecrown Citadel) only a part of Blackwing Lair (469) is ported. The other raids in
+// this registry are from Mists of Pandaria: Mogu'shan Vaults (1008), Heart of Fear (1009), Terrace of Endless Spring
+// (996), Throne of Thunder (1098), Siege of Orgrimmar (1136).
 
 #ifndef PLAYERBOTS_RAIDCONTEXTS_H
 #define PLAYERBOTS_RAIDCONTEXTS_H

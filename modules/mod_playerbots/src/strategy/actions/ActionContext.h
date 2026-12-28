@@ -58,6 +58,7 @@
 #include "TeleportToMasterAction.h"
 #include "ImbueAction.h"
 #include "UseItemAction.h"
+#include "WaitForAttackAction.h"
 #include "RevealGatheringItemAction.h"  // #377
 #include "OpenItemAction.h"             // #535
 #include "UnlockItemAction.h"           // #535
@@ -173,6 +174,8 @@ public:
         // #149 (AC MovementActions.h:105): ported above; only the "trigger NPC" case is ported -
         // see the class comment in MovementActions.h.
         creators["avoid aoe"] = &ActionContext::avoid_aoe;
+        // AC ActionContext.h:288: only the "wait for attack" strategy uses it.
+        creators["wait for attack keep safe distance"] = &ActionContext::wait_for_attack_keep_safe_distance;
         creators["drop target"] = &ActionContext::drop_target;
         creators["dps assist"] = &ActionContext::dps_assist;
         creators["dps aoe"] = &ActionContext::dps_aoe;
@@ -462,6 +465,7 @@ private:
     static Action* tank_assist(PlayerbotAI* botAI) { return new TankAssistAction(botAI); }
     static Action* set_facing(PlayerbotAI* botAI) { return new SetFacingTargetAction(botAI); }
     static Action* set_behind(PlayerbotAI* botAI) { return new SetBehindTargetAction(botAI); }
+    static Action* wait_for_attack_keep_safe_distance(PlayerbotAI* botAI) { return new WaitForAttackKeepSafeDistanceAction(botAI); }
     static Action* avoid_aoe(PlayerbotAI* botAI) { return new AvoidAoeAction(botAI); }
     static Action* drop_target(PlayerbotAI* botAI) { return new DropTargetAction(botAI); }
     static Action* dps_assist(PlayerbotAI* botAI) { return new DpsAssistAction(botAI); }

@@ -29,6 +29,7 @@ enum DataTypes
     NUM_ENCOUNTER           = 6,
 
     DATA_PARALYZED          = 7,
+    DATA_SWARMER_PATH       = 8,    // SetData of a Hive'Zara Swarmer: the path it flies
 
     // Rajaxx army event
     DATA_ANDOROV             = 15,
@@ -40,7 +41,9 @@ enum Creatures
     NPC_KURINAXX                = 15348,
     NPC_RAJAXX                  = 15341,
     NPC_MOAM                    = 15340,
+    NPC_MANA_FIEND              = 15527,
     NPC_BURU                    = 15370,
+    NPC_BURU_EGG                = 15514,
     NPC_AYAMISS                 = 15369,
     NPC_OSSIRIAN                = 15339,
     NPC_HIVEZARA_HORNET         = 15934,
@@ -67,7 +70,9 @@ enum Creatures
 
 enum GameObjects
 {
-    GO_OSSIRIAN_CRYSTAL         = 180619
+    GO_OSSIRIAN_CRYSTAL         = 180619,
+    GO_SMALL_OBSIDIAN_CHUNK     = 181068,
+    GO_LARGE_OBSIDIAN_CHUNK     = 181069
 };
 
 #endif

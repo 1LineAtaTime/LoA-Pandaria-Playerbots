@@ -40,6 +40,7 @@ enum Spells
     SPELL_SAW_BLADE             = 31486,
     SPELL_ELECTRIFIED_NET       = 35107,
 
+    SPELL_BERSERK               = 26662,
     SPELL_DISPEL_MAGIC          = 17201,
     SPELL_REPAIR                = 31532,
     H_SPELL_REPAIR              = 37936
@@ -50,11 +51,22 @@ enum Events
     EVENT_SHRINK   = 1,
     EVENT_NET      = 2,
     EVENT_SAWBLADE = 3,
+    EVENT_MECHANIC = 4,
+    EVENT_BERSERK  = 5
 };
 
 enum Creatures
 {
     NPC_STREAMRIGGER_MECHANIC   = 17951
+};
+
+// AC's Summon Gnome spells 31528-31530 (not in 5.4.8) put each mechanic at one of these spots in the room
+// (spell_target_position); the static copies the sniff saved there were removed from the DB.
+Position const MechanicSummonPos[3] =
+{
+    { -316.102f, -166.444f, -7.66667f, 0.0f },
+    { -348.497f, -161.719f, -7.66667f, 0.0f },
+    { -331.162f, -112.213f, -7.66667f, 0.0f }
 };
 
 class boss_mekgineer_steamrigger : public CreatureScript
@@ -82,7 +94,9 @@ class boss_mekgineer_steamrigger : public CreatureScript
                 events.Reset();
                 enginerPhase = 75;
 
-                if (instance)
+                // Reset() also runs from the constructor and when the boss is recreated dead with his grid: keep a
+                // finished state (DONE, or SPECIAL once his access panel is used), as BossAI::_Reset does.
+                if (instance && me->IsAlive() && instance->GetBossState(DATA_MEKGINEER_STEAMRIGGER) != DONE && instance->GetBossState(DATA_MEKGINEER_STEAMRIGGER) != SPECIAL)
                     instance->SetBossState(DATA_MEKGINEER_STEAMRIGGER, NOT_STARTED);
             }
 
@@ -108,31 +122,40 @@ class boss_mekgineer_steamrigger : public CreatureScript
             void JustEngagedWith(Unit* /*who*/) override
             {
                 Talk(SAY_AGGRO);
-                events.ScheduleEvent(EVENT_SHRINK, 20 * IN_MILLISECONDS);
-                events.ScheduleEvent(EVENT_SAWBLADE, 15 * IN_MILLISECONDS);
-                events.ScheduleEvent(EVENT_NET, 10 * IN_MILLISECONDS);
+                // AC's timers
+                events.ScheduleEvent(EVENT_SHRINK, 26550);
+                events.ScheduleEvent(EVENT_SAWBLADE, urand(6050, 17650));
+                events.ScheduleEvent(EVENT_NET, 14400);
+                events.ScheduleEvent(EVENT_BERSERK, 5 * MINUTE * IN_MILLISECONDS);
+                // AC: on heroic the mechanics come one at a time every 15.6-25.4 s instead of at 75/50/25%.
+                if (IsHeroic())
+                    events.ScheduleEvent(EVENT_MECHANIC, 15600);
 
                 if (instance)
                     instance->SetBossState(DATA_MEKGINEER_STEAMRIGGER, IN_PROGRESS);
             }
 
-            //no known summon spells exist
+            //no known summon spells exist: summon at AC's spell destinations
             void SummonMechanichs()
             {
                 Talk(SAY_MECHANICS);
 
-                DoSpawnCreature(NPC_STREAMRIGGER_MECHANIC, 5, 5, 0, 0, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 240000ms);
-                DoSpawnCreature(NPC_STREAMRIGGER_MECHANIC, -5, 5, 0, 0, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 240000ms);
-                DoSpawnCreature(NPC_STREAMRIGGER_MECHANIC, -5, -5, 0, 0, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 240000ms);
+                for (Position const& pos : MechanicSummonPos)
+                    me->SummonCreature(NPC_STREAMRIGGER_MECHANIC, pos, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 240000ms);
+            }
 
-                if (rand()%2)
-                    DoSpawnCreature(NPC_STREAMRIGGER_MECHANIC, 5, -7, 0, 0, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 240000ms);
-                if (rand()%2)
-                    DoSpawnCreature(NPC_STREAMRIGGER_MECHANIC, 7, -5, 0, 0, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 240000ms);
+            // The mechanics walk up to him and repair (AC: follow at 5 yd).
+            void JustSummoned(Creature* summon) override
+            {
+                if (summon->GetEntry() == NPC_STREAMRIGGER_MECHANIC)
+                    summon->GetMotionMaster()->MoveFollow(me, 5.0f, 0.0f);
             }
 
             void DamageTaken(Unit* /*attacker*/, uint32& damage) override
             {
+                if (IsHeroic())
+                    return;
+
                 if (HealthBelowPct(enginerPhase) && enginerPhase >= 25)
                 {
                     enginerPhase -= 25;
@@ -152,8 +175,9 @@ class boss_mekgineer_steamrigger : public CreatureScript
                     switch (eventId)
                     {
                         case EVENT_SHRINK:
-                            DoCast(me, SPELL_SUPER_SHRINK_RAY);
-                            events.ScheduleEvent(EVENT_SHRINK, 20 * IN_MILLISECONDS);
+                            // was cast on himself; AC casts it on his target
+                            DoCastVictim(SPELL_SUPER_SHRINK_RAY);
+                            events.ScheduleEvent(EVENT_SHRINK, urand(35100, 54100));
                             break;
                         case EVENT_SAWBLADE:
                             if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, NonTankTargetSelector(me)))
@@ -161,13 +185,22 @@ class boss_mekgineer_steamrigger : public CreatureScript
                             else if (Unit* target = me->GetVictim())
                                 DoCast(target, SPELL_SAW_BLADE);
 
-                            events.ScheduleEvent(EVENT_SAWBLADE, 15 * IN_MILLISECONDS);
+                            events.ScheduleEvent(EVENT_SAWBLADE, urand(6050, 17650));
                             break;
                         case EVENT_NET:
-                            if (Unit* vict = me->GetVictim())
-                                DoCast(vict, SPELL_ELECTRIFIED_NET);
+                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
+                                DoCast(target, SPELL_ELECTRIFIED_NET);
 
-                            events.ScheduleEvent(EVENT_NET, urand(11.5 * IN_MILLISECONDS, 14 * IN_MILLISECONDS));
+                            events.ScheduleEvent(EVENT_NET, urand(21800, 34200));
+                            break;
+                        case EVENT_MECHANIC:
+                            if (roll_chance_i(15))
+                                Talk(SAY_MECHANICS);
+                            me->SummonCreature(NPC_STREAMRIGGER_MECHANIC, MechanicSummonPos[urand(0, 2)], TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 240000ms);
+                            events.ScheduleEvent(EVENT_MECHANIC, urand(15600, 25400));
+                            break;
+                        case EVENT_BERSERK:
+                            DoCast(me, SPELL_BERSERK, true);
                             break;
                     }
                 }

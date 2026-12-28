@@ -4166,6 +4166,27 @@ bool InstanceMap::Reset(uint8 method)
     return m_mapRefManager.isEmpty();
 }
 
+// Global reset of an instance that lives on through an extended lock: only the players who no longer
+// have access to it, neither by their own lock nor by their group's, have to leave
+void InstanceMap::HomebindPlayersWithoutLock()
+{
+    for (MapRefManager::iterator itr = m_mapRefManager.begin(); itr != m_mapRefManager.end(); ++itr)
+    {
+        Player* player = itr->GetSource();
+        InstanceSave* save = nullptr;
+        InstancePlayerBind* playerBind = player->GetBoundInstance(GetId(), Difficulty(GetSpawnMode()));
+        if (playerBind && playerBind->perm)
+            save = playerBind->save;
+        else if (Group* group = player->GetGroup())
+            if (InstanceGroupBind* groupBind = group->GetBoundInstance(this))
+                save = groupBind->save;
+
+        // the homebind timer is 1 minute
+        if (!save || save->GetInstanceId() != GetInstanceId())
+            player->m_InstanceValid = false;
+    }
+}
+
 std::string const& InstanceMap::GetScriptName() const
 {
     return sObjectMgr->GetScriptName(i_script_id);

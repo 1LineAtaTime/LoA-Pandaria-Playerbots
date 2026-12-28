@@ -26,6 +26,7 @@
 #include "Unit.h"
 #include "Util.h"
 
+#include <algorithm>
 #include <cmath>
 
 static void DoMovementInform(Unit* owner, Unit* target)
@@ -93,7 +94,9 @@ static Optional<float> GetFollowVelocity(Unit* owner, Unit* target, float destX,
             float distance = std::sqrt(ddx * ddx + ddy * ddy) - target->GetObjectSize() - (*speed / 2.f);
             if (distance > 0.f)
             {
-                float multiplier = 1.f + (distance / 10.f);
+                // Match AzerothCore's pet catch-up ceiling on long returns.
+                constexpr float MaxCatchUpMultiplier = 2.6f;
+                float const multiplier = std::min(1.f + (distance / 10.f), MaxCatchUpMultiplier);
                 *speed *= multiplier;
             }
         }
