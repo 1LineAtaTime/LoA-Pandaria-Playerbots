@@ -20,6 +20,7 @@
 #include "ScriptedGossip.h"
 #include "ScriptedEscortAI.h"
 #include "SpellScript.h"
+#include "TemporarySummon.h"
 
 enum eQuests
 {
@@ -1830,6 +1831,169 @@ class spell_townlong_shado_pan_spike_trap_eff : public SpellScript
     }
 };
 
+// What Lies Beneath (30827)
+enum YaliaRitual
+{
+    QUEST_WHAT_LIES_BENEATH        = 30827,
+    OBJECTIVE_SPEAK_TO_YALIA       = 265825,
+    OBJECTIVE_TOTEM_OF_KINDNESS    = 265826,
+    OBJECTIVE_TOTEM_OF_TRANQUILITY = 265827,
+    OBJECTIVE_TOTEM_OF_SERENITY    = 265828,
+    NPC_RITUAL_YALIA               = 61015,
+    SPELL_SUMMON_YALIA             = 118246,
+    SPELL_HOLY_CHANNELING          = 118247,
+    SPELL_SHA_PRESENCE             = 118258,
+    SPELL_SUMMON_SHA               = 118970,
+};
+
+// Yalia Sagewhisper (60864, personal summon 61015)
+struct npc_yalia_sagewhisper : public ScriptedAI
+{
+    npc_yalia_sagewhisper(Creature* creature) : ScriptedAI(creature), totems(creature) { }
+
+    enum Events
+    {
+        EVENT_CHECK_PLAYER = 1,
+        EVENT_ACTIVATE_TOTEMS,
+        EVENT_REVEAL_SHA,
+    };
+
+    EventMap events;
+    SummonList totems;
+
+    bool OnGossipSelect(Player* player, uint32 menuId, uint32 gossipListId) override
+    {
+        if (menuId != 60864 || gossipListId != 0)
+            return false;
+
+        CloseGossipMenuFor(player);
+        if (player->GetQuestStatus(QUEST_WHAT_LIES_BENEATH) != QUEST_STATUS_INCOMPLETE)
+            return true;
+
+        for (TempSummon* summon : player->GetSummons())
+            if (summon->GetEntry() == NPC_RITUAL_YALIA)
+                return true;
+
+        // Effect 0 summons the player's Yalia and effect 1 credits the conversation.
+        // The personal summons replace the permanent dummy phase marker (effect 2).
+        player->CastSpell(player, SPELL_SUMMON_YALIA, true);
+        player->RemoveAurasDueToSpell(SPELL_SUMMON_YALIA);
+        return true;
+    }
+
+    void IsSummonedBy(Unit* summoner) override
+    {
+        me->SetReactState(REACT_PASSIVE);
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
+        Talk(0, summoner);
+        me->SetWalk(true);
+        me->GetMotionMaster()->MovePoint(1, 1744.7f, 2336.6f, 377.424f);
+        events.ScheduleEvent(EVENT_CHECK_PLAYER, 1000);
+        me->DespawnOrUnsummon(5 * MINUTE * IN_MILLISECONDS);
+    }
+
+    void MovementInform(uint32 type, uint32 pointId) override
+    {
+        if (type != POINT_MOTION_TYPE || pointId != 1)
+            return;
+
+        Talk(1, ObjectAccessor::GetPlayer(*me, me->GetPrivateObjectOwner()));
+        DoCast(me, SPELL_HOLY_CHANNELING, true);
+        events.ScheduleEvent(EVENT_ACTIVATE_TOTEMS, 2000);
+    }
+
+    void Unsummoned() override
+    {
+        totems.DespawnAll();
+        if (Player* player = ObjectAccessor::GetPlayer(*me, me->GetPrivateObjectOwner()))
+            player->RemoveAurasDueToSpell(SPELL_SHA_PRESENCE);
+    }
+
+    void PlaceTotem(Player* player, uint32 entry, uint32 objective, Position const& pos)
+    {
+        if (Creature* totem = me->SummonCreature(entry, pos, TEMPSUMMON_TIMED_DESPAWN, 5min, 0, player->GetGUID()))
+        {
+            totems.Summon(totem);
+            totem->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
+            if (player->GetQuestObjectiveCounter(objective))
+                totem->CastSpell(totem, SPELL_HOLY_CHANNELING, true);
+            else
+                totem->SetFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
+        }
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        // The quest giver still needs her normal combat and evade handling.
+        if (me->GetEntry() != NPC_RITUAL_YALIA)
+        {
+            ScriptedAI::UpdateAI(diff);
+            return;
+        }
+
+        events.Update(diff);
+        while (uint32 eventId = events.ExecuteEvent())
+        {
+            Player* player = ObjectAccessor::GetPlayer(*me, me->GetPrivateObjectOwner());
+            if (!player || !player->IsAlive() || !me->IsWithinDistInMap(player, 60.0f) ||
+                player->GetQuestStatus(QUEST_WHAT_LIES_BENEATH) != QUEST_STATUS_INCOMPLETE ||
+                !player->GetQuestObjectiveCounter(OBJECTIVE_SPEAK_TO_YALIA))
+            {
+                me->DespawnOrUnsummon();
+                return;
+            }
+
+            switch (eventId)
+            {
+                case EVENT_ACTIVATE_TOTEMS:
+                    Talk(2, player);
+                    // Quest POIs 0-2 surround the six small Palewind Totems (211583).
+                    PlaceTotem(player, 60933, OBJECTIVE_TOTEM_OF_KINDNESS, { 1754.0f, 2336.0f, 377.428f, 3.08f });
+                    PlaceTotem(player, 60990, OBJECTIVE_TOTEM_OF_TRANQUILITY, { 1742.0f, 2345.0f, 377.440f, 5.02f });
+                    PlaceTotem(player, 60991, OBJECTIVE_TOTEM_OF_SERENITY, { 1739.0f, 2330.0f, 377.314f, 0.86f });
+                    break;
+                case EVENT_CHECK_PLAYER:
+                    if (totems.size() == 3 && player->GetQuestObjectiveCounter(OBJECTIVE_TOTEM_OF_KINDNESS) &&
+                        player->GetQuestObjectiveCounter(OBJECTIVE_TOTEM_OF_TRANQUILITY) &&
+                        player->GetQuestObjectiveCounter(OBJECTIVE_TOTEM_OF_SERENITY))
+                    {
+                        Talk(3, player);
+                        player->CastSpell(player, SPELL_SHA_PRESENCE, true);
+                        // Sha Presence triggers the eight-second Summon Sha Precast (118971).
+                        events.ScheduleEvent(EVENT_REVEAL_SHA, 8000);
+                    }
+                    else
+                        events.ScheduleEvent(EVENT_CHECK_PLAYER, 1000);
+                    break;
+                case EVENT_REVEAL_SHA:
+                    player->CastSpell(player, SPELL_SUMMON_SHA, true);
+                    player->KilledMonsterCredit(NPC_RITUAL_YALIA);
+                    me->DespawnOrUnsummon();
+                    return;
+            }
+        }
+    }
+};
+
+// Totem of Kindness (60933), Tranquility (60990) and Serenity (60991)
+struct npc_palewind_ritual_totem : public ScriptedAI
+{
+    npc_palewind_ritual_totem(Creature* creature) : ScriptedAI(creature) { }
+
+    bool OnGossipHello(Player* player) override
+    {
+        if (player->GetGUID() != me->GetPrivateObjectOwner() ||
+            player->GetQuestStatus(QUEST_WHAT_LIES_BENEATH) != QUEST_STATUS_INCOMPLETE ||
+            !player->GetQuestObjectiveCounter(OBJECTIVE_SPEAK_TO_YALIA))
+            return true;
+
+        me->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
+        DoCast(me, SPELL_HOLY_CHANNELING, true);
+        player->KilledMonsterCredit(me->GetEntry());
+        return true;
+    }
+};
+
 void AddSC_townlong_steppes()
 {
     // Rare mobs
@@ -1851,6 +2015,8 @@ void AddSC_townlong_steppes()
     new creature_script<npc_seething_hatred>("npc_seething_hatred");
     new creature_script<npc_gnathus>("npc_gnathus");
     // Quests
+    new creature_script<npc_yalia_sagewhisper>("npc_yalia_sagewhisper");
+    new creature_script<npc_palewind_ritual_totem>("npc_palewind_ritual_totem");
     new go_sikthik_cage();
     new spell_item_cintron_infused_bandage();
     new spell_item_shado_pan_torch();
