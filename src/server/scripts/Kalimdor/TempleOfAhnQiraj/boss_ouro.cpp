@@ -313,6 +313,12 @@ struct npc_dirt_mound : public ScriptedAI
         });
     }
 
+    // the scarabs go for the raid at once
+    void JustSummoned(Creature* summon) override
+    {
+        DoZoneInCombat(summon, 100.0f);
+    }
+
     void EnterEvadeMode(EvadeReason /*why*/) override
     {
         // Nobody left to chase: the raid wiped while Ouro was underground
