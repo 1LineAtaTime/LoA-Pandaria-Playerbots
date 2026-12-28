@@ -11,6 +11,8 @@
 #include "Trigger.h"
 #include "Value.h"
 
+#include "BWLActionContext.h"
+#include "BWLTriggerContext.h"
 #include "MopHofActionContext.h"
 #include "MopHofTriggerContext.h"
 #include "MopHofValueContext.h"
@@ -29,6 +31,7 @@ void RaidContexts::AddStrategyContexts(NamedObjectContextList<Strategy>& strateg
 
 void RaidContexts::AddActionContexts(NamedObjectContextList<Action>& actionContexts)
 {
+    actionContexts.Add(new RaidBwlActionContext());
     actionContexts.Add(new MopMsvActionContext());
     actionContexts.Add(new MopHofActionContext());
     actionContexts.Add(new MopToesActionContext());
@@ -36,6 +39,7 @@ void RaidContexts::AddActionContexts(NamedObjectContextList<Action>& actionConte
 
 void RaidContexts::AddTriggerContexts(NamedObjectContextList<Trigger>& triggerContexts)
 {
+    triggerContexts.Add(new RaidBwlTriggerContext());
     triggerContexts.Add(new MopMsvTriggerContext());
     triggerContexts.Add(new MopHofTriggerContext());
     triggerContexts.Add(new MopToesTriggerContext());
