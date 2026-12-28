@@ -121,6 +121,8 @@ jobs:
           copy "$env:MYSQL_ROOT_DIR/lib/libmysql.dll" ${{github.workspace}}/build/bin/RelWithDebInfo/libmysql.dll
           copy "C:/Program Files/OpenSSL/bin/libcrypto-3-x64.dll" ${{github.workspace}}/build/bin/RelWithDebInfo/libcrypto-3-x64.dll
           copy "C:/Program Files/OpenSSL/bin/libssl-3-x64.dll" ${{github.workspace}}/build/bin/RelWithDebInfo/libssl-3-x64.dll
+          # RC4 for the world session lives in OpenSSL 3's legacy provider, loaded from the server folder
+          copy "C:/Program Files/OpenSSL/bin/legacy.dll" ${{github.workspace}}/build/bin/RelWithDebInfo/legacy.dll
 
         ./authserver --version
         ./worldserver --version
