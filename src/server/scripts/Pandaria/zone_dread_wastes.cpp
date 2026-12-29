@@ -3708,8 +3708,285 @@ struct npc_han_stormstout_questAI : public ScriptedAI
     }
 };
 
+// The Poisoned Mind (31211) and Dark Skies (31216).
+namespace XarilFlight
+{
+    constexpr uint32 Flyer = 63675;
+    constexpr uint32 Wingguard = 63613;
+    constexpr uint32 Battletank = 63625;
+
+    // A circuit over the Heart of Fear approach inside the two quest POIs.
+    // The client has the objectives and abilities but no taxi path for this ride.
+    Position const Circuit[] =
+    {
+        { 147.0f, 3590.0f, 312.0f }, { 233.0f, 3666.0f, 311.0f }, { 322.0f, 3688.0f, 299.0f },
+        { 401.0f, 3725.0f, 285.0f }, { 428.0f, 3825.0f, 275.0f }, { 345.0f, 3890.0f, 272.0f },
+        { 250.0f, 3890.0f, 273.0f }, { 173.0f, 3827.0f, 282.0f }, { 114.0f, 3730.0f, 302.0f }
+    };
+
+    bool CanFly(Player* player)
+    {
+        return player->GetQuestStatus(31211) == QUEST_STATUS_INCOMPLETE ||
+            player->GetQuestStatus(31216) == QUEST_STATUS_INCOMPLETE;
+    }
+}
+
+struct npc_xaril_poisoned_mind : public ScriptedAI
+{
+    explicit npc_xaril_poisoned_mind(Creature* creature) : ScriptedAI(creature) { }
+
+    bool CanBoard(Player* player) const
+    {
+        return player->IsAlive() && !player->IsInCombat() && !player->GetVehicle() && !player->IsInFlight() &&
+            me->GetMapId() == 870 && XarilFlight::CanFly(player);
+    }
+
+    bool OnGossipHello(Player* player) override
+    {
+        if (!CanBoard(player))
+            return false;
+
+        player->PrepareQuestMenu(me->GetGUID());
+        if (BroadcastText const* text = sObjectMgr->GetBroadcastText(63597))
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, text->GetText(player->GetSession()->GetSessionDbLocaleIndex(), player->GetGender()),
+                GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
+        SendGossipMenuFor(player, player->GetGossipTextId(me), me->GetGUID());
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, uint32 /*menuId*/, uint32 gossipListId) override
+    {
+        if (player->PlayerTalkClass->GetGossipOptionAction(gossipListId) != GOSSIP_ACTION_INFO_DEF)
+            return false;
+
+        CloseGossipMenuFor(player);
+        if (!CanBoard(player) || !me->IsWithinDistInMap(player, INTERACTION_DISTANCE) || !me->IsWithinLOSInMap(player))
+            return true;
+
+        for (TempSummon* summon : player->GetSummons())
+            if (summon->GetEntry() == XarilFlight::Flyer && summon->IsAlive() && summon->IsInMap(player))
+                return true;
+
+        player->Dismount();
+        if (Creature* flyer = player->SummonCreature(XarilFlight::Flyer, me->GetPosition(), TEMPSUMMON_MANUAL_DESPAWN, 0ms, 0, player->GetGUID()))
+        {
+            flyer->AI()->SetGUID(me->GetGUID());
+            player->EnterVehicle(flyer, 0);
+        }
+        return true;
+    }
+};
+
+struct npc_klaxxi_bombing_run : public ScriptedAI
+{
+    explicit npc_klaxxi_bombing_run(Creature* creature) : ScriptedAI(creature), targets(creature) { }
+
+    enum Point : uint32 { Takeoff = 1, Attack, Approach, Landing };
+    ObjectGuid passenger;
+    ObjectGuid xaril;
+    Position home;
+    SummonList targets;
+    uint32 timeLeft = 15 * MINUTE * IN_MILLISECONDS;
+    uint32 timer = 10000;
+    uint32 point = 0;
+    uint32 leg = 0;
+    bool boarded = false;
+    bool returning = false;
+    bool finished = false;
+
+    // The first seat gives the passenger the three spells, not the steering.
+    void OnCharmed(bool /*apply*/) override { }
+    void SetGUID(ObjectGuid guid, int32 /*id*/) override { xaril = guid; }
+
+    void IsSummonedBy(Unit* owner) override
+    {
+        passenger = owner->GetGUID();
+        home = me->GetPosition();
+        me->SetReactState(REACT_PASSIVE);
+        me->SetFaction(owner->GetFaction());
+        me->SetCanFly(true);
+        me->SetDisableGravity(true);
+        me->SetSpeed(MOVE_FLIGHT, 4.0f);
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC);
+        me->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK);
+    }
+
+    void PassengerBoarded(Unit* unit, int8 /*seat*/, bool apply) override
+    {
+        if (!apply || unit->GetGUID() != passenger || boarded)
+            return;
+
+        if (Player* player = unit->ToPlayer())
+        {
+            player->TalkedToCreature(62151, xaril);
+            player->SetClientControl(me, false);
+            boarded = true;
+            point = Takeoff;
+            timer = 500;
+        }
+    }
+
+    void JustSummoned(Creature* target) override { targets.Summon(target); }
+    void SummonedCreatureDespawn(Creature* target) override { targets.Despawn(target); }
+
+    void DeployWing(Position const& center)
+    {
+        // Only one wave per passenger. Use terrain under the flight path,
+        // and let normal combat and kill credit handle both objectives.
+        targets.DespawnAll();
+        for (int32 side : { -1, 1 })
+            for (uint32 i = 0; i < 12; ++i)
+            {
+                float x = center.GetPositionX() + side * (13.0f + (i % 4) * 3.0f);
+                float y = center.GetPositionY() + (int32(i / 4) - 1) * 3.5f;
+                float z = me->GetMap()->GetHeight(me->GetPhaseMask(), x, y, center.GetPositionZ(), true, 95.0f);
+                if (z <= INVALID_HEIGHT)
+                    continue;
+
+                bool tank = side == 1 && i == 5 && leg % 3 == 0;
+                uint32 entry = tank ? XarilFlight::Battletank : XarilFlight::Wingguard;
+                if (Creature* enemy = me->SummonCreature(entry, Position{ x, y, z, 0.0f },
+                    TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 30s, 0, passenger))
+                {
+                    enemy->SetFaction(14);
+                    enemy->SetReactState(REACT_PASSIVE);
+                    enemy->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISABLE_MOVE);
+                }
+            }
+    }
+
+    void MovementInform(uint32 type, uint32 id) override
+    {
+        if (type != POINT_MOTION_TYPE || id != point || finished)
+            return;
+
+        // Queue movement outside the callback which finalizes the old point.
+        timer = 1;
+        if (point == Takeoff)
+            point = Attack;
+        else if (point == Attack)
+        {
+            DeployWing(XarilFlight::Circuit[leg]);
+            leg = (leg + 1) % std::size(XarilFlight::Circuit);
+            timer = 16000;
+        }
+        else if (point == Approach)
+            point = Landing;
+        else if (point == Landing)
+            point = 0;
+    }
+
+    void ReturnHome()
+    {
+        if (returning || finished)
+            return;
+
+        returning = true;
+        targets.DespawnAll();
+        point = Approach;
+        timer = 1;
+    }
+
+    void SpellHit(Unit* caster, SpellInfo const* spell) override
+    {
+        if (spell->Id == 124206 && (caster == me || caster->GetGUID() == passenger))
+            ReturnHome();
+    }
+
+    void Finish(Player* player)
+    {
+        finished = true;
+        targets.DespawnAll();
+        if (player && player->GetVehicleBase() == me)
+            player->ExitVehicle(&home);
+        else if (boarded && player && player->IsAlive() && !player->GetVehicle() &&
+            !player->IsBeingTeleported() && me->IsWithinDistInMap(player, 20.0f))
+            player->CastSpell(player, 45472, true); // Parachute on early manual dismount
+        me->DespawnOrUnsummon(500);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (finished)
+            return;
+
+        Player* player = ObjectAccessor::GetPlayer(*me, passenger);
+        if (!player || !player->IsAlive() || (boarded && player->GetVehicleBase() != me))
+        {
+            Finish(player);
+            return;
+        }
+
+        if (boarded && (!XarilFlight::CanFly(player) || timeLeft <= diff))
+            ReturnHome();
+        timeLeft -= std::min(timeLeft, diff);
+
+        if (!timer)
+            return;
+        if (timer > diff)
+        {
+            timer -= diff;
+            return;
+        }
+        timer = 0;
+
+        if (!point)
+            Finish(player);
+        else if (point == Attack)
+            me->GetMotionMaster()->MovePoint(point, XarilFlight::Circuit[leg], false);
+        else
+        {
+            Position destination = home;
+            if (point != Landing)
+                destination.m_positionZ = 320.0f;
+            me->GetMotionMaster()->MovePoint(point, destination, false);
+        }
+    }
+};
+
+// The three impact spells use TARGET_UNIT_DEST_AREA_ENTRY. Never let a
+// bombing run damage world spawns, players, or another rider's targets.
+class spell_xaril_bombing_run : public SpellScript
+{
+    PrepareSpellScript(spell_xaril_bombing_run);
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        // The impact spells can be cast by the rider on behalf of the vehicle.
+        Unit* caster = GetCaster();
+        Unit* vehicle = caster->ToPlayer() ? caster->GetVehicleBase() : caster;
+        Creature* flyer = vehicle ? vehicle->ToCreature() : nullptr;
+        TempSummon* ride = flyer ? flyer->ToTempSummon() : nullptr;
+        if (!ride || ride->GetEntry() != XarilFlight::Flyer ||
+            (caster != ride && ride->GetSummonerGUID() != caster->GetGUID()))
+        {
+            targets.clear();
+            return;
+        }
+
+        bool reaction = GetSpellInfo()->Id == 128620;
+        targets.remove_if([flyer, reaction](WorldObject* object)
+        {
+            Creature* creature = object->ToCreature();
+            TempSummon* target = creature ? creature->ToTempSummon() : nullptr;
+            return !target || !target->IsAlive() ||
+                target->GetSummonerGUID() != flyer->GetGUID() ||
+                (target->GetEntry() != XarilFlight::Wingguard && target->GetEntry() != XarilFlight::Battletank) ||
+                (reaction && !target->HasAura(126310));
+        });
+    }
+
+    void Register() override
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_xaril_bombing_run::FilterTargets, EFFECT_0, TARGET_UNIT_DEST_AREA_ENTRY);
+    }
+};
+
 void AddSC_dread_wastes()
 {
+    new creature_script<npc_xaril_poisoned_mind>("npc_xaril_poisoned_mind");
+    new creature_script<npc_klaxxi_bombing_run>("npc_klaxxi_bombing_run");
+    new spell_script<spell_xaril_bombing_run>("spell_xaril_bombing_run");
     // Rare Mobs
     new npc_ik_ik_the_nimble();
     new npc_ai_li_skymirror();
