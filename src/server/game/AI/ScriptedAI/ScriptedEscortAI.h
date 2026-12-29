@@ -64,6 +64,7 @@ struct npc_escortAI : public ScriptedAI
         void JustAppeared() override;
         void ReturnToLastPoint();
         void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override;
+        void JustExitedCombat() override;
         void UpdateAI(uint32 diff) override;                   //the "internal" update, calls UpdateEscortAI()
         void MovementInform(uint32, uint32) override;
         
