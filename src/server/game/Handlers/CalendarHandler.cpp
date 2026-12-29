@@ -365,7 +365,7 @@ void WorldSession::HandleCalendarGetCalendar(WorldPacket& /*recvData*/)
         invitesInfoBuffer.WriteByteSeq(guid[5]);
 
         invitesInfoBuffer << uint8(calendarInvite->GetRank());
-        invitesInfoBuffer << uint8((calendarEvent && calendarEvent->IsGuildEvent() && calendarEvent->GetGuildId() == _player->GetGuildId()) ? 1 : 0);
+        invitesInfoBuffer << uint8((calendarEvent && calendarEvent->IsGuildEvent() && calendarEvent->GetGuildId() && calendarEvent->GetGuildId() == _player->GetGuildId()) ? 1 : 0);
     }
 
     data.WriteBits(playerEvents.size(), 19);
@@ -652,9 +652,9 @@ void WorldSession::HandleCalendarAddEvent(WorldPacket& recvData)
 
     if (calendarEvent->IsGuildAnnouncement())
     {
-        // only used for the alert, announcements have no invites
+        // announcements have no invites, only the alert
         CalendarInvite invite(0, calendarEvent->GetEventId(), 0, guid, 946684800, CALENDAR_STATUS_NOT_SIGNED_UP, CALENDAR_RANK_PLAYER, "");
-        sCalendarMgr->AddInvite(calendarEvent, &invite);
+        sCalendarMgr->SendCalendarEventInviteAlert(*calendarEvent, invite);
     }
     else
     {
@@ -860,15 +860,23 @@ void WorldSession::HandleCalendarCopyEvent(WorldPacket& recvData)
     {
         // Ensure that the player has access to the event
         bool isGuildEvent = oldEvent->IsGuildEvent() || oldEvent->IsGuildAnnouncement();
-        if (isGuildEvent ? !oldEvent->GetGuildId() || oldEvent->GetGuildId() != _player->GetGuildId() : oldEvent->GetCreatorGUID() != guid)
+        if (isGuildEvent ? !oldEvent->GetGuildId() || oldEvent->GetGuildId() != _player->GetGuildId() : !sCalendarMgr->CanViewEvent(*oldEvent, _player))
         {
             sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_EVENT_INVALID);
             return;
         }
 
-        if (isGuildEvent && !sCalendarMgr->HasGuildEventRight(oldEvent->GetGuildId(), _player))
+        if (isGuildEvent ? !sCalendarMgr->HasGuildEventRight(oldEvent->GetGuildId(), _player) : !sCalendarMgr->CanEditEvent(*oldEvent, _player))
         {
             sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_PERMISSIONS);
+            return;
+        }
+
+        // the copy always has an invite for its creator
+        if (!oldEvent->IsGuildAnnouncement() && sCalendarMgr->GetEventInvites(eventId).size() >= CALENDAR_MAX_INVITES &&
+            !sCalendarMgr->GetEventInviteForPlayer(eventId, guid))
+        {
+            sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_INVITES_EXCEEDED);
             return;
         }
 
@@ -877,21 +885,42 @@ void WorldSession::HandleCalendarCopyEvent(WorldPacket& recvData)
 
         CalendarEvent* newEvent = new CalendarEvent(*oldEvent, sCalendarMgr->GetFreeEventId(), guid);
         newEvent->SetEventTime(time_t(eventTime));
-        CalendarInviteStore invites = sCalendarMgr->GetEventInvites(eventId);
-
-        // a player who was invited to the old event may ignore the creator now
-        std::set<ObjectGuid> ignoring = GetPlayersIgnoring(guid);
-        for (auto&& itr : invites)
+        if (newEvent->IsGuildAnnouncement())
         {
-            if (itr->GetInviteeGUID() != guid && ignoring.count(itr->GetInviteeGUID()))
-                continue;
+            // announcements have no invites, only the alert
+            CalendarInvite invite(0, newEvent->GetEventId(), 0, guid, 946684800, CALENDAR_STATUS_NOT_SIGNED_UP, CALENDAR_RANK_PLAYER, "");
+            sCalendarMgr->SendCalendarEventInviteAlert(*newEvent, invite);
+        }
+        else
+        {
+            CalendarInviteStore invites = sCalendarMgr->GetEventInvites(eventId);
 
-            CalendarInvite* invite = new CalendarInvite(*itr, sCalendarMgr->GetFreeInviteId(), newEvent->GetEventId(), guid);
-            // guild events have no moderators, but the copy makes the old creator one
-            if (isGuildEvent && invite->GetInviteeGUID() != guid)
-                invite->SetRank(CALENDAR_RANK_PLAYER);
+            // a player who was invited to the old event may ignore the creator now
+            std::set<ObjectGuid> ignoring = GetPlayersIgnoring(guid);
+            for (auto&& itr : invites)
+            {
+                // the creator's invite is added below
+                if (itr->GetInviteeGUID() == guid || ignoring.count(itr->GetInviteeGUID()))
+                    continue;
 
-            sCalendarMgr->AddInvite(newEvent, invite, false);
+                CalendarInvite* invite = new CalendarInvite(*itr, sCalendarMgr->GetFreeInviteId(), newEvent->GetEventId(), guid);
+                // members who signed up themselves stay signed up
+                if (CalendarMgr::IsGuildSignup(*newEvent, *itr))
+                {
+                    invite->SetSenderGUID(itr->GetSenderGUID());
+                    invite->SetStatus(itr->GetStatus());
+                    invite->SetStatusTime(itr->GetStatusTime());
+                }
+
+                // guild events have no moderators, and the old creator has no rights on the copy
+                if (isGuildEvent || itr->GetRank() == CALENDAR_RANK_OWNER)
+                    invite->SetRank(CALENDAR_RANK_PLAYER);
+
+                sCalendarMgr->AddInvite(newEvent, invite, false);
+            }
+
+            // Added last, so that the alert to the guild finds the invites of the other members
+            sCalendarMgr->AddInvite(newEvent, new CalendarInvite(sCalendarMgr->GetFreeInviteId(), newEvent->GetEventId(), guid, guid, 946684800, CALENDAR_STATUS_CONFIRMED, CALENDAR_RANK_OWNER, ""), false);
         }
 
         sCalendarMgr->AddEvent(newEvent, CALENDAR_SENDTYPE_COPY);
@@ -1008,7 +1037,7 @@ void WorldSession::HandleCalendarEventInvite(WorldPacket& recvData)
         }
 
         CalendarInvite* invite = new CalendarInvite(sCalendarMgr->GetFreeInviteId(), eventId, inviteeGuid, playerGuid, 0, CALENDAR_STATUS_INVITED, CALENDAR_RANK_PLAYER, "");
-        sCalendarMgr->AddInvite(calendarEvent, invite, true, player && player->GetGuildId() != calendarEvent->GetGuildId());
+        sCalendarMgr->AddInvite(calendarEvent, invite);
     }
     else
     {
