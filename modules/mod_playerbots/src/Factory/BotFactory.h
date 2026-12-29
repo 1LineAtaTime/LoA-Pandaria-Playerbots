@@ -1,6 +1,8 @@
 #ifndef _PLAYERBOT_BOTFACTORY_H
 #define _PLAYERBOT_BOTFACTORY_H
 
+#include <list>
+
 #include "Player.h"
 #include "PlayerbotAI.h"
 
@@ -40,6 +42,9 @@ public:
     void InitPotions();
     void InitConsumables();
     void CleanupConsumables();
+    /// AC PlayerbotFactory::InitAttunementQuests (Bot/Factory/PlayerbotFactory.cpp:5730): reward the quests of
+    /// AiPlayerbot.AttunementQuests, so the bot can enter the instances that ask for them. Public like AC's: the maintenance command calls it.
+    void InitAttunementQuests();
     /// AC PlayerbotFactory::InitGuild (Bot/Factory/PlayerbotFactory.cpp:4883-4914): join or found a random-bot guild
     /// (PlayerbotGuildMgr) and carry the guild tabard. Public like AC's: RandomPlayerbotMgr::OnBotLoginInternal calls it.
     void InitGuild();
@@ -60,6 +65,8 @@ private:
     static std::vector<uint32> enchantSpellIdCache;
     static std::vector<uint32> enchantGemIdCache;
 
+    /// AC PlayerbotFactory::InitQuests (Bot/Factory/PlayerbotFactory.cpp:3908).
+    void InitQuests(std::list<uint32> const& questMap);
     void Prepare();
     void CancelAuras();
 
