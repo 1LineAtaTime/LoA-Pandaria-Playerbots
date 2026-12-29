@@ -370,6 +370,17 @@ INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type
 (-5530002, 0, 2, 0, 58, 0, 100, 0, 5, 1799313, 0, 0, 0, 11, 7, 0, 1, 'Bloodwarder Protector - On Waypoint Finished - Cast Suicide');
 
 -- =======================================================================================
+-- Quests
+-- =======================================================================================
+-- "Culling the Herd" (https://www.wowhead.com/mop-classic/quest=29667) and "A Most Somber Task"
+-- (https://www.wowhead.com/mop-classic/quest=29669) end at A'dal, here nobody took them. Both are newer than WotLK, AC does not
+-- have them.
+DELETE FROM `creature_questender` WHERE `id` = 18481 AND `quest` IN (29667, 29669);
+INSERT INTO `creature_questender` (`id`, `quest`) VALUES
+(18481, 29667),
+(18481, 29669);
+
+-- =======================================================================================
 -- Boss loot
 -- =======================================================================================
 -- Wowhead's rates.
