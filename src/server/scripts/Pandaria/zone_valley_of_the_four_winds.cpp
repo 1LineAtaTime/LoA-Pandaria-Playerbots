@@ -18,6 +18,7 @@
 #include "ScriptMgr.h"
 #include "CombatAI.h"
 #include "TemporarySummon.h"
+#include "Timer.h"
 #include "Vehicle.h"
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
@@ -362,19 +363,30 @@ public:
 
     static void Start(Player* player)
     {
-        if (player->GetQuestStatus(30051) != QUEST_STATUS_INCOMPLETE)
+        bool const carrying = player->GetQuestStatus(30172) == QUEST_STATUS_INCOMPLETE;
+        if (!carrying && player->GetQuestStatus(30051) != QUEST_STATUS_INCOMPLETE)
             return;
 
+        uint32 const entry = carrying ? 58341 : 58785;
         for (TempSummon* summon : player->GetSummons())
-            if (summon->GetEntry() == 58785 && summon->IsAlive() && summon->IsInMap(player))
+        {
+            if (summon->GetEntry() != entry || !summon->IsAlive() || !summon->IsInMap(player))
+                continue;
+            if (summon->IsWithinDistInMap(player, 80.0f))
                 return;
 
-        player->CastSpell(player, 111635, true);
+            // On a long teleport the old grid can stop updating before
+            // the follower notices the separation. Allow recovery here.
+            summon->DespawnOrUnsummon();
+            break;
+        }
+
+        player->CastSpell(player, carrying ? 110431 : 111635, true);
     }
 
     bool OnQuestAccept(Player* player, Creature*, Quest const* quest) override
     {
-        if (quest->GetQuestId() == 30051)
+        if (quest->GetQuestId() == 30051 || quest->GetQuestId() == 30172)
             Start(player);
         return false;
     }
@@ -386,6 +398,65 @@ public:
     }
 };
 
+// Barreling Along (30172). The carrier is a personal summon, not the
+// gathering version of Mudmug from The Great Water Hunt.
+struct npc_barreling_along_mudmug : public ScriptedAI
+{
+    explicit npc_barreling_along_mudmug(Creature* creature) : ScriptedAI(creature) { }
+
+    uint32 timer = 0;
+    uint32 separatedAt = 0;
+
+    void IsSummonedBy(Unit* owner) override
+    {
+        me->SetReactState(REACT_PASSIVE);
+        me->SetPrivateObjectOwner(owner->GetGUID());
+        me->CastSpell(me, 110429, true);
+        me->Say(57095, owner);
+        me->GetMotionMaster()->MoveFollow(owner, 2.0f, PET_FOLLOW_ANGLE);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (timer > diff)
+        {
+            timer -= diff;
+            return;
+        }
+        timer = 1000;
+
+        Unit* owner = me->ToTempSummon() ? me->ToTempSummon()->GetSummoner() : nullptr;
+        Player* player = owner ? owner->ToPlayer() : nullptr;
+        if (!player || player->GetQuestStatus(30172) != QUEST_STATUS_INCOMPLETE || !me->IsInMap(player))
+        {
+            me->DespawnOrUnsummon();
+            return;
+        }
+
+        // Give the carrier time to catch up after a detour or a slow map tick.
+        if (!me->IsWithinDistInMap(player, 80.0f))
+        {
+            if (!separatedAt)
+                separatedAt = getMSTime();
+            else if (GetMSTimeDiffToNow(separatedAt) >= 30 * IN_MILLISECONDS)
+                me->DespawnOrUnsummon();
+            return;
+        }
+        separatedAt = 0;
+
+        // Objective 251993 is at Halfhill. Chen also spawns at Mudmug's
+        // Place and other stops, so proximity to just any Chen is not enough.
+        if (me->GetMapId() == 870 && me->GetDistance(-199.0f, 486.0f, 187.2f) < 12.0f &&
+            me->IsWithinDistInMap(player, 12.0f) && player->IsAlive())
+        {
+            me->Say(57097, player);
+            player->KilledMonsterCredit(58341);
+            me->DespawnOrUnsummon(3000);
+            timer = 4000;
+        }
+    }
+};
+
 struct npc_gathering_mudmug : public ScriptedAI
 {
     explicit npc_gathering_mudmug(Creature* creature) : ScriptedAI(creature) { }
@@ -393,6 +464,13 @@ struct npc_gathering_mudmug : public ScriptedAI
     uint32 timer = 0;
     ObjectGuid lastPool;
     uint32 barrel = 0;
+    uint32 handoffTime = 60000;
+
+    void OnQuestAccept(Player* player, Quest const* quest) override
+    {
+        if (quest->GetQuestId() == 30172)
+            npc_gilded_fan_mudmug::Start(player);
+    }
 
     void IsSummonedBy(Unit* owner) override
     {
@@ -413,8 +491,21 @@ struct npc_gathering_mudmug : public ScriptedAI
 
         Unit* owner = me->ToTempSummon()->GetSummoner();
         Player* player = owner ? owner->ToPlayer() : nullptr;
-        if (!player || !player->IsActiveQuest(30051) || !me->IsWithinDistInMap(player, 80.0f))
+        if (!player || !me->IsWithinDistInMap(player, 80.0f))
         {
+            me->DespawnOrUnsummon();
+            return;
+        }
+
+        if (!player->IsActiveQuest(30051))
+        {
+            // 58785 also offers the next quest. Let the player read and
+            // accept it after turning in 30051, but do not keep two followers.
+            if (player->GetQuestRewardStatus(30051) && player->GetQuestStatus(30172) == QUEST_STATUS_NONE && handoffTime >= timer)
+            {
+                handoffTime -= timer;
+                return;
+            }
             me->DespawnOrUnsummon();
             return;
         }
@@ -2675,6 +2766,7 @@ void AddSC_valley_of_the_four_winds()
     new spell_gen_gather_muddy_water();
     new spell_gen_gather_muddy_water_aura();
     new npc_gilded_fan_mudmug();
+    new creature_script<npc_barreling_along_mudmug>("npc_barreling_along_mudmug");
     new creature_script<npc_gathering_mudmug>("npc_gathering_mudmug");
     new npc_orange_painted_turnip();
     new spell_vfw_disoriented();
