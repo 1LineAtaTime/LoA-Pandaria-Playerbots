@@ -138,11 +138,16 @@ struct boss_harbinger_skyriss : public BossAI
                 events.ScheduleEvent(EVENT_FEAR, 25000);
                 break;
             case EVENT_DOMINATION:
-                // anybody but the tank
-                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1, 30.0f, true))
+                // never the player he is attacking, as in AzerothCore: that one is not always first in the threat list
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, [this](Unit* unit)
                 {
-                    Talk(SAY_MIND);
+                    return unit->GetTypeId() == TYPEID_PLAYER && unit != me->GetVictim() && me->IsWithinCombatRange(unit, 30.0f);
+                }))
+                {
                     DoCast(target, DUNGEON_MODE<uint32>(SPELL_DOMINATION, SPELL_DOMINATION_H));
+                    // refused for players above level 87: no yell then, as in AzerothCore
+                    if (me->GetCurrentSpell(CURRENT_GENERIC_SPELL))
+                        Talk(SAY_MIND);
                 }
                 events.ScheduleEvent(EVENT_DOMINATION, 30000);
                 break;

@@ -1225,3 +1225,13 @@ INSERT INTO `creature_loot_template` (`entry`,`item`,`ChanceOrQuestChance`,`loot
 -- Killing a boss on heroic saves the group to the instance only with flags_extra 1 (INSTANCE_BIND). AC has it on the
 -- heroic entries of Warden Mellichar (the four bosses already have it); here it was missing.
 UPDATE `creature_template` SET `flags_extra` = `flags_extra` | 1 WHERE `entry` IN (20904);
+
+-- The Horrors were immune to NPCs (512, AC has 64): one that got through to the entrance walked past the Defenders, who could not attack it.
+UPDATE `creature_template` SET `unit_flags` = 64 WHERE `entry` = 20865;
+-- Maximum Security Breakout, the last of A'dal's three quests for this dungeon, was for the Horde only. Wowhead: both sides
+-- (https://www.wowhead.com/mop-classic/quest=29681), like the two before it.
+UPDATE `quest_template` SET `AllowableRaces` = 0 WHERE `ID` = 29681;
+-- Hey There Dalliah, the second one, could not be taken by anybody: only Dalliah and Soccothrates, both hostile, were listed as its givers.
+-- Wowhead: starts at A'dal, offered as soon as the first one is handed in (https://www.wowhead.com/mop-classic/quest=29675).
+DELETE FROM `creature_queststarter` WHERE `id` = 18481 AND `quest` = 29675;
+INSERT INTO `creature_queststarter` (`id`, `quest`) VALUES (18481, 29675);
