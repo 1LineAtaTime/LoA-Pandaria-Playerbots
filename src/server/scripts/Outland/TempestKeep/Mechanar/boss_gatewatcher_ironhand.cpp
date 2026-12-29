@@ -15,121 +15,85 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_Gatewatcher_Ironhand
-SD%Complete: 75
-SDComment:
-SDCategory: Tempest Keep, The Mechanar
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "mechanar.h"
-#include "Random.h"
 
 enum Says
 {
-    SAY_AGGRO                      = 0,
-    SAY_HAMMER                     = 1,
-    SAY_SLAY                       = 2,
-    SAY_DEATH                      = 3,
-    EMOTE_HAMMER                   = 4
+    SAY_AGGRO                       = 0,
+    SAY_HAMMER                      = 1,
+    SAY_SLAY                        = 2,
+    SAY_DEATH                       = 3,
+    EMOTE_HAMMER                    = 4
 };
 
 enum Spells
 {
-    SPELL_SHADOW_POWER             = 35322,
-    H_SPELL_SHADOW_POWER           = 39193,
-    SPELL_HAMMER_PUNCH             = 35326,
-    SPELL_JACKHAMMER               = 35327,
-    H_SPELL_JACKHAMMER             = 39194,
-    SPELL_STREAM_OF_MACHINE_FLUID  = 35311
+    SPELL_SHADOW_POWER              = 35322,
+    SPELL_SHADOW_POWER_H            = 39193,
+    SPELL_JACKHAMMER                = 35327,
+    SPELL_JACKHAMMER_H              = 39194,
+    SPELL_STREAM_OF_MACHINE_FLUID   = 35311
 };
 
 enum Events
 {
-    EVENT_STREAM_OF_MACHINE_FLUID   = 0,
-    EVENT_JACKHAMMER                = 1,
-    EVENT_SHADOW_POWER              = 2
+    EVENT_STREAM_OF_MACHINE_FLUID   = 1,
+    EVENT_JACKHAMMER                = 2,
+    EVENT_SHADOW_POWER              = 3
 };
 
-class boss_gatewatcher_iron_hand : public CreatureScript
+struct boss_gatewatcher_iron_hand : public BossAI
 {
-    public:
-        boss_gatewatcher_iron_hand(): CreatureScript("boss_gatewatcher_iron_hand") { }
+    boss_gatewatcher_iron_hand(Creature* creature) : BossAI(creature, DATA_GATEWATCHER_IRON_HAND) { }
 
-        struct boss_gatewatcher_iron_handAI : public BossAI
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        _JustEngagedWith();
+        events.ScheduleEvent(EVENT_STREAM_OF_MACHINE_FLUID, 15000);
+        events.ScheduleEvent(EVENT_JACKHAMMER, 35000);
+        events.ScheduleEvent(EVENT_SHADOW_POWER, 25000);
+        Talk(SAY_AGGRO);
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
+            Talk(SAY_SLAY);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _JustDied();
+        Talk(SAY_DEATH);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
         {
-            boss_gatewatcher_iron_handAI(Creature* creature) : BossAI(creature, DATA_GATEWATCHER_IRON_HAND) { }
-
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                _JustEngagedWith();
-                events.ScheduleEvent(EVENT_STREAM_OF_MACHINE_FLUID, 55000);
-                events.ScheduleEvent(EVENT_JACKHAMMER, 45000);
+            case EVENT_STREAM_OF_MACHINE_FLUID:
+                DoCastVictim(SPELL_STREAM_OF_MACHINE_FLUID);
+                events.ScheduleEvent(EVENT_STREAM_OF_MACHINE_FLUID, 20000);
+                break;
+            case EVENT_JACKHAMMER:
+                Talk(EMOTE_HAMMER);
+                Talk(SAY_HAMMER);
+                DoCast(me, DUNGEON_MODE<uint32>(SPELL_JACKHAMMER, SPELL_JACKHAMMER_H));
+                events.ScheduleEvent(EVENT_JACKHAMMER, 40000);
+                break;
+            case EVENT_SHADOW_POWER:
+                DoCast(me, DUNGEON_MODE<uint32>(SPELL_SHADOW_POWER, SPELL_SHADOW_POWER_H));
                 events.ScheduleEvent(EVENT_SHADOW_POWER, 25000);
-                Talk(SAY_AGGRO);
-            }
-
-            void KilledUnit(Unit* /*victim*/) override
-            {
-                if (roll_chance_i(50))
-                    Talk(SAY_SLAY);
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                _JustDied();
-                Talk(SAY_DEATH);
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (!UpdateVictim())
-                    return;
-
-                events.Update(diff);
-
-                if (me->HasUnitState(UNIT_STATE_CASTING))
-                    return;
-
-                while (uint32 eventId = events.ExecuteEvent())
-                {
-                    switch (eventId)
-                    {
-                        case EVENT_STREAM_OF_MACHINE_FLUID:
-                            DoCastVictim(SPELL_STREAM_OF_MACHINE_FLUID, true);
-                            events.ScheduleEvent(EVENT_STREAM_OF_MACHINE_FLUID, urand(35000, 50000));
-                            break;
-                        case EVENT_JACKHAMMER:
-                            Talk(EMOTE_HAMMER);
-                            /// @todo expect cast this about 5 times in a row (?), announce it by emote only once
-                            DoCastVictim(SPELL_JACKHAMMER, true);
-                            if (roll_chance_i(50))
-                                Talk(SAY_HAMMER);
-                            events.ScheduleEvent(EVENT_JACKHAMMER, 30000);
-                            break;
-                        case EVENT_SHADOW_POWER:
-                            DoCast(me, SPELL_SHADOW_POWER);
-                            events.ScheduleEvent(EVENT_SHADOW_POWER, urand(20000, 28000));
-                            break;
-                        default:
-                            break;
-                    }
-                }
-
-                DoMeleeAttackIfReady();
-            }
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new boss_gatewatcher_iron_handAI(creature);
+                break;
+            default:
+                break;
         }
+    }
 };
 
 void AddSC_boss_gatewatcher_iron_hand()
 {
-    new boss_gatewatcher_iron_hand();
+    RegisterMechanarCreatureAI(boss_gatewatcher_iron_hand);
 }
-

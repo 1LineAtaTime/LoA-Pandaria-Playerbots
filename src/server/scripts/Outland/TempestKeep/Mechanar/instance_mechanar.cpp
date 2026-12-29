@@ -17,6 +17,8 @@
 
 #include "ScriptMgr.h"
 #include "InstanceScript.h"
+#include "Player.h"
+#include <algorithm>
 #include "mechanar.h"
 
 static std::vector<DoorData> const doorData =
@@ -26,10 +28,28 @@ static std::vector<DoorData> const doorData =
     { GO_DOOR_NETHERMANCER,     DATA_NETHERMANCER_SEPRETHREA,   DOOR_TYPE_ROOM,     BOUNDARY_NONE },
 };
 
+// The bridge to Pathaleon: six waves teleport in, each when the one before it is dead. The first wave and the one behind
+// the corner also wait for a player to come near.
+struct BridgeWave
+{
+    std::vector<uint32> SpawnIds;
+    float TriggerRange;                 // 0: comes as soon as the wave before it is dead
+};
+
+static std::vector<BridgeWave> const bridgeWaves =
+{
+    { { 80720, 80709, 80746, 80712 },   25.0f },
+    { { 80752 },                        0.0f  },    // Tempest-Forge Destroyer
+    { { 80722, 80708, 80745, 80713 },   0.0f  },
+    { { 80723, 80710, 80748, 80715 },   35.0f },
+    { { 80753 },                        0.0f  },    // Tempest-Forge Destroyer
+    { { 80724, 80711, 80716, 80717 },   0.0f  }
+};
+
 class instance_mechanar : public InstanceMapScript
 {
     public:
-        instance_mechanar(): InstanceMapScript("instance_mechanar", 554) { }
+        instance_mechanar(): InstanceMapScript(MechanarScriptName, 554) { }
 
         struct instance_mechanar_InstanceMapScript : public InstanceScript
         {
@@ -37,12 +57,16 @@ class instance_mechanar : public InstanceMapScript
             {
                 SetBossNumber(EncounterCount);
                 LoadDoorData(doorData);
-                cacheGUID = ObjectGuid::Empty;
-                chestAvailable = false;
+                _cacheOpened = false;
+                _bridgeStage = 0;
+                _bridgeTimer = 1000;
             }
 
-            ObjectGuid cacheGUID;
-            bool chestAvailable;
+            void OnCreatureCreate(Creature* creature) override
+            {
+                if (creature->GetEntry() == NPC_PATHALEON_THE_CALCULATOR)
+                    _pathaleonGUID = creature->GetGUID();
+            }
 
             void OnGameObjectCreate(GameObject* gameObject) override
             {
@@ -54,7 +78,25 @@ class instance_mechanar : public InstanceMapScript
                         AddDoor(gameObject, true);
                         break;
                     case GO_CACHE_OF_THE_LEGION:
-                        cacheGUID = gameObject->GetGUID();
+                    case GO_CACHE_OF_THE_LEGION_HEROIC:
+                        _cacheGUID = gameObject->GetGUID();
+                        // loaded again after a gatewatcher died: it is still there unless somebody has opened it
+                        if (!_cacheOpened && (GetBossState(DATA_GATEWATCHER_GYROKILL) == DONE || GetBossState(DATA_GATEWATCHER_IRON_HAND) == DONE))
+                            gameObject->SetRespawnTime(DAY);
+                        break;
+                    default:
+                        break;
+                }
+            }
+
+            void OnGameObjectRemove(GameObject* gameObject) override
+            {
+                switch (gameObject->GetEntry())
+                {
+                    case GO_DOOR_MOARG_1:
+                    case GO_DOOR_MOARG_2:
+                    case GO_DOOR_NETHERMANCER:
+                        AddDoor(gameObject, false);
                         break;
                     default:
                         break;
@@ -68,20 +110,12 @@ class instance_mechanar : public InstanceMapScript
 
                 switch (type)
                 {
-                    case DATA_MECHANOLORD_CAPACITUS:
-                    case DATA_NETHERMANCER_SEPRETHREA:
-                    case DATA_PATHALEON_THE_CALCULATOR:
-                        break;
                     case DATA_GATEWATCHER_GYROKILL:
                     case DATA_GATEWATCHER_IRON_HAND:
                         // 4.0.3 : Require to kill any (not both)
-                        if (!chestAvailable)
-                        {
-                            chestAvailable = true;
-
-                            if (cacheGUID)
-                                DoRespawnGameObject(cacheGUID, DAY);
-                        }
+                        if (state == DONE && !_cacheOpened && _cacheGUID)
+                            DoRespawnGameObject(_cacheGUID, DAY);
+                        break;
                     default:
                         break;
                 }
@@ -89,12 +123,79 @@ class instance_mechanar : public InstanceMapScript
                 return true;
             }
 
+            void SetData(uint32 type, uint32 data) override
+            {
+                if (type == DATA_CACHE_OPENED && data && !_cacheOpened)
+                {
+                    _cacheOpened = true;
+                    SaveToDB();
+                }
+            }
+
+            uint32 GetData(uint32 type) const override
+            {
+                if (type == DATA_BRIDGE_CLEARED)
+                    return _bridgeStage > bridgeWaves.size() ? 1 : 0;
+
+                return 0;
+            }
+
+            void Update(uint32 diff) override
+            {
+                if (_bridgeStage > bridgeWaves.size())
+                    return;
+
+                if (_bridgeTimer > diff)
+                {
+                    _bridgeTimer -= diff;
+                    return;
+                }
+                _bridgeTimer = 1000;
+
+                for (size_t i = _bridgeStage; i < bridgeWaves.size(); ++i)
+                    for (uint32 spawnId : bridgeWaves[i].SpawnIds)
+                        Hide(instance->GetCreatureBySpawnId(spawnId));
+                Hide(instance->GetCreature(_pathaleonGUID));
+
+                if (_bridgeStage && !IsWaveDead(bridgeWaves[_bridgeStage - 1]))
+                    return;
+
+                if (_bridgeStage == bridgeWaves.size())
+                {
+                    Creature* pathaleon = instance->GetCreature(_pathaleonGUID);
+                    if (!pathaleon)
+                        return;
+
+                    ++_bridgeStage;
+                    SaveToDB();
+                    Show(pathaleon);
+                    pathaleon->AI()->DoAction(ACTION_BRIDGE_CLEARED);
+                    return;
+                }
+
+                BridgeWave const& wave = bridgeWaves[_bridgeStage];
+                if (IsWaveDead(wave))
+                {
+                    ++_bridgeStage;
+                    return;
+                }
+
+                if (wave.TriggerRange > 0.0f && !IsPlayerNear(wave))
+                    return;
+
+                if (EngageWave(wave))
+                {
+                    ++_bridgeStage;
+                    SaveToDB();
+                }
+            }
+
             std::string GetSaveData() override
             {
                 OUT_SAVE_INST_DATA;
 
                 std::ostringstream saveStream;
-                saveStream << "M C " << GetBossSaveData();
+                saveStream << "M C " << GetBossSaveData() << uint32(_bridgeStage) << ' ' << uint32(_cacheOpened);
 
                 OUT_SAVE_INST_DATA_COMPLETE;
                 return saveStream.str();
@@ -125,12 +226,94 @@ class instance_mechanar : public InstanceMapScript
                             tmpState = NOT_STARTED;
                         SetBossState(i, EncounterState(tmpState));
                     }
+
+                    // older saves end after the boss states or the bridge
+                    uint32 stage = 0;
+                    if (loadStream >> stage)
+                        _bridgeStage = std::min<uint32>(stage, bridgeWaves.size() + 1);
+
+                    uint32 opened = 0;
+                    if (loadStream >> opened)
+                        _cacheOpened = opened != 0;
                 }
                 else
                     OUT_LOAD_INST_DATA_FAIL;
 
                 OUT_LOAD_INST_DATA_COMPLETE;
             }
+
+        private:
+            void Hide(Creature* creature)
+            {
+                if (!creature || !creature->IsAlive() || creature->HasAura(SPELL_GREATER_INVISIBILITY))
+                    return;
+
+                creature->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+                creature->CastSpell(creature, SPELL_GREATER_INVISIBILITY, true);
+            }
+
+            void Show(Creature* creature)
+            {
+                creature->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+                creature->RemoveAurasDueToSpell(SPELL_GREATER_INVISIBILITY);
+                creature->CastSpell(creature, SPELL_ETHEREAL_TELEPORT, true);
+            }
+
+            bool IsWaveDead(BridgeWave const& wave) const
+            {
+                for (uint32 spawnId : wave.SpawnIds)
+                {
+                    if (Creature* creature = instance->GetCreatureBySpawnId(spawnId))
+                    {
+                        if (creature->IsAlive())
+                            return false;
+                    }
+                    // not in the world: dead if it waits for its respawn, otherwise its part of the map isn't loaded yet
+                    else if (!instance->GetCreatureRespawnTime(spawnId))
+                        return false;
+                }
+
+                return true;
+            }
+
+            bool IsPlayerNear(BridgeWave const& wave) const
+            {
+                Creature* leader = instance->GetCreatureBySpawnId(wave.SpawnIds.front());
+                if (!leader)
+                    return false;
+
+                for (auto&& ref : instance->GetPlayers())
+                    if (Player* player = ref.GetSource())
+                        if (player->IsAlive() && !player->IsGameMaster() && player->IsWithinDistInMap(leader, wave.TriggerRange))
+                            return true;
+
+                return false;
+            }
+
+            bool EngageWave(BridgeWave const& wave)
+            {
+                bool engaged = false;
+                for (uint32 spawnId : wave.SpawnIds)
+                {
+                    Creature* creature = instance->GetCreatureBySpawnId(spawnId);
+                    if (!creature || !creature->IsAlive())
+                        continue;
+
+                    engaged = true;
+                    Show(creature);
+                    creature->AI()->DoZoneInCombat(creature, 250.0f);
+                    if (!_bridgeStage && creature->GetEntry() == NPC_BLOODWARDER_CENTURION)
+                        creature->AI()->Talk(SAY_CENTURION_BRIDGE);
+                }
+
+                return engaged;
+            }
+
+            ObjectGuid _cacheGUID;
+            ObjectGuid _pathaleonGUID;
+            bool _cacheOpened;
+            uint32 _bridgeStage;                // waves that have appeared, one more once Pathaleon has
+            uint32 _bridgeTimer;
         };
 
         InstanceScript* GetInstanceScript(InstanceMap* map) const override
@@ -139,7 +322,22 @@ class instance_mechanar : public InstanceMapScript
         }
 };
 
+// 184465, 184849 - Cache of the Legion
+class go_cache_of_the_legion_mechanar : public GameObjectScript
+{
+public:
+    go_cache_of_the_legion_mechanar() : GameObjectScript("go_cache_of_the_legion_mechanar") { }
+
+    void OnLootStateChanged(GameObject* go, uint32 state, Unit* /*unit*/) override
+    {
+        if (state == GO_ACTIVATED)
+            if (InstanceScript* instance = go->GetInstanceScript())
+                instance->SetData(DATA_CACHE_OPENED, 1);
+    }
+};
+
 void AddSC_instance_mechanar()
 {
     new instance_mechanar();
+    new go_cache_of_the_legion_mechanar();
 }
