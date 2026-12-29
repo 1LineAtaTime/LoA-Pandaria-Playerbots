@@ -3546,22 +3546,17 @@ AuctionHouseBot.Buyer.ChanceFactor = 2
 #
 #    AuctionHouseBot.Buyer.Baseprice.QUALITY
 #       Description: Base sellprices in copper for non priced items for each quality.
-#                    The default values are based on average item prices of each quality.
-#       Defaults:    Gray   3504
-#                    White  5429
-#                    Green  21752
-#                    Blue   36463
-#                    Purple 87124
-#                    Orange 214347
-#                    Yellow 407406
+#                    With a higher value the buyer can pay more for an item than a vendor
+#                    asks for it, and players can make unlimited gold with vendor goods.
+#       Default:     1
 
-AuctionHouseBot.Buyer.Baseprice.Gray = 3504
-AuctionHouseBot.Buyer.Baseprice.White = 5429
-AuctionHouseBot.Buyer.Baseprice.Green = 21752
-AuctionHouseBot.Buyer.Baseprice.Blue = 36463
-AuctionHouseBot.Buyer.Baseprice.Purple = 87124
-AuctionHouseBot.Buyer.Baseprice.Orange = 214347
-AuctionHouseBot.Buyer.Baseprice.Yellow = 407406
+AuctionHouseBot.Buyer.Baseprice.Gray = 1
+AuctionHouseBot.Buyer.Baseprice.White = 1
+AuctionHouseBot.Buyer.Baseprice.Green = 1
+AuctionHouseBot.Buyer.Baseprice.Blue = 1
+AuctionHouseBot.Buyer.Baseprice.Purple = 1
+AuctionHouseBot.Buyer.Baseprice.Orange = 1
+AuctionHouseBot.Buyer.Baseprice.Yellow = 1
 
 #
 #    AuctionHouseBot.Buyer.ChanceMultiplier.QUALITY
