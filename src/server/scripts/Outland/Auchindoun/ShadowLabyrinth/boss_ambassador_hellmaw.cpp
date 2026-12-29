@@ -15,25 +15,17 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_Ambassador_Hellmaw
-SD%Complete: 80
-SDComment: Enrage spell missing/not known
-SDCategory: Auchindoun, Shadow Labyrinth
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
-#include "ScriptedEscortAI.h"
 #include "shadow_labyrinth.h"
 
 enum Yells
 {
-    SAY_INTRO       = 0,
-    SAY_AGGRO       = 1,
-    SAY_HELP        = 2,
-    SAY_SLAY        = 3,
-    SAY_DEATH       = 4
+    SAY_INTRO               = 0,
+    SAY_AGGRO               = 1,
+    SAY_HELP                = 2,
+    SAY_SLAY                = 3,
+    SAY_DEATH               = 4
 };
 
 enum Spells
@@ -46,147 +38,169 @@ enum Spells
 
 enum Events
 {
-    EVENT_CORROSIVE_ACID = 1,
-    EVENT_FEAR,
-    EVENT_BERSERK
+    EVENT_CORROSIVE_ACID    = 1,
+    EVENT_FEAR              = 2,
+    EVENT_BERSERK           = 3
 };
 
-class boss_ambassador_hellmaw : public CreatureScript
+enum HellmawMisc
 {
-    public:
-        boss_ambassador_hellmaw() : CreatureScript("boss_ambassador_hellmaw") { }
+    PATH_START              = 1873100,  // once around the hall
+    PATH_PATROL             = 1873101,  // hall and corridor, over and over
+    PATH_START_LAST_POINT   = 14,
 
-        struct boss_ambassador_hellmawAI : public npc_escortAI
+    SOUND_INTRO             = 9349
+};
+
+// Banished until the Cabal Ritualists around him are dead
+struct boss_ambassador_hellmaw : public BossAI
+{
+    boss_ambassador_hellmaw(Creature* creature) : BossAI(creature, DATA_AMBASSADOR_HELLMAW), _banished(false), _walking(false), _patrolTimer(0) { }
+
+    void Reset() override
+    {
+        _Reset();
+
+        SetBanished(instance->GetData(DATA_CABAL_RITUALISTS) != DONE);
+        if (!_banished)
+            StartWalking();
+    }
+
+    void DoAction(int32 action) override
+    {
+        if (action != ACTION_AMBASSADOR_HELLMAW_INTRO || !_banished)
+            return;
+
+        SetBanished(false);
+        Talk(SAY_INTRO);
+        DoPlaySoundToSet(me, SOUND_INTRO);
+        StartWalking();
+    }
+
+    void MovementInform(uint32 type, uint32 pointId) override
+    {
+        if (type == WAYPOINT_MOTION_TYPE && _walking && !_patrolTimer && !_patrolling && pointId == PATH_START_LAST_POINT)
+            _patrolTimer = 20000;
+    }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (!_banished)
+            BossAI::MoveInLineOfSight(who);
+    }
+
+    void AttackStart(Unit* who) override
+    {
+        if (!_banished)
+            BossAI::AttackStart(who);
+    }
+
+    bool CanAIAttack(Unit const* /*target*/) const override
+    {
+        return !_banished;
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        if (_banished)
+            return;
+
+        BossAI::JustEngagedWith(who);
+        Talk(SAY_AGGRO);
+
+        // AC's timers
+        events.ScheduleEvent(EVENT_CORROSIVE_ACID, urand(23050, 30350));
+        events.ScheduleEvent(EVENT_FEAR, urand(23000, 33000));
+        if (IsHeroic())
+            events.ScheduleEvent(EVENT_BERSERK, 180000);
+    }
+
+    void KilledUnit(Unit* who) override
+    {
+        if (who->GetTypeId() == TYPEID_PLAYER && urand(0, 1))
+            Talk(SAY_SLAY);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _JustDied();
+        Talk(SAY_DEATH);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_patrolTimer && !me->IsInCombat())
         {
-            boss_ambassador_hellmawAI(Creature* creature) : npc_escortAI(creature)
+            if (_patrolTimer <= diff)
             {
-                _instance = creature->GetInstanceScript();
-                _intro = false;
+                _patrolTimer = 0;
+                _patrolling = true;
+                me->GetMotionMaster()->MovePath(PATH_PATROL, true);
             }
-
-            void Reset() override
-            {
-                if (!me->IsAlive())
-                    return;
-
-                _events.Reset();
-                _instance->SetBossState(DATA_AMBASSADOR_HELLMAW, NOT_STARTED);
-
-                _events.ScheduleEvent(EVENT_CORROSIVE_ACID, urand(5000, 10000));
-                _events.ScheduleEvent(EVENT_FEAR, urand(25000, 30000));
-                if (IsHeroic())
-                    _events.ScheduleEvent(EVENT_BERSERK, 180000);
-
-                DoAction(ACTION_AMBASSADOR_HELLMAW_BANISH);
-            }
-
-            void MoveInLineOfSight(Unit* who) override
-            {
-                if (me->HasAura(SPELL_BANISH))
-                    return;
-
-                npc_escortAI::MoveInLineOfSight(who);
-            }
-
-            void WaypointReached(uint32 /*waypointId*/) override
-            {
-            }
-
-            void DoAction(int32 actionId) override
-            {
-                if (actionId == ACTION_AMBASSADOR_HELLMAW_INTRO)
-                    DoIntro();
-                else if (actionId == ACTION_AMBASSADOR_HELLMAW_BANISH)
-                {
-                    if (_instance->GetData(DATA_FEL_OVERSEER) && me->HasAura(SPELL_BANISH))
-                        DoCast(me, SPELL_BANISH, true); // this will not work, because he is immune to banish
-                }
-            }
-
-            void DoIntro()
-            {
-                if (_intro)
-                    return;
-
-                _intro = true;
-
-                if (me->HasAura(SPELL_BANISH))
-                    me->RemoveAurasDueToSpell(SPELL_BANISH);
-
-                Talk(SAY_INTRO);
-                Start(true, false, ObjectGuid::Empty, NULL, false, true);
-            }
-
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                _instance->SetBossState(DATA_AMBASSADOR_HELLMAW, IN_PROGRESS);
-                Talk(SAY_AGGRO);
-            }
-
-            void KilledUnit(Unit* who) override
-            {
-                if (who->GetTypeId() == TYPEID_PLAYER)
-                    Talk(SAY_SLAY);
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                _instance->SetBossState(DATA_AMBASSADOR_HELLMAW, DONE);
-                Talk(SAY_DEATH);
-            }
-
-            void UpdateEscortAI(uint32 const diff) override
-            {
-                if (!UpdateVictim())
-                    return;
-
-                if (me->HasAura(SPELL_BANISH))
-                {
-                    EnterEvadeMode();
-                    return;
-                }
-
-                _events.Update(diff);
-
-                if (me->HasUnitState(UNIT_STATE_CASTING))
-                    return;
-
-                while (uint32 eventId = _events.ExecuteEvent())
-                {
-                    switch (eventId)
-                    {
-                        case EVENT_CORROSIVE_ACID:
-                            DoCastVictim(SPELL_CORROSIVE_ACID);
-                            _events.ScheduleEvent(EVENT_CORROSIVE_ACID, urand(15000, 25000));
-                            break;
-                        case EVENT_FEAR:
-                            DoCastAOE(SPELL_FEAR);
-                            _events.ScheduleEvent(EVENT_FEAR, urand(20000, 35000));
-                            break;
-                        case EVENT_BERSERK:
-                            DoCast(me, SPELL_ENRAGE, true);
-                            break;
-                        default:
-                            break;
-                    }
-                }
-
-                DoMeleeAttackIfReady();
-            }
-
-        private:
-            InstanceScript* _instance;
-            EventMap _events;
-            bool _intro;
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return GetShadowLabyrinthAI<boss_ambassador_hellmawAI>(creature);
+            else
+                _patrolTimer -= diff;
         }
+
+        BossAI::UpdateAI(diff);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_CORROSIVE_ACID:
+                DoCastVictim(SPELL_CORROSIVE_ACID);
+                events.ScheduleEvent(EVENT_CORROSIVE_ACID, urand(23050, 30350));
+                break;
+            case EVENT_FEAR:
+                DoCastAOE(SPELL_FEAR);
+                events.ScheduleEvent(EVENT_FEAR, urand(23000, 33000));
+                break;
+            case EVENT_BERSERK:
+                DoCast(me, SPELL_ENRAGE, true);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private:
+        void SetBanished(bool banished)
+        {
+            _banished = banished;
+
+            // His template is not immune to banish, or his own Banish would fail. Free, he is immune like other bosses.
+            me->ApplySpellImmune(0, IMMUNITY_MECHANIC, MECHANIC_BANISH, !banished);
+
+            if (banished)
+            {
+                me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+                DoCast(me, SPELL_BANISH, true);
+            }
+            else
+            {
+                me->RemoveAurasDueToSpell(SPELL_BANISH);
+                me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+            }
+        }
+
+        void StartWalking()
+        {
+            // He goes on with his path by himself after a wipe
+            if (_walking)
+                return;
+
+            _walking = true;
+            me->GetMotionMaster()->MovePath(PATH_START, false);
+        }
+
+        bool _banished;
+        bool _walking;
+        bool _patrolling = false;
+        uint32 _patrolTimer;
 };
 
 void AddSC_boss_ambassador_hellmaw()
 {
-    new boss_ambassador_hellmaw();
+    RegisterShadowLabyrinthCreatureAI(boss_ambassador_hellmaw);
 }

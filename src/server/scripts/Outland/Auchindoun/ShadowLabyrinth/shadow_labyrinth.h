@@ -18,6 +18,8 @@
 #ifndef SHADOW_LABYRINTH_H_
 #define SHADOW_LABYRINTH_H_
 
+#include "CreatureAIImpl.h"
+
 #define SLScriptName "instance_shadow_labyrinth"
 
 uint32 const EncounterCount = 4;
@@ -31,14 +33,13 @@ enum DataTypes
     DATA_MURMUR                         = 3,
 
     // Additional Data
-    DATA_FEL_OVERSEER                   = 4
+    DATA_CABAL_RITUALISTS               = 4
 };
 
 enum CreatureIds
 {
     NPC_AMBASSADOR_HELLMAW              = 18731,
-    NPC_GRANDMASTER_VORPIL              = 18732,
-    NPC_FEL_OVERSEER                    = 18796
+    NPC_CABAL_RITUALIST                 = 18794
 };
 
 enum GameObjectIds
@@ -49,8 +50,7 @@ enum GameObjectIds
 
 enum Misc
 {
-    ACTION_AMBASSADOR_HELLMAW_INTRO     = 1,
-    ACTION_AMBASSADOR_HELLMAW_BANISH    = 2,
+    ACTION_AMBASSADOR_HELLMAW_INTRO     = 1
 };
 
 template<class AI>
@@ -59,5 +59,6 @@ AI* GetShadowLabyrinthAI(Creature* creature)
     return GetInstanceAI<AI>(creature, SLScriptName);
 }
 
-#endif // SHADOW_LABYRINTH_H_
+#define RegisterShadowLabyrinthCreatureAI(ai_name) RegisterCreatureAIWithFactory(ai_name, GetShadowLabyrinthAI)
 
+#endif // SHADOW_LABYRINTH_H_
