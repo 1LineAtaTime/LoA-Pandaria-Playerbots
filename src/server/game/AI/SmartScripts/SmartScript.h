@@ -245,6 +245,10 @@ class SmartScript
         bool AllowPhaseReset() const { return mAllowPhaseReset; }
         void SetPhaseReset(bool allow) { mAllowPhaseReset = allow; }
 
+        void SortEvents(SmartAIEventList& events);
+        void RaisePriority(SmartScriptHolder& e);
+        void RetryLater(SmartScriptHolder& e, bool ignoreChanceRoll = false);
+
         SmartAIEventList mEvents;
         SmartAIEventList mInstallEvents;
         SmartAIEventList mTimedActionList;
@@ -260,6 +264,8 @@ class SmartScript
         SmartScriptType mScriptType;
         uint32 mEventPhase;
         bool mAllowPhaseReset;
+        uint32 mCurrentPriority = 0;             // next priority RaisePriority hands out, lower runs first
+        bool mEventSortingRequired = false;
 
         uint32 mPathId;
         std::list<SmartScriptHolder> mStoredEvents;   // a list: an action may add a timed event while OnUpdate walks it
