@@ -239,8 +239,8 @@ INSERT INTO `creature_text` (`CreatureID`,`GroupID`,`ID`,`Text`,`Type`,`Language
 -- =======================================================================================
 -- AC's scripts. The second versions of the keepers and dragonkin had none; the others picked one of two random phases, and
 -- only the whelps ever cast Corrupt Medivh.
--- Cast flag 1 on Frost Nova (21136) and Corruption (21139): both NPCs cast one bolt after another, and this core drops a
--- cast that comes up during another one instead of trying again like AC, so these two were never cast.
+-- Cast flag 1 (interrupt) on Frost Nova (21136) and Corruption (21139): both NPCs cast one bolt after another. A spell that comes up
+-- during a cast waits here, but when the cast ends the events run in id order, so the next bolt always went first and these two were never cast.
 DELETE FROM `smart_scripts` WHERE `source_type` = 0 AND `entryorguid` IN (17835, 17839, 17892, 17918, 18994, 18995, 20201, 21104, 21136, 21137, 21138, 21139, 21140, 21148, 21818);
 INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type`,`event_phase_mask`,`event_chance`,`event_flags`,`event_param1`,`event_param2`,`event_param3`,`event_param4`,`event_param5`,`action_type`,`action_param1`,`action_param2`,`action_param3`,`action_param4`,`action_param5`,`action_param6`,`target_type`,`target_param1`,`target_param2`,`target_param3`,`target_param4`,`target_x`,`target_y`,`target_z`,`target_o`,`comment`) VALUES
 (17835, 0, 0, 0, 6, 0, 50, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Infinite Assassin - On Death - Talk'),
