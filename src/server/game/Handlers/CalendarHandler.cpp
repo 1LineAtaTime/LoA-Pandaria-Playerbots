@@ -427,6 +427,8 @@ void WorldSession::HandleCalendarGetCalendar(WorldPacket& /*recvData*/)
 
     data.AppendPackedTime(currTime);                       // zone time
 
+    uint32 const relationTime = 1135753200; // 28.12.2005 07:00, the raid resets below are relative to it
+
     counter = 0;
     std::set<uint32> sentMaps;
     for (auto&& itr : resets)
@@ -439,16 +441,22 @@ void WorldSession::HandleCalendarGetCalendar(WorldPacket& /*recvData*/)
         if (!mapEntry || !mapEntry->IsRaid())
             continue;
 
+        MapDifficulty const* mapDiff = sDBCManager.GetMapDifficultyData(mapId, Difficulty(PAIR32_HIPART(itr.first)));
+        if (!mapDiff)
+            continue;
+
         sentMaps.insert(mapId);
 
+        // The client shows a reset at relationTime + offset + N * period
+        int32 period = InstanceSaveManager::GetResetPeriod(mapDiff);
         data << int32(mapId);
-        data << int32(itr.second - currTime);
-        data << int32(0); // offset => found it different only once
+        data << int32(period);
+        data << int32((itr.second - relationTime) % period);
         counter++;
     }
 
     data.PutBits(resetPos, counter, 20);
-    data << uint32(1135753200); // Constant date, unk (28.12.2005 07:00)
+    data << uint32(relationTime);
     data << uint32(currTime);   // server time
 
     SendPacket(&data);
