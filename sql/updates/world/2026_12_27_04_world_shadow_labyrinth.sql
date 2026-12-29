@@ -305,6 +305,13 @@ DELETE FROM `creature_template_difficulty` WHERE `id` = 18663 AND `difficulty` =
 INSERT INTO `creature_template_difficulty` (`id`,`difficulty`,`health_mod`,`DamageModifier`,`level_min`,`level_max`) VALUES
 (18663, @NORMAL, 1.45, 2, 69, 69);
 
+-- Auras AC has and this map lacked: the Cabal Assassins walk in Stealth (30991; AC's 30982 and 30998 are not in 5.4.8), the Cabal
+-- Cultists have Thrash (8876). A creature_addon row replaces the template's, so the spawns that have one get the aura there too.
+UPDATE `creature_template_addon` SET `auras` = '30991' WHERE `entry` = 18636;
+UPDATE `creature_template_addon` SET `auras` = '8876' WHERE `entry` = 18631;
+UPDATE `creature_addon` SET `auras` = '30991' WHERE `guid` IN (54811, 54812);
+UPDATE `creature_addon` SET `auras` = '8876' WHERE `guid` IN (54816, 54824, 80600, 80601, 80602, 80603, 80604, 80605, 80606, 80607, 80609, 80611, 80613);
+
 -- Blackheart's Incite Chaos is done in his script now (one trigger for each player). Mark of Malice blows up at its last
 -- charge. Murmur's Touch ends in a Shockwave that throws players up: 31705, the spell linked to it, is another spell
 -- in 5.4.8 (a pull), and the server-side spell AC uses does not exist.
