@@ -238,7 +238,9 @@ static std::set<uint32> const& RandomBotQuestItems()
     return items;
 }
 
-// AiPlayerbot.AttunementQuests (AC PlayerbotAIConfig.cpp:240-243), read like RandomBotQuestItems() above: AC's key and default.
+// AiPlayerbot.AttunementQuests (AC PlayerbotAIConfig.cpp:240-243), read like RandomBotQuestItems() above. The default is
+// AC's list plus the quests that Pit of Saron (24499, 24511), Halls of Reflection (24710, 24712) and Shado-Pan Monastery
+// (30752) ask for in access_requirement. AC gives the first four only with its PreQuests option, which is not ported.
 static std::set<uint32> const& AttunementQuests()
 {
     static std::set<uint32> const quests = []
@@ -246,7 +248,8 @@ static std::set<uint32> const& AttunementQuests()
         std::set<uint32> ids;
         std::stringstream ss(sConfigMgr->GetStringDefault("AiPlayerbot.AttunementQuests",
                                                           "10279,10277,10282,10283,10284,10285,10296,10297,10298,"
-                                                          "11481,11482,11488,11490,11492,10901,10888,10445,10985"));
+                                                          "11481,11482,11488,11490,11492,10901,10888,10445,10985,"
+                                                          "24499,24511,24710,24712,30752"));
         std::string token;
         while (std::getline(ss, token, ','))
             if (uint32 id = uint32(atoi(token.c_str())))

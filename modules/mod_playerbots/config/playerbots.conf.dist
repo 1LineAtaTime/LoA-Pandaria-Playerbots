@@ -684,7 +684,15 @@ AiPlayerbot.BotCheats = "food,taxi,raid"
 # - 10445, The Vials of Eternity
 # Black Temple
 # - 10985, A Distraction for Akama
-AiPlayerbot.AttunementQuests = 10279,10277,10282,10283,10284,10285,10296,10297,10298,11481,11482,11488,11490,11492,10901,10888,10445,10985
+# Pit of Saron
+# - 24499, Echoes of Tortured Souls (Alliance)
+# - 24511, Echoes of Tortured Souls (Horde)
+# Halls of Reflection
+# - 24710, Deliverance from the Pit (Alliance)
+# - 24712, Deliverance from the Pit (Horde)
+# Shado-Pan Monastery
+# - 30752, Unbelievable!
+AiPlayerbot.AttunementQuests = 10279,10277,10282,10283,10284,10285,10296,10297,10298,11481,11482,11488,11490,11492,10901,10888,10445,10985,24499,24511,24710,24712,30752
 
 # Min random delay before the 1st follower bot clicks the flight-master (ms)
 AiPlayerbot.BotTaxiDelayMinMs = 350
