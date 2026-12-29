@@ -41,6 +41,7 @@ Copied events should probably have a new owner
 #include "Player.h"
 #include "SocialMgr.h"
 #include "CalendarMgr.h"
+#include "CharacterCache.h"
 #include "ObjectMgr.h"
 #include "ObjectAccessor.h"
 #include "DatabaseEnv.h"
@@ -491,6 +492,34 @@ static bool IsValidCalendarText(std::string& title, std::string& description)
     return utf8length(title) <= CALENDAR_MAX_TITLE_LENGTH && utf8length(description) <= CALENDAR_MAX_DESCRIPTION_LENGTH;
 }
 
+// The statuses a creator or moderator can give to an invited player
+static bool IsAssignableInviteStatus(uint8 status)
+{
+    switch (status)
+    {
+        case CALENDAR_STATUS_ACCEPTED:
+        case CALENDAR_STATUS_DECLINED:
+        case CALENDAR_STATUS_CONFIRMED:
+        case CALENDAR_STATUS_OUT:
+        case CALENDAR_STATUS_STANDBY:
+        case CALENDAR_STATUS_TENTATIVE:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static std::set<ObjectGuid> GetPlayersIgnoring(ObjectGuid guid)
+{
+    std::set<ObjectGuid> ignoring;
+    if (QueryResult result = CharacterDatabase.PQuery("SELECT guid FROM character_social WHERE friend = %u AND flags & %u", guid.GetCounter(), uint32(SOCIAL_FLAG_IGNORED)))
+        do
+            ignoring.insert(ObjectGuid(HighGuid::Player, result->Fetch()[0].GetUInt32()));
+        while (result->NextRow());
+
+    return ignoring;
+}
+
 // Checks the limits on the number of events and the cooldown, and starts the cooldown if the event may be created
 bool WorldSession::CanCreateCalendarEvent(bool isGuildEvent)
 {
@@ -615,16 +644,56 @@ void WorldSession::HandleCalendarAddEvent(WorldPacket& recvData)
 
     if (calendarEvent->IsGuildAnnouncement())
     {
-        CalendarInvite* invite = new CalendarInvite(0, calendarEvent->GetEventId(), 0, guid, 946684800, CALENDAR_STATUS_NOT_SIGNED_UP, CALENDAR_RANK_PLAYER, "");
-        sCalendarMgr->AddInvite(calendarEvent, invite);
+        // only used for the alert, announcements have no invites
+        CalendarInvite invite(0, calendarEvent->GetEventId(), 0, guid, 946684800, CALENDAR_STATUS_NOT_SIGNED_UP, CALENDAR_RANK_PLAYER, "");
+        sCalendarMgr->AddInvite(calendarEvent, &invite);
     }
     else
     {
+        // The client asks about each player before it adds them to the list (see the pre-invite in HandleCalendarEventInvite),
+        // but the list itself can hold anything, so everything is checked again here
+        std::set<ObjectGuid> ignoring = GetPlayersIgnoring(guid);
+        std::set<ObjectGuid> invited;
         for (auto&& itr : calendarInviteList)
         {
-            CalendarInvite* invite = new CalendarInvite(sCalendarMgr->GetFreeInviteId(), calendarEvent->GetEventId(), guid, guid, 946684800, CalendarInviteStatus(itr.Status), CalendarModerationRank(itr.ModerationRank), "");
+            if (!itr.Guid.IsPlayer())
+                continue;
+
+            // some bits of the guid have no meaning for players, without them each character has one guid
+            ObjectGuid inviteeGuid(HighGuid::Player, itr.Guid.GetCounter());
+            CharacterCacheEntry const* invitee = sCharacterCache->GetCharacterCacheByGuid(inviteeGuid);
+            if (!invitee)
+                continue;
+
+            CalendarInviteStatus status = IsAssignableInviteStatus(itr.Status) ? CalendarInviteStatus(itr.Status) : CALENDAR_STATUS_INVITED;
+            CalendarModerationRank rank = CALENDAR_RANK_PLAYER;
+            if (inviteeGuid == guid)
+                rank = CALENDAR_RANK_OWNER;
+            else
+            {
+                Player* player = ObjectAccessor::FindPlayer(inviteeGuid);
+                uint32 team = player ? player->GetTeam() : Player::TeamForRace(invitee->Race);
+                if (team != _player->GetTeam() && !sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_CALENDAR))
+                    continue;
+
+                if (ignoring.count(inviteeGuid))
+                    continue;
+
+                // guild events have no moderators
+                if (itr.ModerationRank == CALENDAR_RANK_MODERATOR && !calendarEvent->IsGuildEvent())
+                    rank = CALENDAR_RANK_MODERATOR;
+            }
+
+            if (!invited.insert(inviteeGuid).second)
+                continue;
+
+            CalendarInvite* invite = new CalendarInvite(sCalendarMgr->GetFreeInviteId(), calendarEvent->GetEventId(), inviteeGuid, guid, 946684800, status, rank, "");
             sCalendarMgr->AddInvite(calendarEvent, invite);
         }
+
+        // a personal event is shown only to invited players, so the creator needs an invite too
+        if (!calendarEvent->IsGuildEvent() && invited.find(guid) == invited.end())
+            sCalendarMgr->AddInvite(calendarEvent, new CalendarInvite(sCalendarMgr->GetFreeInviteId(), calendarEvent->GetEventId(), guid, guid, 946684800, CALENDAR_STATUS_CONFIRMED, CALENDAR_RANK_OWNER, ""));
     }
 
     sCalendarMgr->AddEvent(calendarEvent, CALENDAR_SENDTYPE_ADD);
@@ -713,6 +782,11 @@ void WorldSession::HandleCalendarUpdateEvent(WorldPacket& recvData)
 
         oldEventTime = calendarEvent->GetEventTime();
 
+        // A personal event can't become a guild event or the other way round. The creator's guild is looked up again
+        // on the next start, so changing the flag would get around the guild right.
+        uint32 const guildFlags = CALENDAR_FLAG_GUILD_EVENT | CALENDAR_FLAG_WITHOUT_INVITES;
+        flags = (flags & ~guildFlags) | (calendarEvent->GetFlags() & guildFlags);
+
         calendarEvent->SetType(CalendarEventType(type));
         calendarEvent->SetFlags(flags);
         calendarEvent->SetEventTime(time_t(eventPackedTime));
@@ -793,8 +867,20 @@ void WorldSession::HandleCalendarCopyEvent(WorldPacket& recvData)
         newEvent->SetEventTime(time_t(eventTime));
         CalendarInviteStore invites = sCalendarMgr->GetEventInvites(eventId);
 
+        // a player who was invited to the old event may ignore the creator now
+        std::set<ObjectGuid> ignoring = GetPlayersIgnoring(guid);
         for (auto&& itr : invites)
-            sCalendarMgr->AddInvite(newEvent, new CalendarInvite(*itr, sCalendarMgr->GetFreeInviteId(), newEvent->GetEventId(), guid), false);
+        {
+            if (itr->GetInviteeGUID() != guid && ignoring.count(itr->GetInviteeGUID()))
+                continue;
+
+            CalendarInvite* invite = new CalendarInvite(*itr, sCalendarMgr->GetFreeInviteId(), newEvent->GetEventId(), guid);
+            // guild events have no moderators, but the copy makes the old creator one
+            if (isGuildEvent && invite->GetInviteeGUID() != guid)
+                invite->SetRank(CALENDAR_RANK_PLAYER);
+
+            sCalendarMgr->AddInvite(newEvent, invite, false);
+        }
 
         sCalendarMgr->AddEvent(newEvent, CALENDAR_SENDTYPE_COPY);
     }
@@ -1121,18 +1207,10 @@ void WorldSession::HandleCalendarEventStatus(WorldPacket& recvData)
 
         if (CalendarInvite* invite = sCalendarMgr->GetEventInvite(eventId, inviteId))
         {
-            switch (status)
+            if (!IsAssignableInviteStatus(status))
             {
-                case CALENDAR_STATUS_ACCEPTED:
-                case CALENDAR_STATUS_DECLINED:
-                case CALENDAR_STATUS_CONFIRMED:
-                case CALENDAR_STATUS_OUT:
-                case CALENDAR_STATUS_STANDBY:
-                case CALENDAR_STATUS_TENTATIVE:
-                    break;
-                default:
-                    sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_INTERNAL);
-                    return;
+                sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_INTERNAL);
+                return;
             }
 
             invite->SetStatus(CalendarInviteStatus(status));
