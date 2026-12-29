@@ -947,6 +947,88 @@ struct npc_tomb_guardian : public ScriptedAI
     }
 };
 
+// Cleansing the Mere (30828). Gorai at the shore handles The Ritual.
+// The quest ender and the giver of The Fall of Shai Hu are the same
+// personal companion, including the interval between the two quests.
+namespace InkgillMere
+{
+    constexpr float FollowRange = 100.0f;
+
+    bool NeedsCompanion(Player* player)
+    {
+        return player && player->HasAura(119701) && player->GetQuestStatus(30855) == QUEST_STATUS_NONE &&
+            (player->IsActiveQuest(30828) || player->GetQuestRewardStatus(30828));
+    }
+}
+
+class spell_blessing_of_the_inkgill : public AuraScript
+{
+    PrepareAuraScript(spell_blessing_of_the_inkgill);
+
+    void CheckCompanion(AuraEffect const* effect)
+    {
+        // The blessing ticks every 250 ms. Check on the first tick and
+        // every two seconds thereafter, also covering login and re-entry.
+        if (effect->GetTickNumber() % 8 != 1)
+            return;
+
+        Player* player = GetTarget()->ToPlayer();
+        if (!InkgillMere::NeedsCompanion(player) || !player->IsAlive())
+            return;
+
+        for (TempSummon* summon : player->GetSummons())
+        {
+            if (summon->GetEntry() != 61065 || !summon->IsAlive() || !summon->IsInMap(player))
+                continue;
+
+            // A distant grid can stop updating Gorai before his own AI sees
+            // the player leave. Retire him here and resummon on the next check.
+            if (!summon->IsWithinDistInMap(player, InkgillMere::FollowRange))
+                summon->DespawnOrUnsummon();
+            return;
+        }
+
+        player->CastSpell(player, 119891, true); // Summon Lawspeaker (Area Version)
+    }
+
+    void Register() override
+    {
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_blessing_of_the_inkgill::CheckCompanion, EFFECT_1, SPELL_AURA_PERIODIC_DUMMY);
+    }
+};
+
+struct npc_inkgill_gorai : public ScriptedAI
+{
+    explicit npc_inkgill_gorai(Creature* creature) : ScriptedAI(creature) { }
+
+    uint32 timer = 1000;
+
+    void IsSummonedBy(Unit* owner) override
+    {
+        me->SetPrivateObjectOwner(owner->GetGUID());
+        me->SetReactState(REACT_PASSIVE);
+        me->SetWaterWalking(true);
+        me->GetMotionMaster()->MoveFollow(owner, 2.0f, PET_FOLLOW_ANGLE);
+        if (Player* player = owner->ToPlayer())
+            if (player->GetQuestStatus(30828) == QUEST_STATUS_INCOMPLETE)
+                me->Say(61013, player);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (timer > diff)
+        {
+            timer -= diff;
+            return;
+        }
+        timer = 1000;
+
+        Unit* owner = me->ToTempSummon() ? me->ToTempSummon()->GetSummoner() : nullptr;
+        if (!owner || !InkgillMere::NeedsCompanion(owner->ToPlayer()) || !me->IsWithinDistInMap(owner, InkgillMere::FollowRange))
+            me->DespawnOrUnsummon();
+    }
+};
+
 class npc_waterspeaker_gorai : public CreatureScript
 {
     public:
@@ -2979,6 +3061,8 @@ void AddSC_kun_lai_summit()
     new npc_holed_up_survivor();
     new creature_script<npc_holed_up_follower>("npc_holed_up_follower");
     new npc_waterspeaker_gorai();
+    new aura_script<spell_blessing_of_the_inkgill>("spell_blessing_of_the_inkgill");
+    new creature_script<npc_inkgill_gorai>("npc_inkgill_gorai");
     new creature_script<npc_ordo_overseer>("npc_ordo_overseer");
     new go_yaungol_banner();
     new creature_script<npc_explosives_barrel>("npc_explosives_barrel");
