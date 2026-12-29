@@ -15,6 +15,9 @@ DELETE FROM `creature` WHERE `guid` IN (100584, 100593) AND `id` IN (24848, 2468
 -- Selin summons his five Fel Crystals himself, AC has none as spawns: these copies stood beside them, and nobody could use or kill them.
 DELETE FROM `creature_addon` WHERE `guid` BETWEEN 100532 AND 100536;
 DELETE FROM `creature` WHERE `guid` BETWEEN 100532 AND 100536 AND `id` = 24722;
+-- Selin's door to Vexallus (187979) was in a block of objects tied to the Midsummer Fire Festival, so for the rest of the year it was not there
+-- and nobody had to kill him. AC has no event on it.
+DELETE FROM `game_event_gameobject` WHERE `guid` = 43439 AND `eventEntry` = 1;
 -- One Bruiser too many beside the Skulker 57803, and Wretched of the wrong kind: each pack has two Skulkers, two or three
 -- Bruisers and two Husks. There were no Husks at all.
 DELETE FROM `creature_addon` WHERE `guid` = 100522;
