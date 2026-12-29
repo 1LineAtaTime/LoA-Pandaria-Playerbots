@@ -606,7 +606,7 @@ void WorldSession::HandleCalendarAddEvent(WorldPacket& recvData)
     std::string title = recvData.ReadString(titleLength);
     std::string description = recvData.ReadString(descriptionLength);
 
-    if (!IsValidCalendarText(title, description))
+    if (type > CALENDAR_TYPE_HEROIC || !IsValidCalendarText(title, description))
     {
         sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_INTERNAL);
         return;
@@ -683,6 +683,10 @@ void WorldSession::HandleCalendarAddEvent(WorldPacket& recvData)
                 if (itr.ModerationRank == CALENDAR_RANK_MODERATOR && !calendarEvent->IsGuildEvent())
                     rank = CALENDAR_RANK_MODERATOR;
             }
+
+            // the creator of a personal event always gets an invite, so one place is kept for them
+            if (!calendarEvent->IsGuildEvent() && inviteeGuid != guid && invited.size() - invited.count(guid) >= CALENDAR_MAX_INVITES - 1)
+                continue;
 
             if (!invited.insert(inviteeGuid).second)
                 continue;
@@ -766,7 +770,7 @@ void WorldSession::HandleCalendarUpdateEvent(WorldPacket& recvData)
         description.c_str(), type, maxInvites, dungeonId,
         eventPackedTime, flags);
 
-    if (!IsValidCalendarText(title, description))
+    if (type > CALENDAR_TYPE_HEROIC || !IsValidCalendarText(title, description))
     {
         sCalendarMgr->SendCalendarCommandResult(guid, CALENDAR_ERROR_INTERNAL);
         return;
