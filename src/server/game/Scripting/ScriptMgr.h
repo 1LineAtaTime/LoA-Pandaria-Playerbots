@@ -845,6 +845,7 @@ public:
     virtual void OnPlayerbotPacketSent(Player* /*player*/, WorldPacket const* /*packet*/) { }
     virtual void OnPlayerbotUpdate(uint32 /*diff*/) { }
     virtual void OnPlayerbotUpdateSessions(Player* /*player*/) { }
+    virtual void OnPlayerbotOwnerLogin(ObjectGuid /*guid*/, CharacterDatabaseTransaction /*handoff*/) { }
     virtual void OnPlayerbotLogout(Player* /*player*/) { }
     virtual void OnPlayerbotLogoutBots() { }
 };
@@ -1313,6 +1314,7 @@ public: /* PlayerbotScript */
     void OnPlayerbotPacketSent(Player* player, WorldPacket const* packet);
     void OnPlayerbotUpdate(uint32 diff);
     void OnPlayerbotUpdateSessions(Player* player);
+    void OnPlayerbotOwnerLogin(ObjectGuid guid, CharacterDatabaseTransaction handoff);
     void OnPlayerbotLogout(Player* player);
     void OnPlayerbotLogoutBots();
 

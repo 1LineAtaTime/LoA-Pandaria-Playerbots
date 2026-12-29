@@ -48,6 +48,13 @@ void ScriptMgr::OnPlayerbotUpdateSessions(Player* player)
             script->OnPlayerbotUpdateSessions(player);
         });
 }
+void ScriptMgr::OnPlayerbotOwnerLogin(ObjectGuid guid, CharacterDatabaseTransaction handoff)
+{
+    ExecuteScript<PlayerbotScript>([&](PlayerbotScript* script)
+        {
+            script->OnPlayerbotOwnerLogin(guid, handoff);
+        });
+}
 void ScriptMgr::OnPlayerbotLogout(Player* player)
 {
     ExecuteScript<PlayerbotScript>([&](PlayerbotScript* script)

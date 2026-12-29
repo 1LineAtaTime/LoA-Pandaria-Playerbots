@@ -34,7 +34,7 @@ public:
     void AddPlayerBot(ObjectGuid guid, uint32 masterAccountId);
     void HandlePlayerBotLoginCallback(PlayerbotLoginQueryHolder const& holder);
 
-    void LogoutPlayerBot(ObjectGuid guid);
+    void LogoutPlayerBot(ObjectGuid guid, CharacterDatabaseTransaction handoff = nullptr);
     void DisablePlayerBot(ObjectGuid guid);
     Player* GetPlayerBot(ObjectGuid guid) const;
     Player* GetPlayerBot(ObjectGuid::LowType lowGuid) const;

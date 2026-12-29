@@ -11,6 +11,7 @@
 #include "cs_playerbots.h"
 #include "Group.h"
 #include "Log.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "World.h"
@@ -200,6 +201,31 @@ public:
         if (player)
             if (PlayerbotMgr* playerbotMgr = GET_PLAYERBOT_MGR(player))
                 playerbotMgr->UpdateSessions();
+    }
+
+    // AC mod-playerbots PlayerbotsSecureLogin: return an online alt to its
+    // owner through the holder which owns the bot session, never a self-bot.
+    void OnPlayerbotOwnerLogin(ObjectGuid guid, CharacterDatabaseTransaction handoff) override
+    {
+        Player* bot = ObjectAccessor::FindConnectedPlayer(guid);
+        if (!bot || !bot->GetSession() || !bot->GetSession()->IsBot())
+            return;
+
+        auto botAI = GET_PLAYERBOT_AI(bot);
+        if (!botAI || botAI->IsRealPlayer())
+            return;
+
+        botAI->DetachDisconnectedMaster();
+        if (Player* master = botAI->GetMaster())
+            if (PlayerbotMgr* mgr = GET_PLAYERBOT_MGR(master))
+                if (mgr->GetPlayerBot(guid) == bot)
+                {
+                    mgr->LogoutPlayerBot(guid, handoff);
+                    return;
+                }
+
+        if (sRandomPlayerbotMgr->GetPlayerBot(guid) == bot)
+            sRandomPlayerbotMgr->LogoutPlayerBot(guid, handoff);
     }
 
     void OnPlayerbotLogout(Player* player) override
