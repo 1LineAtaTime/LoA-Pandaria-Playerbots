@@ -19,7 +19,6 @@
 #include "ArenaTeam.h"
 #include "Battleground.h"
 #include "BattlePayMgr.h"
-#include "CalendarMgr.h"
 #include "CharacterCache.h"
 #include "Chat.h"
 #include "Common.h"
@@ -871,7 +870,6 @@ void WorldSession::HandleCharDeleteOpcode(WorldPacket& recvData)
     }
 
     //sGuildFinderMgr->RemoveAllMembershipRequestsFromPlayer(guid);
-    sCalendarMgr->RemoveAllPlayerEventsAndInvites(guid);
     Player::DeleteFromDB(guid, accountId);
 
     WorldPacket data(SMSG_CHAR_DELETE, 1);

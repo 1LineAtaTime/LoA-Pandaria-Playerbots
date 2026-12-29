@@ -26,6 +26,7 @@
 #include "Battleground.h"
 #include "BattlegroundMgr.h"
 #include "BattlePetMgr.h"
+#include "CalendarMgr.h"
 #include "CellImpl.h"
 #include "Channel.h"
 #include "ChannelMgr.h"
@@ -4699,6 +4700,9 @@ void Player::DeleteFromDB(ObjectGuid playerguid, uint32 accountId, bool updateRe
         if (nameData->m_level < charDelete_minLvl)
             charDelete_method = CHAR_DELETE_REMOVE;
     }
+
+    // before the guild is left, that would send mails about the removed guild events
+    sCalendarMgr->RemoveAllPlayerEventsAndInvites(playerguid);
 
     if (uint32 guildId = GetGuildIdFromDB(playerguid))
         if (Guild* guild = sGuildMgr->GetGuildById(guildId))

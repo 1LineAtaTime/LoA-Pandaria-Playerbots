@@ -28,6 +28,7 @@
 #include "BattlegroundMgr.h"
 #include "BigNumber.h"
 #include "CellImpl.h"
+#include "CharacterCache.h"
 #include "CharacterPackets.h"
 #include "Chat.h"
 #include "CinematicMgr.h"
@@ -2764,6 +2765,8 @@ void WorldSession::HandleSelectFactionOpcode(WorldPacket& recvPacket)
         _player->LearnSpell(668, false); // Language Common
         _player->LearnSpell(108127, false); // Language Pandaren
     }
+
+    sCharacterCache->UpdateCharacterData(_player->GetGUID(), _player->GetName(), {}, _player->GetRace());
 
     _player->SendMovieStart(116);
 }

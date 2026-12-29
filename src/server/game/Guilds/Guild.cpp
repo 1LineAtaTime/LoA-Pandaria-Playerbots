@@ -2252,8 +2252,6 @@ void Guild::HandleLeaveMember(WorldSession* session)
         SendCommandResult(session, GUILD_COMMAND_QUIT, ERR_GUILD_COMMAND_SUCCESS, m_name);
     }
 
-    sCalendarMgr->RemovePlayerGuildEventsAndSignups(player->GetGUID(), GetId());
-
     if (disband)
         delete this;
 }
@@ -3428,6 +3426,10 @@ void Guild::DeleteMember(ObjectGuid guid, bool isDisbanding, bool isKicked, bool
     }
 
     DeleteMemberFromDB(lowguid);
+
+    // here and not only when a member leaves: guild events of a kicked player would move to the player's next guild
+    sCalendarMgr->RemovePlayerGuildEventsAndSignups(guid, GetId());
+
     if (!isDisbanding)
         UpdateAccountsNumber();
 }
