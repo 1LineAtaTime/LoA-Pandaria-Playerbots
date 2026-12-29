@@ -15,15 +15,9 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_Talon_King_Ikiss
-SD%Complete: 80
-SDComment: Heroic supported. Some details missing, but most are spell related.
-SDCategory: Auchindoun, Sethekk Halls
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "SpellScript.h"
 #include "sethekk_halls.h"
 
 enum Says
@@ -41,171 +35,172 @@ enum Spells
     SPELL_BLINK_TELEPORT        = 38203,
     SPELL_MANA_SHIELD           = 38151,
     SPELL_ARCANE_BUBBLE         = 9438,
-    H_SPELL_SLOW                = 35032,
+    SPELL_SLOW_H                = 35032,
     SPELL_POLYMORPH             = 38245,
-    H_SPELL_POLYMORPH           = 43309,
+    SPELL_POLYMORPH_H           = 43309,
     SPELL_ARCANE_VOLLEY         = 35059,
-    H_SPELL_ARCANE_VOLLEY       = 40424,
+    SPELL_ARCANE_VOLLEY_H       = 40424,
     SPELL_ARCANE_EXPLOSION      = 38197,
-    H_SPELL_ARCANE_EXPLOSION    = 40425
+    SPELL_ARCANE_EXPLOSION_H    = 40425
 };
 
-class boss_talon_king_ikiss : public CreatureScript
+enum Events
 {
-public:
-    boss_talon_king_ikiss() : CreatureScript("boss_talon_king_ikiss") { }
+    EVENT_ARCANE_VOLLEY         = 1,
+    EVENT_POLYMORPH             = 2,
+    EVENT_SLOW                  = 3,
+    EVENT_BLINK                 = 4,
+    EVENT_ARCANE_EXPLOSION      = 5,
+    EVENT_RESUME                = 6,
+    EVENT_MANA_SHIELD           = 7
+};
 
-    struct boss_talon_king_ikissAI : public BossAI
+// He blinks to somebody and blows up at each of these
+uint8 const BlinkHealthPct[] = { 80, 50, 25 };
+uint8 const ManaShieldHealthPct = 20;
+
+struct boss_talon_king_ikiss : public BossAI
+{
+    boss_talon_king_ikiss(Creature* creature) : BossAI(creature, DATA_TALON_KING_IKISS), _intro(false), _manaShield(false), _blinkStage(0) { }
+
+    void Reset() override
     {
-        boss_talon_king_ikissAI(Creature* creature) : BossAI(creature, DATA_TALON_KING_IKISS) { }
+        _Reset();
+        me->SetReactState(REACT_AGGRESSIVE);
+        _manaShield = false;
+        _blinkStage = 0;
+    }
 
-        void Reset() override
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (!_intro && who->GetTypeId() == TYPEID_PLAYER && me->IsWithinDistInMap(who, 100.0f))
         {
-            _Reset();
-            ArcaneVolley_Timer = 5000;
-            Sheep_Timer = 8000;
-            Blink_Timer = 35000;
-            Slow_Timer = 15000+rand()%15000;
-            Blink = false;
-            Intro = false;
-            ManaShield = false;
+            _intro = true;
+            Talk(SAY_INTRO);
         }
 
-        void MoveInLineOfSight(Unit* who) override
+        BossAI::MoveInLineOfSight(who);
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        BossAI::JustEngagedWith(who);
+        Talk(SAY_AGGRO);
+
+        // AC's timers
+        events.ScheduleEvent(EVENT_ARCANE_VOLLEY, 5000);
+        events.ScheduleEvent(EVENT_POLYMORPH, 8000);
+        if (IsHeroic())
+            events.ScheduleEvent(EVENT_SLOW, urand(15000, 25000));
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        while (_blinkStage < std::size(BlinkHealthPct) && me->HealthBelowPctDamaged(BlinkHealthPct[_blinkStage], damage))
         {
-            if (!me->GetVictim() && me->CanCreatureAttack(who))
-            {
-                if (!Intro && me->IsWithinDistInMap(who, 100))
+            ++_blinkStage;
+            events.RescheduleEvent(EVENT_BLINK, 1);
+        }
+
+        if (!_manaShield && me->HealthBelowPctDamaged(ManaShieldHealthPct, damage))
+        {
+            _manaShield = true;
+            events.ScheduleEvent(EVENT_MANA_SHIELD, 1);
+        }
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _JustDied();
+        Talk(SAY_DEATH);
+    }
+
+    void KilledUnit(Unit* who) override
+    {
+        if (who->GetTypeId() == TYPEID_PLAYER && urand(0, 1))
+            Talk(SAY_SLAY);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_ARCANE_VOLLEY:
+                DoCast(me, DUNGEON_MODE<uint32>(SPELL_ARCANE_VOLLEY, SPELL_ARCANE_VOLLEY_H));
+                events.ScheduleEvent(EVENT_ARCANE_VOLLEY, urand(7000, 12000));
+                break;
+            case EVENT_POLYMORPH:
+                // anybody but the tank
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, [this](Unit* unit)
                 {
-                    Intro = true;
-                    Talk(SAY_INTRO);
-                }
-
-                if (!me->CanFly() && me->GetDistanceZ(who) > CREATURE_Z_ATTACK_RANGE)
-                    return;
-
-                float attackRadius = me->GetAttackDistance(who);
-                if (me->IsWithinDistInMap(who, attackRadius) && me->IsWithinLOSInMap(who))
-                {
-                    //who->RemoveSpellsCausingAura(SPELL_AURA_MOD_STEALTH);
-                    AttackStart(who);
-                }
-            }
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            _JustEngagedWith();
-            Talk(SAY_AGGRO);
-        }
-
-        void JustDied(Unit* /*killer*/) override
-        {
-            _JustDied();
-            Talk(SAY_DEATH);
-        }
-
-        void KilledUnit(Unit* who) override
-        {
-            if (who->GetTypeId() == TYPEID_PLAYER)
-                Talk(SAY_SLAY);
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            if (Blink)
-            {
-                DoCast(me, SPELL_ARCANE_EXPLOSION);
+                    return unit && unit->GetTypeId() == TYPEID_PLAYER && unit != me->GetVictim();
+                }))
+                    DoCast(target, DUNGEON_MODE<uint32>(SPELL_POLYMORPH, SPELL_POLYMORPH_H));
+                events.ScheduleEvent(EVENT_POLYMORPH, urand(15000, 17500));
+                break;
+            case EVENT_SLOW:
+                DoCast(me, SPELL_SLOW_H);
+                events.ScheduleEvent(EVENT_SLOW, urand(15000, 30000));
+                break;
+            case EVENT_BLINK:
+                // He stops attacking, blinks to a random player, shields himself and starts the big explosion a
+                // second later: run or stand behind a pillar.
+                me->InterruptNonMeleeSpells(false);
+                me->SetReactState(REACT_PASSIVE);
+                me->AttackStop();
+                DoCast(me, SPELL_BLINK);
                 DoCast(me, SPELL_ARCANE_BUBBLE, true);
-                Blink = false;
-            }
-
-            if (ArcaneVolley_Timer <= diff)
-            {
-                DoCast(me, SPELL_ARCANE_VOLLEY);
-                ArcaneVolley_Timer = 7000+rand()%5000;
-            } else ArcaneVolley_Timer -= diff;
-
-            if (Sheep_Timer <= diff)
-            {
-                Unit* target;
-
-                //second top aggro target in normal, random target in heroic correct?
-                if (IsHeroic())
-                    target = SelectTarget(SELECT_TARGET_RANDOM, 0);
-                else
-                    target = SelectTarget(SELECT_TARGET_TOPAGGRO, 1);
-
-                if (target)
-                    DoCast(target, SPELL_POLYMORPH);
-                Sheep_Timer = 15000+rand()%2500;
-            } else Sheep_Timer -= diff;
-
-            //may not be correct time to cast
-            if (!ManaShield && HealthBelowPct(20))
-            {
-                DoCast(me, SPELL_MANA_SHIELD);
-                ManaShield = true;
-            }
-
-            if (IsHeroic())
-            {
-                if (Slow_Timer <= diff)
-                {
-                    DoCast(me, H_SPELL_SLOW);
-                    Slow_Timer = 15000+rand()%25000;
-                } else Slow_Timer -= diff;
-            }
-
-            if (Blink_Timer <= diff)
-            {
                 Talk(EMOTE_ARCANE_EXP);
-
-                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                {
-                    if (me->IsNonMeleeSpellCasted(false))
-                        me->InterruptNonMeleeSpells(false);
-
-                    //Spell doesn't work, but we use for visual effect at least
-                    DoCast(target, SPELL_BLINK);
-
-                    float X = target->GetPositionX();
-                    float Y = target->GetPositionY();
-                    float Z = target->GetPositionZ();
-
-                    DoTeleportTo(X, Y, Z);
-
-                    DoCast(target, SPELL_BLINK_TELEPORT);
-                    Blink = true;
-                }
-                Blink_Timer = 35000+rand()%5000;
-            } else Blink_Timer -= diff;
-
-            if (!Blink)
-                DoMeleeAttackIfReady();
+                events.RescheduleEvent(EVENT_ARCANE_EXPLOSION, 1000);
+                events.RescheduleEvent(EVENT_RESUME, 7000);
+                break;
+            case EVENT_ARCANE_EXPLOSION:
+                DoCast(me, DUNGEON_MODE<uint32>(SPELL_ARCANE_EXPLOSION, SPELL_ARCANE_EXPLOSION_H));
+                break;
+            case EVENT_RESUME:
+                me->SetReactState(REACT_AGGRESSIVE);
+                me->GetThreatManager().ResetAllThreat();
+                break;
+            case EVENT_MANA_SHIELD:
+                DoCast(me, SPELL_MANA_SHIELD);
+                break;
+            default:
+                break;
         }
+    }
 
-        private:
-            uint32 ArcaneVolley_Timer;
-            uint32 Sheep_Timer;
-            uint32 Blink_Timer;
-            uint32 Slow_Timer;
+    private:
+        bool _intro;
+        bool _manaShield;
+        uint8 _blinkStage;
+};
 
-            bool ManaShield;
-            bool Blink;
-            bool Intro;
-    };
+// 38194 - Blink: one of the players he can reach, then he teleports to that player
+class spell_talon_king_ikiss_blink : public SpellScript
+{
+    PrepareSpellScript(spell_talon_king_ikiss_blink);
 
-    CreatureAI* GetAI(Creature* creature) const override
+    void FilterTargets(std::list<WorldObject*>& targets)
     {
-        return GetSethekkHallsAI<boss_talon_king_ikissAI>(creature);
+        if (targets.size() > 1)
+            Trinity::Containers::RandomResizeList(targets, 1);
+    }
+
+    void HandleDummy(SpellEffIndex /*effIndex*/)
+    {
+        if (Unit* target = GetHitUnit())
+            GetCaster()->CastSpell(target, SPELL_BLINK_TELEPORT, true);
+    }
+
+    void Register() override
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_talon_king_ikiss_blink::FilterTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ENEMY);
+        OnEffectHitTarget += SpellEffectFn(spell_talon_king_ikiss_blink::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
     }
 };
 
 void AddSC_boss_talon_king_ikiss()
 {
-    new boss_talon_king_ikiss();
+    RegisterSethekkHallsCreatureAI(boss_talon_king_ikiss);
+    new spell_script<spell_talon_king_ikiss_blink>("spell_talon_king_ikiss_blink");
 }

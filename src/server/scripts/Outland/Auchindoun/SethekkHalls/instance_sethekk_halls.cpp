@@ -37,21 +37,33 @@ class instance_sethekk_halls : public InstanceMapScript
                 LoadDoorData(doorData);
             }
 
-            void OnCreatureCreate(Creature* creature) override
+            void OnGameObjectCreate(GameObject* go) override
             {
-                if (creature->GetEntry() == NPC_ANZU)
+                switch (go->GetEntry())
                 {
-                    if (GetBossState(DATA_ANZU) == DONE)
-                        creature->DisappearAndDie();
-                    else
-                        SetBossState(DATA_ANZU, IN_PROGRESS);
+                    case GO_KINGS_SQUARE_GATE:
+                        AddDoor(go, true);
+                        break;
+                    case GO_TALON_KINGS_COFFER:
+                        _cofferGUID = go->GetGUID();
+                        if (GetBossState(DATA_TALON_KING_IKISS) == DONE)
+                            UnlockCoffer(go);
+                        break;
+                    default:
+                        break;
                 }
             }
 
-            void OnGameObjectCreate(GameObject* go) override
+            bool SetBossState(uint32 id, EncounterState state) override
             {
-                if (go->GetEntry() == GO_KINGS_SQUARE_GATE)
-                    AddDoor(go, true);
+                if (!InstanceScript::SetBossState(id, state))
+                    return false;
+
+                if (id == DATA_TALON_KING_IKISS && state == DONE)
+                    if (GameObject* coffer = instance->GetGameObject(_cofferGUID))
+                        UnlockCoffer(coffer);
+
+                return true;
             }
 
             std::string GetSaveData() override
@@ -96,6 +108,15 @@ class instance_sethekk_halls : public InstanceMapScript
 
                 OUT_LOAD_INST_DATA_COMPLETE;
             }
+
+        private:
+            // The Talon King's Coffer can't be used until he is dead
+            void UnlockCoffer(GameObject* coffer)
+            {
+                coffer->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE | GO_FLAG_INTERACT_COND);
+            }
+
+            ObjectGuid _cofferGUID;
         };
 
         InstanceScript* GetInstanceScript(InstanceMap* map) const override

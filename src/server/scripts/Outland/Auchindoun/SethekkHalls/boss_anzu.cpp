@@ -37,8 +37,7 @@ enum Spells
     SPELL_PARALYZING_SCREECH    = 40184,
     SPELL_SPELL_BOMB            = 40303,
     SPELL_CYCLONE_OF_FEATHERS   = 40321,
-    SPELL_BANISH_SELF           = 42354,
-    SPELL_FLESH_RIP             = 40199
+    SPELL_BANISH_SELF           = 42354
 };
 
 enum Spirits
@@ -74,17 +73,6 @@ enum Events
     EVENT_SUMMON                = 4
 };
 
-Position const PosSummonBrood[7] =
-{
-    { -118.1717f, 284.5299f, 121.2287f, 2.775074f },
-    { -98.15528f, 293.4469f, 109.2385f, 0.174533f },
-    { -99.70160f, 270.1699f, 98.27389f, 6.178465f },
-    { -69.25543f, 303.0768f, 97.84479f, 5.532694f },
-    { -87.59662f, 263.5181f, 92.70478f, 1.658063f },
-    { -73.54323f, 276.6267f, 94.25807f, 2.802979f },
-    { -81.70527f, 280.8776f, 44.58830f, 0.526849f }
-};
-
 class boss_anzu : public CreatureScript
 {
     public:
@@ -96,8 +84,7 @@ class boss_anzu : public CreatureScript
 
             void Reset() override
             {
-                //_Reset();
-                events.Reset();
+                _Reset();
                 _under33Percent = false;
                 _under66Percent = false;
             }
@@ -106,8 +93,22 @@ class boss_anzu : public CreatureScript
             {
                 _JustEngagedWith();
                 SummonSpirits();
+                // AC's timers
+                events.ScheduleEvent(EVENT_SPELL_BOMB, 5000);
+                events.ScheduleEvent(EVENT_CYCLONE_OF_FEATHERS, 8000);
                 events.ScheduleEvent(EVENT_PARALYZING_SCREECH, 14000);
-                events.ScheduleEvent(EVENT_CYCLONE_OF_FEATHERS, 5000);
+            }
+
+            // He stays banished until his brood is dead
+            void SummonedCreatureDies(Creature* summon, Unit* /*killer*/) override
+            {
+                if (summon->GetEntry() != NPC_BROOD_OF_ANZU)
+                    return;
+
+                summons.Despawn(summon);
+                summons.RemoveNotExisting();
+                if (!summons.HasEntry(NPC_BROOD_OF_ANZU))
+                    me->RemoveAurasDueToSpell(SPELL_BANISH_SELF);
             }
 
             void JustDied(Unit* /*killer*/) override
@@ -115,13 +116,9 @@ class boss_anzu : public CreatureScript
                 _JustDied();
             }
 
-            // AC boss_anzu.cpp:152-157. The fork's Reset() does not call _Reset(), so clear any spirits left
-            // from an earlier attempt before summoning a fresh set.
+            // AC boss_anzu.cpp:152-157
             void SummonSpirits()
             {
-                summons.DespawnEntry(NPC_HAWK_SPIRIT);
-                summons.DespawnEntry(NPC_FALCON_SPIRIT);
-                summons.DespawnEntry(NPC_EAGLE_SPIRIT);
                 me->SummonCreature(NPC_HAWK_SPIRIT, AnzuSpiritPos[0], TEMPSUMMON_MANUAL_DESPAWN);
                 me->SummonCreature(NPC_FALCON_SPIRIT, AnzuSpiritPos[1], TEMPSUMMON_MANUAL_DESPAWN);
                 me->SummonCreature(NPC_EAGLE_SPIRIT, AnzuSpiritPos[2], TEMPSUMMON_MANUAL_DESPAWN);
@@ -132,15 +129,13 @@ class boss_anzu : public CreatureScript
                 if (me->HealthBelowPctDamaged(33, damage) && !_under33Percent)
                 {
                     _under33Percent = true;
-                    Talk(SAY_SUMMON_BROOD);
-                    events.ScheduleEvent(EVENT_SUMMON, 3000);
+                    events.ScheduleEvent(EVENT_SUMMON, 1);
                 }
 
                 if (me->HealthBelowPctDamaged(66, damage) && !_under66Percent)
                 {
                     _under66Percent = true;
-                    Talk(SAY_SUMMON_BROOD);
-                    events.ScheduleEvent(EVENT_SUMMON, 3000);
+                    events.ScheduleEvent(EVENT_SUMMON, 1);
                 }
             }
 
@@ -151,36 +146,54 @@ class boss_anzu : public CreatureScript
 
                 events.Update(diff);
 
+                if (me->HasUnitState(UNIT_STATE_CASTING))
+                    return;
+
                 while (uint32 eventId = events.ExecuteEvent())
                 {
                     switch (eventId)
                     {
                         case EVENT_PARALYZING_SCREECH:
-                            DoCastVictim(SPELL_PARALYZING_SCREECH);
-                            events.ScheduleEvent(EVENT_PARALYZING_SCREECH, 26000);
+                            DoCast(me, SPELL_PARALYZING_SCREECH);
+                            events.ScheduleEvent(EVENT_PARALYZING_SCREECH, 23000);
+                            events.DelayEvents(3000); // AC pushes everything back after each ability
                             break;
                         case EVENT_CYCLONE_OF_FEATHERS:
-                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
+                            // anybody but the tank
+                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, [this](Unit* unit)
+                            {
+                                return unit && unit->GetTypeId() == TYPEID_PLAYER && unit != me->GetVictim() && me->IsWithinDistInMap(unit, 45.0f);
+                            }))
                                 DoCast(target, SPELL_CYCLONE_OF_FEATHERS);
-                            events.ScheduleEvent(EVENT_CYCLONE_OF_FEATHERS, 21000);
+                            events.ScheduleEvent(EVENT_CYCLONE_OF_FEATHERS, urand(22000, 27000));
+                            events.DelayEvents(3000);
                             break;
                         case EVENT_SUMMON:
-                            // TODO: Add pathing for Brood of Anzu
-                            for (uint8 i = 0; i < 7; i++)
-                                me->SummonCreature(NPC_BROOD_OF_ANZU, PosSummonBrood[i], TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 46000ms);
+                            Talk(SAY_SUMMON_BROOD);
+                            // five birds around him, 25 yards up (AC)
+                            for (uint8 i = 0; i < 5; ++i)
+                            {
+                                Position pos = me->GetNearPosition(20.0f, float(i));
+                                pos.m_positionZ += 25.0f;
+                                pos.SetOrientation(0.0f);
+                                me->SummonCreature(NPC_BROOD_OF_ANZU, pos, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 30000ms);
+                            }
 
-                            DoCast(me, SPELL_BANISH_SELF);
-                            events.ScheduleEvent(EVENT_SPELL_BOMB, 12000);
+                            DoCast(me, SPELL_BANISH_SELF, true);
+                            events.DelayEvents(10000);
                             break;
                         case EVENT_SPELL_BOMB:
-                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
+                            // it burns mana, so only on somebody who has any
+                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, [this](Unit* unit)
                             {
-                                if (target->GetPowerType() == POWER_MANA)
-                                {
-                                    DoCast(target, SPELL_SPELL_BOMB);
-                                    Talk(SAY_SPELL_BOMB, target);
-                                }
+                                return unit && unit->GetTypeId() == TYPEID_PLAYER && unit->GetPowerType() == POWER_MANA && me->IsWithinDistInMap(unit, 50.0f);
+                            }))
+                            {
+                                DoCast(target, SPELL_SPELL_BOMB);
+                                Talk(SAY_SPELL_BOMB, target);
                             }
+                            events.ScheduleEvent(EVENT_SPELL_BOMB, urand(16000, 24500));
+                            events.DelayEvents(3000);
                             break;
                         default:
                             break;

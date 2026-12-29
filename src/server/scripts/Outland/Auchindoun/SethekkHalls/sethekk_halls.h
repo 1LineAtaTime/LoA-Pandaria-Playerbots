@@ -39,6 +39,7 @@ enum CreatureIds
 enum GameObjectIds
 {
     GO_KINGS_SQUARE_GATE                = 175353,
+    GO_TALON_KINGS_COFFER               = 187372
 };
 
 template<class AI>
@@ -46,5 +47,7 @@ AI* GetSethekkHallsAI(Creature* creature)
 {
     return GetInstanceAI<AI>(creature, SHScriptName);
 }
+
+#define RegisterSethekkHallsCreatureAI(ai_name) RegisterCreatureAIWithFactory(ai_name, GetSethekkHallsAI)
 
 #endif // SETHEKK_HALLS_H_
