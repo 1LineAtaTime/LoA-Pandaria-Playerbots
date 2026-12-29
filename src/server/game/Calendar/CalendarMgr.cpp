@@ -24,7 +24,40 @@
 #include "GuildMgr.h"
 #include "ObjectAccessor.h"
 #include "Opcodes.h"
+#include "SocialMgr.h"
 #include "World.h"
+
+namespace
+{
+bool IsEventGuildMember(CalendarEvent const& calendarEvent, uint32 guildId)
+{
+    return calendarEvent.IsGuildEvent() && calendarEvent.GetGuildId() && calendarEvent.GetGuildId() == guildId;
+}
+
+bool IsEventGuildMember(CalendarEvent const& calendarEvent, ObjectGuid guid)
+{
+    Player const* player = ObjectAccessor::FindPlayer(guid);
+    return IsEventGuildMember(calendarEvent, player ? player->GetGuildId() : sCharacterCache->GetCharacterGuildIdByGuid(guid));
+}
+
+void SendPacketToEventRelativesExcept(WorldPacket& packet, CalendarEvent const& calendarEvent, CalendarInviteStore const& invites, Player* except)
+{
+    if (calendarEvent.IsGuildEvent() || calendarEvent.IsGuildAnnouncement())
+        if (Guild* guild = sGuildMgr->GetGuildById(calendarEvent.GetGuildId()))
+        {
+            auto sendToMember = [&packet](Player* member)
+            {
+                member->SendDirectMessage(&packet);
+            };
+            guild->BroadcastWorker(sendToMember, except);
+        }
+
+    for (CalendarInvite const* invite : invites)
+        if (Player* player = ObjectAccessor::FindPlayer(invite->GetInviteeGUID()))
+            if (player != except && !IsEventGuildMember(calendarEvent, player->GetGuildId()))
+                player->SendDirectMessage(&packet);
+}
+} // namespace
 
 CalendarInvite::~CalendarInvite()
 {
@@ -149,13 +182,19 @@ void CalendarMgr::AddEvent(CalendarEvent* calendarEvent, CalendarSendEventType s
     SendCalendarEvent(calendarEvent->GetCreatorGUID(), *calendarEvent, sendType);
 }
 
-void CalendarMgr::AddInvite(CalendarEvent* calendarEvent, CalendarInvite* invite, bool sendEventInvitePacket /*= true*/, bool forceEventInviteAlertPacket /*= false*/)
+bool CalendarMgr::IsGuildSignup(CalendarEvent const& calendarEvent, CalendarInvite const& invite)
+{
+    return invite.GetSenderGUID() == invite.GetInviteeGUID() && IsEventGuildMember(calendarEvent, invite.GetInviteeGUID());
+}
+
+void CalendarMgr::AddInvite(CalendarEvent* calendarEvent, CalendarInvite* invite, bool sendEventInvitePacket /*= true*/)
 {
     if (sendEventInvitePacket)
         SendCalendarEventInvite(*invite);
 
-    if (!calendarEvent->IsGuildEvent() || invite->GetInviteeGUID() == calendarEvent->GetCreatorGUID() || forceEventInviteAlertPacket)
-        SendCalendarEventInviteAlert(*calendarEvent, *invite, (calendarEvent->IsGuildEvent() && calendarEvent->GetCreatorGUID() == invite->GetInviteeGUID()) || calendarEvent->IsGuildAnnouncement());
+    // guild members learn about the event from the alert for the creator's invite
+    if (invite->GetInviteeGUID() == calendarEvent->GetCreatorGUID() || !IsEventGuildMember(*calendarEvent, invite->GetInviteeGUID()))
+        SendCalendarEventInviteAlert(*calendarEvent, *invite);
 
     if (!calendarEvent->IsGuildAnnouncement())
     {
@@ -227,10 +266,11 @@ void CalendarMgr::RemoveInvite(uint64 inviteId, uint64 eventId, uint64 remover)
     stmt->setUInt64(0, (*itr)->GetInviteId());
     trans->Append(stmt);
 
-    if (!calendarEvent->IsGuildEvent())
+    if (!IsEventGuildMember(*calendarEvent, (*itr)->GetInviteeGUID()))
         SendCalendarEventInviteRemoveAlert((*itr)->GetInviteeGUID(), *calendarEvent, CALENDAR_STATUS_REMOVED);
 
     SendCalendarEventInviteRemove(*calendarEvent, **itr, calendarEvent->GetFlags());
+    SendCalendarClearPendingAction(ObjectGuid(remover));
 
     if ((*itr)->GetInviteeGUID() != remover)
         MailDraft(calendarEvent->BuildCalendarMailSubject(remover), calendarEvent->BuildCalendarMailBody())
@@ -510,20 +550,25 @@ CalendarInviteStore CalendarMgr::GetPlayerInvites(ObjectGuid guid)
 uint32 CalendarMgr::GetPlayerNumPending(ObjectGuid guid)
 {
     CalendarInviteStore const& invites = GetPlayerInvites(guid);
+    time_t now = time(NULL);
+    Player* player = ObjectAccessor::FindPlayer(guid);
+    PlayerSocial* social = player ? player->GetSocial() : nullptr;
 
+    // Only unanswered invites to upcoming, unlocked events from senders who aren't ignored still need a response
     uint32 pendingNum = 0;
-    for (CalendarInviteStore::const_iterator itr = invites.begin(); itr != invites.end(); ++itr)
+    for (CalendarInvite const* invite : invites)
     {
-        switch ((*itr)->GetStatus())
-        {
-            case CALENDAR_STATUS_INVITED:
-            case CALENDAR_STATUS_TENTATIVE:
-            case CALENDAR_STATUS_NOT_SIGNED_UP:
-                ++pendingNum;
-                break;
-            default:
-                break;
-        }
+        if (invite->GetStatus() != CALENDAR_STATUS_INVITED)
+            continue;
+
+        if (social && social->HasIgnore(invite->GetSenderGUID()))
+            continue;
+
+        CalendarEvent const* calendarEvent = GetEvent(invite->GetEventId());
+        if (!calendarEvent || calendarEvent->GetEventTime() <= now || (calendarEvent->GetFlags() & CALENDAR_FLAG_INVITES_LOCKED))
+            continue;
+
+        ++pendingNum;
     }
 
     return pendingNum;
@@ -552,6 +597,11 @@ std::string CalendarEvent::BuildCalendarMailBody() const
 void CalendarMgr::SendCalendarEventInvite(CalendarInvite const& invite)
 {
     CalendarEvent* calendarEvent = GetEvent(invite.GetEventId());
+
+    // The event is still being created, the creator gets its invites together with the event
+    if (!calendarEvent && invite.GetEventId())
+        return;
+
     time_t statusTime = invite.GetStatusTime();
 
     ObjectGuid invitee = invite.GetInviteeGUID();
@@ -559,46 +609,65 @@ void CalendarMgr::SendCalendarEventInvite(CalendarInvite const& invite)
 
     uint8 level = player ? player->GetLevel() : Player::GetLevelFromDB(invitee);
 
-    WorldPacket data(SMSG_CALENDAR_EVENT_INVITE, 8 + 8 + 8 + 1 + 1 + 1 + (statusTime ? 4 : 0) + 1);
-    data << uint8(invite.GetSenderGUID() == invite.GetInviteeGUID()); // true only if the invite is sign-up
-    data << uint8(invite.GetStatus());
-    data << uint64(invite.GetInviteId());
-    data << uint8(level);
-    data << uint64(invite.GetEventId());
+    auto buildPacket = [&](bool isSignup, bool clearPending) -> WorldPacket
+    {
+        WorldPacket data(SMSG_CALENDAR_EVENT_INVITE, 8 + 8 + 8 + 1 + 1 + 1 + (statusTime ? 4 : 0) + 1);
+        data << uint8(isSignup);
+        data << uint8(invite.GetStatus());
+        data << uint64(invite.GetInviteId());
+        data << uint8(level);
+        data << uint64(invite.GetEventId());
 
-    data.WriteBit(invitee[6]);
-    data.WriteBit(invitee[4]);
-    data.WriteBit(invitee[1]);
-    data.WriteBit(invitee[3]);
-    data.WriteBit(invitee[7]);
-    data.WriteBit(invitee[0]);
-    data.WriteBit(invitee[2]);
-    data.WriteBit(invitee[5]);
-    data.WriteBit(!statusTime);
-    data.WriteBit(1);   // FIXME: Clear pendings
-    data.FlushBits();
+        data.WriteBit(invitee[6]);
+        data.WriteBit(invitee[4]);
+        data.WriteBit(invitee[1]);
+        data.WriteBit(invitee[3]);
+        data.WriteBit(invitee[7]);
+        data.WriteBit(invitee[0]);
+        data.WriteBit(invitee[2]);
+        data.WriteBit(invitee[5]);
+        data.WriteBit(!statusTime);
+        data.WriteBit(clearPending);
+        data.FlushBits();
 
-    data.WriteByteSeq(invitee[7]);
-    data.WriteByteSeq(invitee[0]);
-    data.WriteByteSeq(invitee[5]);
-    if (statusTime)
-        data.AppendPackedTime(statusTime);
-    data.WriteByteSeq(invitee[2]);
-    data.WriteByteSeq(invitee[3]);
-    data.WriteByteSeq(invitee[4]);
-    data.WriteByteSeq(invitee[1]);
-    data.WriteByteSeq(invitee[6]);
+        data.WriteByteSeq(invitee[7]);
+        data.WriteByteSeq(invitee[0]);
+        data.WriteByteSeq(invitee[5]);
+        if (statusTime)
+            data.AppendPackedTime(statusTime);
+        data.WriteByteSeq(invitee[2]);
+        data.WriteByteSeq(invitee[3]);
+        data.WriteByteSeq(invitee[4]);
+        data.WriteByteSeq(invitee[1]);
+        data.WriteByteSeq(invitee[6]);
+        return data;
+    };
 
     if (!calendarEvent) // Pre-invite
     {
-        if (Player* player = ObjectAccessor::FindPlayer(invite.GetSenderGUID()))
-            player->SendDirectMessage(&data);
+        if (Player* sender = ObjectAccessor::FindPlayer(invite.GetSenderGUID()))
+        {
+            WorldPacket data = buildPacket(false, true);
+            sender->SendDirectMessage(&data);
+        }
+
+        return;
     }
-    else
+
+    if (calendarEvent->GetCreatorGUID() == invitee)
+        return;
+
+    // The client takes a sign-up in this packet for its own, so only the player who signed up gets it as one
+    bool isGuildSignup = IsGuildSignup(*calendarEvent, invite);
+    Player* specialPlayer = isGuildSignup ? player : ObjectAccessor::FindPlayer(invite.GetSenderGUID());
+    if (specialPlayer)
     {
-        if (calendarEvent->GetCreatorGUID() != invite.GetInviteeGUID()) // correct?
-            SendPacketToAllEventRelatives(data, *calendarEvent);
+        WorldPacket specialData = buildPacket(isGuildSignup, !isGuildSignup);
+        specialPlayer->SendDirectMessage(&specialData);
     }
+
+    WorldPacket otherData = buildPacket(false, false);
+    SendPacketToEventRelativesExcept(otherData, *calendarEvent, _invites[calendarEvent->GetEventId()], specialPlayer);
 }
 
 void CalendarMgr::SendCalendarEventUpdateAlert(CalendarEvent const& calendarEvent, time_t oldEventTime)
@@ -696,7 +765,7 @@ void CalendarMgr::SendCalendarEventInviteRemove(CalendarEvent const& calendarEve
     data.WriteBit(guid[4]);
     data.WriteBit(guid[1]);
     data.WriteBit(guid[5]);
-    data.WriteBit(1); // FIXME: Clear pendings
+    data.WriteBit(0); // Clear pendings, the remover gets SMSG_CALENDAR_CLEAR_PENDING_ACTION
     data.FlushBits();
 
     data.WriteByteSeq(guid[0]);
@@ -742,81 +811,112 @@ void CalendarMgr::SendCalendarEventModeratorStatus(CalendarEvent const& calendar
     SendPacketToAllEventRelatives(data, calendarEvent);
 }
 
-void CalendarMgr::SendCalendarEventInviteAlert(CalendarEvent const& calendarEvent, CalendarInvite const& invite, bool broadcast)
+void CalendarMgr::SendCalendarEventInviteAlert(CalendarEvent const& calendarEvent, CalendarInvite const& invite)
 {
     Guild* guild = sGuildMgr->GetGuildById(calendarEvent.GetGuildId());
     ObjectGuid guildId = guild ? guild->GetGUID() : ObjectGuid::Empty;
     ObjectGuid guid = calendarEvent.GetCreatorGUID();
-    ObjectGuid guid2 = invite.GetSenderGUID();
-    WorldPacket data(SMSG_CALENDAR_EVENT_INVITE_ALERT);
-    data << uint64(calendarEvent.GetEventId());
-    data << int32(calendarEvent.GetDungeonId());
-    data << uint8(calendarEvent.GetType());
-    data << uint64(invite.GetInviteId());
-    data << uint32(calendarEvent.GetFlags());
-    data << uint8(invite.GetStatus());
-    data.AppendPackedTime(calendarEvent.GetEventTime());
-    data << uint8(invite.GetRank());
 
-    data.WriteBit(guildId[7]);
-    data.WriteBit(guid[6]);
-    data.WriteBit(guildId[4]);
-    data.WriteBit(guildId[0]);
-    data.WriteBit(guid[3]);
-    data.WriteBit(guid2[1]);
-    data.WriteBit(guildId[5]);
-    data.WriteBit(guid[2]);
-    data.WriteBit(guid[0]);
-    data.WriteBit(guildId[1]);
-    data.WriteBit(guid[5]);
-    data.WriteBit(guildId[6]);
-    data.WriteBit(guildId[3]);
-    data.WriteBit(guid2[6]);
-    data.WriteBit(guid2[2]);
-    data.WriteBit(guid[4]);
-    data.WriteBit(guid[7]);
-    data.WriteBit(guid2[4]);
-    data.WriteBit(guid[1]);
-    data.WriteBit(guid2[3]);
-    data.WriteBit(guildId[2]);
-    data.WriteBit(guid2[0]);
-    data.WriteBits(calendarEvent.GetTitle().size(), 8);
-    data.WriteBit(guid2[5]);
-    data.WriteBit(guid2[7]);
-    data.FlushBits();
-
-    data.WriteByteSeq(guid[5]);
-    data.WriteByteSeq(guildId[6]);
-    data.WriteByteSeq(guildId[0]);
-    data.WriteByteSeq(guid[6]);
-    data.WriteByteSeq(guid2[5]);
-    data.WriteByteSeq(guid2[4]);
-    data.WriteString(calendarEvent.GetTitle());
-    data.WriteByteSeq(guid[0]);
-    data.WriteByteSeq(guid[1]);
-    data.WriteByteSeq(guildId[2]);
-    data.WriteByteSeq(guildId[7]);
-    data.WriteByteSeq(guid2[6]);
-    data.WriteByteSeq(guildId[1]);
-    data.WriteByteSeq(guid[2]);
-    data.WriteByteSeq(guid2[3]);
-    data.WriteByteSeq(guid2[7]);
-    data.WriteByteSeq(guid2[0]);
-    data.WriteByteSeq(guid[3]);
-    data.WriteByteSeq(guid2[2]);
-    data.WriteByteSeq(guid[7]);
-    data.WriteByteSeq(guildId[5]);
-    data.WriteByteSeq(guildId[4]);
-    data.WriteByteSeq(guildId[3]);
-    data.WriteByteSeq(guid2[1]);
-    data.WriteByteSeq(guid[4]);
-
-    if (broadcast)
+    auto buildAlert = [&](uint64 inviteId, CalendarInviteStatus status, CalendarModerationRank rank, ObjectGuid guid2) -> WorldPacket
     {
+        WorldPacket data(SMSG_CALENDAR_EVENT_INVITE_ALERT);
+        data << uint64(calendarEvent.GetEventId());
+        data << int32(calendarEvent.GetDungeonId());
+        data << uint8(calendarEvent.GetType());
+        data << uint64(inviteId);
+        data << uint32(calendarEvent.GetFlags());
+        data << uint8(status);
+        data.AppendPackedTime(calendarEvent.GetEventTime());
+        data << uint8(rank);
+
+        data.WriteBit(guildId[7]);
+        data.WriteBit(guid[6]);
+        data.WriteBit(guildId[4]);
+        data.WriteBit(guildId[0]);
+        data.WriteBit(guid[3]);
+        data.WriteBit(guid2[1]);
+        data.WriteBit(guildId[5]);
+        data.WriteBit(guid[2]);
+        data.WriteBit(guid[0]);
+        data.WriteBit(guildId[1]);
+        data.WriteBit(guid[5]);
+        data.WriteBit(guildId[6]);
+        data.WriteBit(guildId[3]);
+        data.WriteBit(guid2[6]);
+        data.WriteBit(guid2[2]);
+        data.WriteBit(guid[4]);
+        data.WriteBit(guid[7]);
+        data.WriteBit(guid2[4]);
+        data.WriteBit(guid[1]);
+        data.WriteBit(guid2[3]);
+        data.WriteBit(guildId[2]);
+        data.WriteBit(guid2[0]);
+        data.WriteBits(calendarEvent.GetTitle().size(), 8);
+        data.WriteBit(guid2[5]);
+        data.WriteBit(guid2[7]);
+        data.FlushBits();
+
+        data.WriteByteSeq(guid[5]);
+        data.WriteByteSeq(guildId[6]);
+        data.WriteByteSeq(guildId[0]);
+        data.WriteByteSeq(guid[6]);
+        data.WriteByteSeq(guid2[5]);
+        data.WriteByteSeq(guid2[4]);
+        data.WriteString(calendarEvent.GetTitle());
+        data.WriteByteSeq(guid[0]);
+        data.WriteByteSeq(guid[1]);
+        data.WriteByteSeq(guildId[2]);
+        data.WriteByteSeq(guildId[7]);
+        data.WriteByteSeq(guid2[6]);
+        data.WriteByteSeq(guildId[1]);
+        data.WriteByteSeq(guid[2]);
+        data.WriteByteSeq(guid2[3]);
+        data.WriteByteSeq(guid2[7]);
+        data.WriteByteSeq(guid2[0]);
+        data.WriteByteSeq(guid[3]);
+        data.WriteByteSeq(guid2[2]);
+        data.WriteByteSeq(guid[7]);
+        data.WriteByteSeq(guildId[5]);
+        data.WriteByteSeq(guildId[4]);
+        data.WriteByteSeq(guildId[3]);
+        data.WriteByteSeq(guid2[1]);
+        data.WriteByteSeq(guid[4]);
+
+        return data;
+    };
+
+    if (calendarEvent.IsGuildAnnouncement())
+    {
+        WorldPacket data = buildAlert(invite.GetInviteId(), invite.GetStatus(), invite.GetRank(), invite.GetSenderGUID());
         if (guild)
             guild->BroadcastPacket(&data);
-    } else if (Player* player = ObjectAccessor::FindPlayer(invite.GetInviteeGUID()))
+    }
+    else if (invite.GetInviteeGUID() == calendarEvent.GetCreatorGUID() && IsEventGuildMember(calendarEvent, invite.GetInviteeGUID()))
+    {
+        // The client takes the invite in this packet for its own, so each member needs a packet with their own invite.
+        // Members without one start as not signed up.
+        WorldPacket unsignedData = buildAlert(0, CALENDAR_STATUS_NOT_SIGNED_UP, CALENDAR_RANK_PLAYER, invite.GetSenderGUID());
+        auto sendToMember = [&](Player* member)
+        {
+            CalendarInvite const* memberInvite = member->GetGUID() == invite.GetInviteeGUID() ? &invite
+                : GetEventInviteForPlayer(calendarEvent.GetEventId(), member->GetGUID());
+            if (memberInvite)
+            {
+                WorldPacket data = buildAlert(memberInvite->GetInviteId(), memberInvite->GetStatus(), memberInvite->GetRank(), calendarEvent.GetCreatorGUID());
+                member->SendDirectMessage(&data);
+            }
+            else
+                member->SendDirectMessage(&unsignedData);
+        };
+
+        if (guild)
+            guild->BroadcastWorker(sendToMember);
+    }
+    else if (Player* player = ObjectAccessor::FindPlayer(invite.GetInviteeGUID()))
+    {
+        WorldPacket data = buildAlert(invite.GetInviteId(), invite.GetStatus(), invite.GetRank(), invite.GetSenderGUID());
         player->SendDirectMessage(&data);
+    }
 }
 
 void CalendarMgr::SendCalendarEvent(ObjectGuid playerGuid, CalendarEvent const& calendarEvent, CalendarSendEventType sendType)
@@ -858,7 +958,7 @@ void CalendarMgr::SendCalendarEvent(ObjectGuid playerGuid, CalendarEvent const& 
         else
             inviteeData << uint32(0);
         inviteeData.WriteByteSeq(guid[5]);
-        inviteeData << uint8(calendarEvent.IsGuildEvent() && calendarEvent.GetGuildId() == inviteeGuildId ? 1 : 0);
+        inviteeData << uint8(IsEventGuildMember(calendarEvent, inviteeGuildId) ? 1 : 0);
         inviteeData.WriteByteSeq(guid[1]);
         inviteeData.WriteByteSeq(guid[2]);
         inviteeData.WriteByteSeq(guid[6]);
@@ -984,6 +1084,6 @@ void CalendarMgr::SendPacketToAllEventRelatives(WorldPacket packet, CalendarEven
     CalendarInviteStore invites = _invites[calendarEvent.GetEventId()];
     for (CalendarInviteStore::iterator itr = invites.begin(); itr != invites.end(); ++itr)
         if (Player* player = ObjectAccessor::FindPlayer((*itr)->GetInviteeGUID()))
-            if (!calendarEvent.IsGuildEvent() || (calendarEvent.IsGuildEvent() && player->GetGuildId() != calendarEvent.GetGuildId()))
+            if (!IsEventGuildMember(calendarEvent, player->GetGuildId()))
                 player->SendDirectMessage(&packet);
 }
