@@ -110,8 +110,11 @@ struct boss_thorngrin_the_tender : public BossAI
         switch (eventId)
         {
             case EVENT_SACRIFICE:
-                // anybody but the tank
-                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1, 0.0f, true))
+                // a random player, but never the one he is attacking
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, [this](Unit* unit)
+                {
+                    return unit->GetTypeId() == TYPEID_PLAYER && unit != me->GetVictim();
+                }))
                 {
                     Talk(SAY_CAST_SACRIFICE);
                     DoCast(target, SPELL_SACRIFICE);
