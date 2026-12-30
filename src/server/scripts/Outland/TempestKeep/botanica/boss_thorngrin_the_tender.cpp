@@ -18,6 +18,7 @@
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "the_botanica.h"
+#include "Player.h"
 
 enum Says
 {
@@ -28,14 +29,15 @@ enum Says
     SAY_50_PERCENT_HP           = 4,
     SAY_CAST_HELLFIRE           = 5,
     SAY_DEATH                   = 6,
-    EMOTE_ENRAGE                = 7
+    EMOTE_ENRAGE                = 7,
+    SAY_INTRO                   = 8
 };
 
 enum Spells
 {
     SPELL_SACRIFICE             = 34661,
-    SPELL_HELLFIRE_NORMAL       = 34659,
-    SPELL_HELLFIRE_HEROIC       = 39131,
+    SPELL_HELLFIRE              = 34659,
+    SPELL_HELLFIRE_H            = 39131,
     SPELL_ENRAGE                = 34670
 };
 
@@ -46,107 +48,102 @@ enum Events
     EVENT_ENRAGE                = 3
 };
 
-class boss_thorngrin_the_tender : public CreatureScript
+struct boss_thorngrin_the_tender : public BossAI
 {
-    public: boss_thorngrin_the_tender() : CreatureScript("thorngrin_the_tender") { }
+    boss_thorngrin_the_tender(Creature* creature) : BossAI(creature, DATA_THORNGRIN_THE_TENDER) { }
 
-        struct boss_thorngrin_the_tenderAI : public BossAI
+    void Reset() override
+    {
+        _Reset();
+        _said50 = false;
+        _said20 = false;
+    }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (!_intro && who->GetTypeId() == TYPEID_PLAYER && !who->ToPlayer()->IsGameMaster() && me->IsWithinDistInMap(who, 100.0f))
         {
-            boss_thorngrin_the_tenderAI(Creature* creature) : BossAI(creature, DATA_THORNGRIN_THE_TENDER) { }
-
-            void Reset() override
-            {
-                _Reset();
-                _phase1 = true;
-                _phase2 = true;
-            }
-
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                _JustEngagedWith();
-                Talk(SAY_AGGRO);
-                events.ScheduleEvent(EVENT_SACRIFICE, 5700);
-                events.ScheduleEvent(EVENT_HELLFIRE, IsHeroic() ? urand(17400, 19300) : 18000);
-                events.ScheduleEvent(EVENT_ENRAGE, 12000);
-            }
-
-            void KilledUnit(Unit* /*victim*/) override
-            {
-                Talk(SAY_KILL);
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                _JustDied();
-                Talk(SAY_DEATH);
-            }
-
-            void DamageTaken(Unit* /*killer*/, uint32 &damage) override
-            {
-                if (me->HealthBelowPctDamaged(50, damage) && _phase1)
-                {
-                    _phase1 = false;
-                    Talk(SAY_50_PERCENT_HP);
-                }
-                if (me->HealthBelowPctDamaged(20, damage) && _phase2)
-                {
-                    _phase2 = false;
-                    Talk(SAY_20_PERCENT_HP);
-                }
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (!UpdateVictim())
-                    return;
-
-                events.Update(diff);
-
-                if (me->HasUnitState(UNIT_STATE_CASTING))
-                    return;
-
-                while (uint32 eventId = events.ExecuteEvent())
-                {
-                    switch (eventId)
-                    {
-                        case EVENT_SACRIFICE:
-                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1, 0.0f, true))
-                            {
-                                Talk(SAY_CAST_SACRIFICE);
-                                DoCast(target, SPELL_SACRIFICE, true);
-                            }
-                            events.ScheduleEvent(EVENT_SACRIFICE, 29400);
-                            break;
-                        case EVENT_HELLFIRE:
-                            Talk(SAY_CAST_HELLFIRE);
-                            DoCastVictim(DUNGEON_MODE(SPELL_HELLFIRE_NORMAL, SPELL_HELLFIRE_HEROIC), true);
-                            events.ScheduleEvent(EVENT_HELLFIRE, IsHeroic() ? urand(17400, 19300) : 18000);
-                            break;
-                        case EVENT_ENRAGE:
-                            Talk(EMOTE_ENRAGE);
-                            DoCast(me, SPELL_ENRAGE);
-                            events.ScheduleEvent(EVENT_ENRAGE, 33000);
-                            break;
-                        default:
-                            break;
-                    }
-                }
-
-                DoMeleeAttackIfReady();
-            }
-
-        private:
-            bool _phase1;
-            bool _phase2;
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new boss_thorngrin_the_tenderAI(creature);
+            _intro = true;
+            Talk(SAY_INTRO);
         }
+
+        BossAI::MoveInLineOfSight(who);
+    }
+
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        _JustEngagedWith();
+        Talk(SAY_AGGRO);
+        events.ScheduleEvent(EVENT_SACRIFICE, 6000);
+        events.ScheduleEvent(EVENT_ENRAGE, 15000);
+        events.ScheduleEvent(EVENT_HELLFIRE, 18000);
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
+            Talk(SAY_KILL);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _JustDied();
+        Talk(SAY_DEATH);
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        if (!_said50 && me->HealthBelowPctDamaged(50, damage))
+        {
+            _said50 = true;
+            Talk(SAY_50_PERCENT_HP);
+        }
+        if (!_said20 && me->HealthBelowPctDamaged(20, damage))
+        {
+            _said20 = true;
+            Talk(SAY_20_PERCENT_HP);
+        }
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_SACRIFICE:
+                // a random player, but never the one he is attacking
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, [this](Unit* unit)
+                {
+                    return unit->GetTypeId() == TYPEID_PLAYER && unit != me->GetVictim();
+                }))
+                {
+                    Talk(SAY_CAST_SACRIFICE);
+                    DoCast(target, SPELL_SACRIFICE);
+                }
+                events.ScheduleEvent(EVENT_SACRIFICE, 30000);
+                break;
+            case EVENT_HELLFIRE:
+                if (roll_chance_i(50))
+                    Talk(SAY_CAST_HELLFIRE);
+                DoCast(me, DUNGEON_MODE<uint32>(SPELL_HELLFIRE, SPELL_HELLFIRE_H));
+                events.ScheduleEvent(EVENT_HELLFIRE, 22000);
+                break;
+            case EVENT_ENRAGE:
+                Talk(EMOTE_ENRAGE);
+                DoCast(me, SPELL_ENRAGE);
+                events.ScheduleEvent(EVENT_ENRAGE, 30000);
+                break;
+            default:
+                break;
+        }
+    }
+
+private:
+    bool _intro = false;
+    bool _said50 = false;
+    bool _said20 = false;
 };
 
 void AddSC_boss_thorngrin_the_tender()
 {
-    new boss_thorngrin_the_tender();
+    RegisterTheBotanicaCreatureAI(boss_thorngrin_the_tender);
 }

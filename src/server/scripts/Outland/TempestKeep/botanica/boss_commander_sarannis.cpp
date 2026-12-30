@@ -17,8 +17,9 @@
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
-#include "the_botanica.h"
+#include "SpellAuraEffects.h"
 #include "SpellScript.h"
+#include "the_botanica.h"
 
 enum Says
 {
@@ -41,98 +42,14 @@ enum Spells
 enum Events
 {
     EVENT_ARCANE_RESONANCE      = 1,
-    EVENT_ARCANE_DEVASTATION    = 2
+    EVENT_ARCANE_DEVASTATION    = 2,
+    EVENT_REINFORCEMENTS        = 3
 };
 
-class boss_commander_sarannis : public CreatureScript
+enum Creatures
 {
-    public: boss_commander_sarannis() : CreatureScript("boss_commander_sarannis") { }
-
-        struct boss_commander_sarannisAI : public BossAI
-        {
-            boss_commander_sarannisAI(Creature* creature) : BossAI(creature, DATA_COMMANDER_SARANNIS) { }
-
-            void Reset() override
-            {
-                _Reset();
-                _phase = true;
-            }
-
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                _JustEngagedWith();
-                Talk(SAY_AGGRO);
-                events.ScheduleEvent(EVENT_ARCANE_RESONANCE, 42700);
-                events.ScheduleEvent(EVENT_ARCANE_DEVASTATION, 15200);
-            }
-
-            void KilledUnit(Unit* /*victim*/) override
-            {
-                Talk(SAY_KILL);
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                _JustDied();
-                Talk(SAY_DEATH);
-            }
-
-            void DamageTaken(Unit* /*killer*/, uint32 &damage) override
-            {
-                if (me->HealthBelowPctDamaged(50, damage) && _phase)
-                {
-                    _phase = false;
-                    Talk(EMOTE_SUMMON);
-                    Talk(SAY_SUMMON);
-                    DoCast(me, SPELL_SUMMON_REINFORCEMENTS);
-                }
-            }
-
-            void JustSummoned(Creature* summon) override
-            {
-                BossAI::JustSummoned(summon);
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (!UpdateVictim())
-                    return;
-
-                events.Update(diff);
-
-                if (me->HasUnitState(UNIT_STATE_CASTING))
-                    return;
-
-                while (uint32 eventId = events.ExecuteEvent())
-                {
-                    switch (eventId)
-                    {
-                        case EVENT_ARCANE_RESONANCE:
-                            Talk(SAY_ARCANE_RESONANCE);
-                            DoCastVictim(SPELL_ARCANE_RESONANCE, true);
-                            events.ScheduleEvent(EVENT_ARCANE_RESONANCE, 42700);
-                            break;
-                        case EVENT_ARCANE_DEVASTATION:
-                            Talk(SAY_ARCANE_DEVASTATION);
-                            DoCastVictim(SPELL_ARCANE_DEVASTATION, true);
-                            events.ScheduleEvent(EVENT_ARCANE_DEVASTATION, urand(11000, 19200));
-                            break;
-                        default:
-                            break;
-                    }
-                }
-
-                DoMeleeAttackIfReady();
-            }
-
-        private:
-            bool _phase;
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new boss_commander_sarannisAI(creature);
-        }
+    NPC_SUMMONED_BLOODWARDER_MENDER     = 20083,
+    NPC_SUMMONED_BLOODWARDER_RESERVIST  = 20078
 };
 
 Position const PosSummonReinforcements[4] =
@@ -143,44 +60,118 @@ Position const PosSummonReinforcements[4] =
     { 157.1544f, 294.2599f, -4.726504f, 2.3841f }
 };
 
-enum Creatures
+struct boss_commander_sarannis : public BossAI
 {
-    NPC_SUMMONED_BLOODWARDER_MENDER     = 20083,
-    NPC_SUMMONED_BLOODWARDER_RESERVIST  = 20078
+    boss_commander_sarannis(Creature* creature) : BossAI(creature, DATA_COMMANDER_SARANNIS) { }
+
+    void Reset() override
+    {
+        _Reset();
+        _calledHelp = false;
+    }
+
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        _JustEngagedWith();
+        Talk(SAY_AGGRO);
+        events.ScheduleEvent(EVENT_ARCANE_RESONANCE, 20000);
+        events.ScheduleEvent(EVENT_ARCANE_DEVASTATION, 10000);
+
+        // heroic: every minute; normal: once, at 55% health
+        if (IsHeroic())
+            events.ScheduleEvent(EVENT_REINFORCEMENTS, 60000);
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
+            Talk(SAY_KILL);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _JustDied();
+        Talk(SAY_DEATH);
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        if (!_calledHelp && !IsHeroic() && me->HealthBelowPctDamaged(55, damage))
+        {
+            _calledHelp = true;
+            events.ScheduleEvent(EVENT_REINFORCEMENTS, 1000);
+        }
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_ARCANE_RESONANCE:
+                if (roll_chance_i(50))
+                    Talk(SAY_ARCANE_RESONANCE);
+                DoCastVictim(SPELL_ARCANE_RESONANCE);
+                events.ScheduleEvent(EVENT_ARCANE_RESONANCE, 27000);
+                break;
+            case EVENT_ARCANE_DEVASTATION:
+                if (roll_chance_i(50))
+                    Talk(SAY_ARCANE_DEVASTATION);
+                DoCastVictim(SPELL_ARCANE_DEVASTATION);
+                events.ScheduleEvent(EVENT_ARCANE_DEVASTATION, 17000);
+                break;
+            case EVENT_REINFORCEMENTS:
+                Talk(EMOTE_SUMMON);
+                Talk(SAY_SUMMON);
+                DoCast(me, SPELL_SUMMON_REINFORCEMENTS);
+                if (IsHeroic())
+                    events.ScheduleEvent(EVENT_REINFORCEMENTS, 60000);
+                break;
+            default:
+                break;
+        }
+    }
+
+private:
+    bool _calledHelp = false;
 };
 
-class spell_commander_sarannis_summon_reinforcements : public SpellScriptLoader
+// 34799 - Arcane Devastation: uses up the Arcane Resonance on its target
+class spell_commander_sarannis_arcane_devastation : public AuraScript
 {
-    public:
-        spell_commander_sarannis_summon_reinforcements() : SpellScriptLoader("spell_commander_sarannis_summon_reinforcements") { }
+    PrepareAuraScript(spell_commander_sarannis_arcane_devastation);
 
-        class spell_commander_sarannis_summon_reinforcements_SpellScript : public SpellScript
-        {
-            PrepareSpellScript(spell_commander_sarannis_summon_reinforcements_SpellScript);
+    void AfterApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        GetTarget()->RemoveAurasDueToSpell(SPELL_ARCANE_RESONANCE);
+    }
 
-            void HandleCast(SpellEffIndex /*effIndex*/)
-            {
-                GetCaster()->SummonCreature(NPC_SUMMONED_BLOODWARDER_MENDER, PosSummonReinforcements[0], TEMPSUMMON_CORPSE_DESPAWN);
-                GetCaster()->SummonCreature(NPC_SUMMONED_BLOODWARDER_RESERVIST, PosSummonReinforcements[1], TEMPSUMMON_CORPSE_DESPAWN);
-                GetCaster()->SummonCreature(NPC_SUMMONED_BLOODWARDER_RESERVIST, PosSummonReinforcements[2], TEMPSUMMON_CORPSE_DESPAWN);
-                if (GetCaster()->GetMap()->IsHeroic())
-                    GetCaster()->SummonCreature(NPC_SUMMONED_BLOODWARDER_RESERVIST, PosSummonReinforcements[3], TEMPSUMMON_CORPSE_DESPAWN);
-            }
+    void Register() override
+    {
+        AfterEffectApply += AuraEffectApplyFn(spell_commander_sarannis_arcane_devastation::AfterApply, EFFECT_2, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+    }
+};
 
-            void Register() override
-            {
-                OnEffectHitTarget += SpellEffectFn(spell_commander_sarannis_summon_reinforcements_SpellScript::HandleCast, EFFECT_0, SPELL_EFFECT_DUMMY);
-            }
-        };
+// 34803 - Summon Reinforcements. The four summon spells (34810, 34817-34819) no longer exist.
+class spell_commander_sarannis_summon_reinforcements : public SpellScript
+{
+    PrepareSpellScript(spell_commander_sarannis_summon_reinforcements);
 
-        SpellScript* GetSpellScript() const override
-        {
-            return new spell_commander_sarannis_summon_reinforcements_SpellScript();
-        }
+    void HandleCast(SpellEffIndex /*effIndex*/)
+    {
+        for (uint8 i = 0; i < 4; ++i)
+            GetCaster()->SummonCreature(i ? NPC_SUMMONED_BLOODWARDER_RESERVIST : NPC_SUMMONED_BLOODWARDER_MENDER,
+                PosSummonReinforcements[i], TEMPSUMMON_CORPSE_DESPAWN);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_commander_sarannis_summon_reinforcements::HandleCast, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
 };
 
 void AddSC_boss_commander_sarannis()
 {
-    new boss_commander_sarannis();
-    new spell_commander_sarannis_summon_reinforcements();
+    RegisterTheBotanicaCreatureAI(boss_commander_sarannis);
+    new aura_script<spell_commander_sarannis_arcane_devastation>("spell_commander_sarannis_arcane_devastation");
+    new spell_script<spell_commander_sarannis_summon_reinforcements>("spell_commander_sarannis_summon_reinforcements");
 }
