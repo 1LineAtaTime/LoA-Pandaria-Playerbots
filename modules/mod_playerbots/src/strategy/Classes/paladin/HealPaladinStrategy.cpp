@@ -60,6 +60,11 @@ void HealPaladinStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     // Light / Divine Light / Holy Light (rows 6511-6513), below Holy Shock / Eternal Flame (rows 6507-6509).
     triggers.push_back(new TriggerNode("paladin holy radiance group",
         NextAction::array(0, new NextAction("holy radiance on party", ACTION_CRITICAL_HEAL + 4.8f), nullptr)));
+    // Infusion of Light goes into Holy Radiance when 3+ members are below 80%, into Divine Light when one is low (25.5) or
+    // critical. Holy Shock stays first, also when nobody is below medium health.
+    triggers.push_back(new TriggerNode("paladin infusion of light group",
+        NextAction::array(0, new NextAction("holy shock on party", ACTION_LIGHT_HEAL + 9.85f),
+                          new NextAction("holy radiance on party", ACTION_LIGHT_HEAL + 9.8f), nullptr)));
     // Light of Dawn (spec spell, 3 Holy Power, 6 most injured within 30 yd): above Eternal Flame (+5), below Holy Shock
     // (+6). Light's Hammer (level 90 talent, 60 s cooldown): 3+ members below 80% within its 10 yd area.
     triggers.push_back(new TriggerNode("light of dawn ready",

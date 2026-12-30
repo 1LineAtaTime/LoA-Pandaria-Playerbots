@@ -520,11 +520,12 @@ public:
     }
 };
 
+// Holy Radiance: 5664 on each of up to 6 for 36% of base mana, so with 3 hurt members as much as Divine Light (16817 for 36%)
 class CastHolyRadianceOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastHolyRadianceOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "holy radiance", 30.0f, HealingManaEfficiency::LOW)
+        : HealPartyMemberAction(botAI, "holy radiance", 30.0f, HealingManaEfficiency::MEDIUM)
     {
     }
 };

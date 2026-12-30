@@ -80,6 +80,8 @@ bool BastionOfGloryTrigger::IsActive()
     return aura && aura->GetStackAmount() >= 3;
 }
 
+bool InfusionOfLightGroupTrigger::IsActive() { return bot->HasAura(54149) && PaladinHurtGroupTrigger::IsActive(); }
+
 bool PaladinHurtGroupTrigger::IsActive()
 {
     Group* group = bot->GetGroup();

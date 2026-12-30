@@ -200,6 +200,7 @@ public:
         creators["bastion of glory"] = &PaladinTriggerFactoryInternal::bastion_of_glory;
         creators["paladin 3 hurt group"] = &PaladinTriggerFactoryInternal::paladin_3_hurt_group;
         creators["paladin holy radiance group"] = &PaladinTriggerFactoryInternal::paladin_holy_radiance_group;
+        creators["paladin infusion of light group"] = &PaladinTriggerFactoryInternal::paladin_infusion_of_light_group;
         creators["paladin lights hammer group"] = &PaladinTriggerFactoryInternal::paladin_lights_hammer_group;
         creators["paladin light of dawn group"] = &PaladinTriggerFactoryInternal::paladin_light_of_dawn_group;
         creators["light of dawn ready"] = &PaladinTriggerFactoryInternal::light_of_dawn_ready;
@@ -278,6 +279,7 @@ private:
     {
         return new PaladinHurtGroupTrigger(botAI, "paladin holy radiance group", 10.0f);
     }
+    static Trigger* paladin_infusion_of_light_group(PlayerbotAI* botAI) { return new InfusionOfLightGroupTrigger(botAI); }
     // Light's Hammer: 3+ members below 80% within its 10 yd area. Light of Dawn: 3+ below 80% within 30 yd.
     static Trigger* paladin_lights_hammer_group(PlayerbotAI* botAI)
     {

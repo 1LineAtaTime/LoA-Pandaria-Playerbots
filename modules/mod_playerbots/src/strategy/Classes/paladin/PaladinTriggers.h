@@ -343,6 +343,19 @@ private:
     float pct;
 };
 
+// Infusion of Light (54149, Holy Shock crits: next Holy Radiance, Divine Light or Holy Light 1.5 sec faster) with 3+ members
+// below 80% within the 10 yd of a Holy Radiance
+class InfusionOfLightGroupTrigger : public PaladinHurtGroupTrigger
+{
+public:
+    InfusionOfLightGroupTrigger(PlayerbotAI* botAI)
+        : PaladinHurtGroupTrigger(botAI, "paladin infusion of light group", 10.0f, 80.0f)
+    {
+    }
+
+    bool IsActive() override;
+};
+
 // Cooldowns fired "always in combat" (Ret Holy Avenger, Prot/Ret GoAK). AC pattern: BoostTrigger.
 class HolyAvengerTrigger : public BoostTrigger
 {
