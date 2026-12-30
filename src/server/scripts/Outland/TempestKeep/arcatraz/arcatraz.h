@@ -18,76 +18,74 @@
 #ifndef ARCATRAZ_H_
 #define ARCATRAZ_H_
 
-enum eDataTypes
+#include "CreatureAIImpl.h"
+
+#define ArcatrazScriptName "instance_arcatraz"
+
+uint32 const EncounterCount = 4;
+
+enum DataTypes
 {
-    TYPE_ZEREKETH          = 1,
-    TYPE_DALLIAH           = 2,
-    TYPE_SOCCOTHRATES      = 3,
-    TYPE_HARBINGERSKYRISS  = 4,
-    TYPE_WARDEN_1          = 5,
-    TYPE_WARDEN_2          = 6,
-    TYPE_WARDEN_3          = 7,
-    TYPE_WARDEN_4          = 8,
-    TYPE_WARDEN_5          = 9,
-    DATA_MELLICHAR         = 10,
-    TYPE_SHIELD_OPEN       = 11,
-    DATA_SPHERE_SHIELD     = 12,
-    TYPE_FELFIRE           = 13,
-    TYPE_FELFIRE_COUNT     = 14,
+    // Encounter states and boss GUIDs
+    DATA_ZEREKETH                               = 0,
+    DATA_DALLIAH                                = 1,
+    DATA_SOCCOTHRATES                           = 2,
+    DATA_WARDEN_MELLICHAR                       = 3,
+
+    // The five pods, also used by the SmartAI of the prisoners
+    DATA_WARDEN_1                               = 5,
+    DATA_WARDEN_2                               = 6,
+    DATA_WARDEN_3                               = 7,
+    DATA_WARDEN_4                               = 8,
+    DATA_WARDEN_5                               = 9,
+
+    DATA_WARDENS_SHIELD                         = 10
 };
 
-enum eCreatures
+enum CreatureIds
 {
-    NPC_ZEREKETH_THE_UNBOUND     = 20870,
-    NPC_MELLICHAR                = 20904, //skyriss will kill this unit
-    NPC_WRATH_SCRYER_SOCCOTHRATE = 20886,
-    NPC_DALLIAH_THE_DOOMSAYER    = 20885,
-    NPC_SCRYER_FELFIRE           = 20978,
+    NPC_ARCATRAZ_SENTINEL                       = 20869,
+    NPC_DALLIAH                                 = 20885,
+    NPC_SOCCOTHRATES                            = 20886,
+    NPC_MELLICHAR                               = 20904,
+    NPC_HARBINGER_SKYRISS                       = 20912
 };
 
-enum eActions
+enum GameObjectIds
 {
-    ACTION_REMOVE_WHIRLWIND = 0,
+    GO_CONTAINMENT_CORE_SECURITY_FIELD_ALPHA    = 184318, // opened when Wrath-Scryer Soccothrates dies
+    GO_CONTAINMENT_CORE_SECURITY_FIELD_BETA     = 184319, // opened when Dalliah the Doomsayer dies
+    GO_STASIS_POD_ALPHA                         = 183961, // first wave
+    GO_STASIS_POD_BETA                          = 183963, // second wave
+    GO_STASIS_POD_DELTA                         = 183964, // third wave
+    GO_STASIS_POD_GAMMA                         = 183962, // fourth wave
+    GO_STASIS_POD_OMEGA                         = 183965, // Harbinger Skyriss
+    GO_WARDENS_SHIELD                           = 184802  // shield around Mellichar
 };
 
-enum eYells
+enum SharedSpells
 {
-    // Soccothrates
-    TALK_DALLIAH_IN_COMBAT_AND_ME_ALIVE      = 0,
-    TALK_SD_AGGRO                            = 1,
-    TALK_SD_SLAY                             = 2,
-    TALK_FELFIRE_CHARGE                      = 3,
-    TALK_SOCCOTHRATES_DEATH                  = 4,
-    TALK_DALLIAH_AT_LOW                      = 5,
-    TALK_DALLIAH_DIE                         = 6,
-    TALK_CONVERSATION_TO_DALLIAH_1           = 7,
-    TALK_CONVERSATION_TO_DALLIAH_2           = 8,
-    TALK_CONVERSATION_TO_DALLIAH_3           = 9,
-    TALK_CONVERSATION_TO_DALLIAH_4           = 10,
-
-    // Dalliah
-    TALK_SOCCOTHRATES_IN_COMBAT_AND_ME_ALIVE = 0,
-    TALK_WHIRLWIND                           = 3,
-    TALK_HEAL                                = 4,
-    TALK_DALIAH_DEATH                        = 5,
-    TALK_SOCCOTHRATES_AT_LOW                 = 6,
-    TALK_SOCCOTHRATES_DIE                    = 7,
-    TALK_CONVERSATION_TO_SOCCOTHRATES_1      = 8,
-    TALK_CONVERSATION_TO_SOCCOTHRATES_2      = 9,
-    TALK_CONVERSATION_TO_SOCCOTHRATES_3      = 10,
+    SPELL_TELEPORT_VISUAL                       = 35517
 };
 
-enum eGameObjects
+enum SharedTexts
 {
-    GO_CONTAINMENT_CORE_SECURITY_FIELD_ALPHA = 184318, //door opened when Wrath-Scryer Soccothrates dies
-    GO_CONTAINMENT_CORE_SECURITY_FIELD_BETA  = 184319, //door opened when Dalliah the Doomsayer dies
-    GO_POD_ALPHA                             = 183961, //pod first boss wave
-    GO_POD_BETA                              = 183963, //pod second boss wave
-    GO_POD_DELTA                             = 183964, //pod third boss wave
-    GO_POD_GAMMA                             = 183962, //pod fourth boss wave
-    GO_POD_OMEGA                             = 183965, //pod fifth boss wave
-    GO_WARDENS_SHIELD                        = 184802, // warden shield
-    GO_SEAL_SPHERE                           = 184802, //shield 'protecting' mellichar
+    // Wrath-Scryer Soccothrates
+    SAY_SOCCOTHRATES_DALLIAH_FIRST              = 0,
+    SAY_SOCCOTHRATES_DALLIAH_25_PERCENT         = 5,
+    SAY_SOCCOTHRATES_DALLIAH_DEATH              = 6,
+    // Dalliah the Doomsayer
+    SAY_DALLIAH_SOCCOTHRATES_FIRST              = 0,
+    SAY_DALLIAH_SOCCOTHRATES_25_PERCENT         = 6,
+    SAY_DALLIAH_SOCCOTHRATES_DEATH              = 7
 };
+
+template <class AI, class T>
+inline AI* GetArcatrazAI(T* obj)
+{
+    return GetInstanceAI<AI>(obj, ArcatrazScriptName);
+}
+
+#define RegisterArcatrazCreatureAI(ai_name) RegisterCreatureAIWithFactory(ai_name, GetArcatrazAI)
 
 #endif // ARCATRAZ_H_

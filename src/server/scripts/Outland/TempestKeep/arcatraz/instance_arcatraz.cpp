@@ -15,81 +15,50 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Instance_Arcatraz
-SD%Complete: 80
-SDComment: Mainly Harbringer Skyriss event
-SDCategory: Tempest Keep, The Arcatraz
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "InstanceScript.h"
 #include "arcatraz.h"
 
-#define MAX_ENCOUNTER 9
-
-/* Arcatraz encounters:
-1 - Zereketh the Unbound event
-2 - Dalliah the Doomsayer event
-3 - Wrath-Scryer Soccothrates event
-4 - Harbinger Skyriss event, 5 sub-events
-*/
+static std::vector<DoorData> const doorData =
+{
+    { GO_CONTAINMENT_CORE_SECURITY_FIELD_ALPHA, DATA_SOCCOTHRATES,  DOOR_TYPE_PASSAGE,  BOUNDARY_NONE },
+    { GO_CONTAINMENT_CORE_SECURITY_FIELD_BETA,  DATA_DALLIAH,       DOOR_TYPE_PASSAGE,  BOUNDARY_NONE },
+};
 
 class instance_arcatraz : public InstanceMapScript
 {
     public:
-        instance_arcatraz() : InstanceMapScript("instance_arcatraz", 552) { }
+        instance_arcatraz() : InstanceMapScript(ArcatrazScriptName, 552) { }
 
         struct instance_arcatraz_InstanceMapScript : public InstanceScript
         {
-            instance_arcatraz_InstanceMapScript(Map* map) : InstanceScript(map) { }
-
-            uint32 m_auiEncounter[MAX_ENCOUNTER];
-
-            ObjectGuid Containment_Core_Security_Field_AlphaGUID;
-            ObjectGuid Containment_Core_Security_Field_BetaGUID;
-            ObjectGuid Pod_AlphaGUID;
-            ObjectGuid Pod_GammaGUID;
-            ObjectGuid Pod_BetaGUID;
-            ObjectGuid Pod_DeltaGUID;
-            ObjectGuid Pod_OmegaGUID;
-            ObjectGuid Wardens_ShieldGUID;
-            ObjectGuid GoSphereGUID;
-            ObjectGuid MellicharGUID;
-            ObjectGuid DalliahGUID;
-            ObjectGuid SoccothratesGUID;
-            ObjectGuid ZerekethGUID;
-            ObjectGuid SkyrissGUID;
-            ObjectGuid CoreDoorGUID;
-
-            void Initialize() override
+            instance_arcatraz_InstanceMapScript(Map* map) : InstanceScript(map)
             {
-                memset(&m_auiEncounter, 0, sizeof(m_auiEncounter));
-
-                Containment_Core_Security_Field_AlphaGUID = ObjectGuid::Empty;
-                Containment_Core_Security_Field_BetaGUID = ObjectGuid::Empty;
-                Pod_AlphaGUID = ObjectGuid::Empty;
-                Pod_GammaGUID = ObjectGuid::Empty;
-                Pod_BetaGUID = ObjectGuid::Empty;
-                Pod_DeltaGUID = ObjectGuid::Empty;
-                Pod_OmegaGUID = ObjectGuid::Empty;
-                Wardens_ShieldGUID = ObjectGuid::Empty;
-                GoSphereGUID = ObjectGuid::Empty;
-                MellicharGUID = ObjectGuid::Empty;
-                DalliahGUID = ObjectGuid::Empty;
-                SoccothratesGUID = ObjectGuid::Empty;
-                ZerekethGUID = ObjectGuid::Empty;
-                SkyrissGUID = ObjectGuid::Empty;
-                CoreDoorGUID = ObjectGuid::Empty;
+                SetBossNumber(EncounterCount);
+                LoadDoorData(doorData);
             }
 
-            bool IsEncounterInProgress() const override
+            void OnCreatureCreate(Creature* creature) override
             {
-                for (uint8 i = 0; i < MAX_ENCOUNTER; ++i)
-                    if (m_auiEncounter[i] == IN_PROGRESS)
-                        return true;
-
-                return false;
+                switch (creature->GetEntry())
+                {
+                    case NPC_ARCATRAZ_SENTINEL:
+                        // wrecks that still work: they never have more than 40% of their health
+                        creature->setRegeneratingHealth(false);
+                        creature->SetHealth(creature->CountPctFromMaxHealth(40));
+                        break;
+                    case NPC_DALLIAH:
+                        _dalliahGUID = creature->GetGUID();
+                        break;
+                    case NPC_SOCCOTHRATES:
+                        _soccothratesGUID = creature->GetGUID();
+                        break;
+                    case NPC_MELLICHAR:
+                        _mellicharGUID = creature->GetGUID();
+                        break;
+                    default:
+                        break;
+                }
             }
 
             void OnGameObjectCreate(GameObject* go) override
@@ -97,50 +66,41 @@ class instance_arcatraz : public InstanceMapScript
                 switch (go->GetEntry())
                 {
                     case GO_CONTAINMENT_CORE_SECURITY_FIELD_ALPHA:
-                        Containment_Core_Security_Field_AlphaGUID = go->GetGUID();
-                        break;
                     case GO_CONTAINMENT_CORE_SECURITY_FIELD_BETA:
-                        Containment_Core_Security_Field_BetaGUID = go->GetGUID();
+                        AddDoor(go, true);
                         break;
-                    case GO_POD_ALPHA:
-                        Pod_AlphaGUID = go->GetGUID();
+                    case GO_STASIS_POD_ALPHA:
+                        _stasisPodGUIDs[0] = go->GetGUID();
                         break;
-                    case GO_POD_GAMMA:
-                        Pod_GammaGUID = go->GetGUID();
+                    case GO_STASIS_POD_BETA:
+                        _stasisPodGUIDs[1] = go->GetGUID();
                         break;
-                    case GO_POD_BETA:
-                        Pod_BetaGUID = go->GetGUID();
+                    case GO_STASIS_POD_DELTA:
+                        _stasisPodGUIDs[2] = go->GetGUID();
                         break;
-                    case GO_POD_DELTA:
-                        Pod_DeltaGUID = go->GetGUID();
+                    case GO_STASIS_POD_GAMMA:
+                        _stasisPodGUIDs[3] = go->GetGUID();
                         break;
-                    case GO_POD_OMEGA:
-                        Pod_OmegaGUID = go->GetGUID();
+                    case GO_STASIS_POD_OMEGA:
+                        _stasisPodGUIDs[4] = go->GetGUID();
                         break;
-                    case GO_SEAL_SPHERE:
-                        GoSphereGUID = go->GetGUID();
+                    case GO_WARDENS_SHIELD:
+                        _wardensShieldGUID = go->GetGUID();
                         break;
-                    /*case WARDENS_SHIELD:
-                        Wardens_ShieldGUID = go->GetGUID();
-                        break;*/
+                    default:
+                        break;
                 }
             }
 
-            void OnCreatureCreate(Creature* creature) override
+            void OnGameObjectRemove(GameObject* go) override
             {
-                switch (creature->GetEntry())
+                switch (go->GetEntry())
                 {
-                    case NPC_MELLICHAR:
-                        MellicharGUID = creature->GetGUID();
+                    case GO_CONTAINMENT_CORE_SECURITY_FIELD_ALPHA:
+                    case GO_CONTAINMENT_CORE_SECURITY_FIELD_BETA:
+                        AddDoor(go, false);
                         break;
-                    case NPC_ZEREKETH_THE_UNBOUND:
-                        ZerekethGUID = creature->GetGUID();
-                        break;
-                    case NPC_WRATH_SCRYER_SOCCOTHRATE:
-                        SoccothratesGUID = creature->GetGUID();
-                        break;
-                    case NPC_DALLIAH_THE_DOOMSAYER:
-                        DalliahGUID = creature->GetGUID();
+                    default:
                         break;
                 }
             }
@@ -149,110 +109,62 @@ class instance_arcatraz : public InstanceMapScript
             {
                 switch (type)
                 {
-                    case TYPE_ZEREKETH:
-                        m_auiEncounter[0] = data;
+                    case DATA_WARDEN_1:
+                    case DATA_WARDEN_2:
+                    case DATA_WARDEN_3:
+                    case DATA_WARDEN_4:
+                    case DATA_WARDEN_5:
+                        if (data < FAIL)
+                            HandleGameObject(_stasisPodGUIDs[type - DATA_WARDEN_1], data == IN_PROGRESS);
+                        if (Creature* warden = instance->GetCreature(_mellicharGUID))
+                            if (warden->AI())
+                                warden->AI()->SetData(type, data);
                         break;
-                    case TYPE_DALLIAH:
-                        if (data == DONE)
-                        {
-                            if (GameObject* go = instance->GetGameObject(Containment_Core_Security_Field_BetaGUID))
-                                go->UseDoorOrButton();
-                        }
-                        m_auiEncounter[1] = data;
-                        break;
-                    case TYPE_SOCCOTHRATES:
-                        if (data == DONE)
-                        {
-                            if (GameObject* go = instance->GetGameObject(Containment_Core_Security_Field_AlphaGUID))
-                                go->UseDoorOrButton();
-                        }
-                        m_auiEncounter[2] = data;
-                        break;
-                    case TYPE_HARBINGERSKYRISS:
-                        if (data == NOT_STARTED || data == FAIL)
-                        {
-                            m_auiEncounter[4] = NOT_STARTED;
-                            m_auiEncounter[5] = NOT_STARTED;
-                            m_auiEncounter[6] = NOT_STARTED;
-                            m_auiEncounter[7] = NOT_STARTED;
-                            m_auiEncounter[8] = NOT_STARTED;
-                        }
-                        m_auiEncounter[3] = data;
-                        break;
-                    case TYPE_WARDEN_1:
-                        if (data == IN_PROGRESS)
-                            if (GameObject* go = instance->GetGameObject(Pod_AlphaGUID))
-                                go->UseDoorOrButton();
-                        m_auiEncounter[4] = data;
-                        break;
-                    case TYPE_WARDEN_2:
-                        if (data == IN_PROGRESS)
-                        {
-                            if (GameObject* go = instance->GetGameObject(Pod_BetaGUID))
-                                go->UseDoorOrButton();
-                        }
-                        m_auiEncounter[5] = data;
-                        break;
-                    case TYPE_WARDEN_3:
-                        if (data == IN_PROGRESS)
-                        {
-                            if (GameObject* go = instance->GetGameObject(Pod_DeltaGUID))
-                                go->UseDoorOrButton();
-                        }
-                        m_auiEncounter[6] = data;
-                        break;
-                    case TYPE_WARDEN_4:
-                        if (data == IN_PROGRESS)
-                        {
-                            if (GameObject* go = instance->GetGameObject(Pod_GammaGUID))
-                                go->UseDoorOrButton();
-                        }
-                        m_auiEncounter[7] = data;
-                        break;
-                    case TYPE_WARDEN_5:
-                        if (data == IN_PROGRESS)
-                        {
-                            if (GameObject* go = instance->GetGameObject(Pod_OmegaGUID))
-                                go->UseDoorOrButton();
-                        }
-                        m_auiEncounter[8] = data;
-                        break;
-                    case TYPE_SHIELD_OPEN:
-                        if (data == IN_PROGRESS)
-                        {
-                            if (GameObject* go = instance->GetGameObject(Wardens_ShieldGUID))
-                                go->UseDoorOrButton();
-                        }
+                    default:
                         break;
                 }
             }
 
-            uint32 GetData(uint32 type) const override
+            ObjectGuid GetGuidData(uint32 type) const override
             {
                 switch (type)
                 {
-                    case TYPE_HARBINGERSKYRISS: return m_auiEncounter[3];
-                    case TYPE_WARDEN_1:         return m_auiEncounter[4];
-                    case TYPE_WARDEN_2:         return m_auiEncounter[5];
-                    case TYPE_WARDEN_3:         return m_auiEncounter[6];
-                    case TYPE_WARDEN_4:         return m_auiEncounter[7];
-                    case TYPE_WARDEN_5:         return m_auiEncounter[8];
+                    case DATA_DALLIAH:
+                        return _dalliahGUID;
+                    case DATA_SOCCOTHRATES:
+                        return _soccothratesGUID;
+                    case DATA_WARDEN_MELLICHAR:
+                        return _mellicharGUID;
+                    case DATA_WARDENS_SHIELD:
+                        return _wardensShieldGUID;
+                    default:
+                        break;
                 }
-                return 0;
-            }
 
-            ObjectGuid GetGuidData(uint32 data) const override
-            {
-                switch (data)
-                {
-                    case DATA_MELLICHAR:        return MellicharGUID;
-                    case DATA_SPHERE_SHIELD:    return GoSphereGUID;
-                    case TYPE_DALLIAH:          return DalliahGUID;
-                    case TYPE_SOCCOTHRATES:     return SoccothratesGUID;
-                    case TYPE_ZEREKETH:         return ZerekethGUID;
-                }
                 return ObjectGuid::Empty;
             }
+
+            bool SetBossState(uint32 type, EncounterState state) override
+            {
+                if (!InstanceScript::SetBossState(type, state))
+                    return false;
+
+                if (type == DATA_WARDEN_MELLICHAR && state == NOT_STARTED)
+                {
+                    for (uint32 pod = DATA_WARDEN_1; pod <= DATA_WARDEN_5; ++pod)
+                        SetData(pod, NOT_STARTED);
+                    HandleGameObject(_wardensShieldGUID, true);
+                }
+
+                return true;
+            }
+
+        private:
+            ObjectGuid _dalliahGUID;
+            ObjectGuid _soccothratesGUID;
+            ObjectGuid _mellicharGUID;
+            ObjectGuid _stasisPodGUIDs[5];
+            ObjectGuid _wardensShieldGUID;
         };
 
         InstanceScript* GetInstanceScript(InstanceMap* map) const override
@@ -263,6 +175,5 @@ class instance_arcatraz : public InstanceMapScript
 
 void AddSC_instance_arcatraz()
 {
-    new instance_arcatraz;
+    new instance_arcatraz();
 }
-

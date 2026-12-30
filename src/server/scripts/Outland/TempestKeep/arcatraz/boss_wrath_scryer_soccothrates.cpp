@@ -18,336 +18,238 @@
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "arcatraz.h"
+#include "Player.h"
+
+enum Says
+{
+    // Wrath-Scryer Soccothrates
+    SAY_AGGRO                       = 1,
+    SAY_SLAY                        = 2,
+    SAY_KNOCK_AWAY                  = 3,
+    SAY_DEATH                       = 4,
+    SAY_SOCCOTHRATES_CONVO_1        = 7,
+    SAY_SOCCOTHRATES_CONVO_2        = 8,
+    SAY_SOCCOTHRATES_CONVO_3        = 9,
+    SAY_SOCCOTHRATES_CONVO_4        = 10,
+    // Dalliah the Doomsayer
+    SAY_DALLIAH_CONVO_1             = 8,
+    SAY_DALLIAH_CONVO_2             = 9,
+    SAY_DALLIAH_CONVO_3             = 10
+};
 
 enum Spells
 {
-    SPELL_FEL_IMMOLATION = 36051,
-    SPELL_FELFIRE_SHOCK  = 35759,
-    SPELL_FELFIRE        = 35769,
+    SPELL_FEL_IMMOLATION            = 36051,
+    SPELL_FEL_IMMOLATION_H          = 39007,
+    SPELL_FELFIRE_SHOCK             = 35759,
+    SPELL_FELFIRE_SHOCK_H           = 39006,
+    SPELL_KNOCK_AWAY                = 36512,
+    SPELL_FELFIRE                   = 35769,
+    SPELL_CHARGE                    = 35754
 };
 
 enum Events
 {
-    EVENT_FELFIRE_CHARGE     = 1,
-    EVENT_FELFIRE_SHOCK      = 2,
-    EVENT_FELFIRE_CHARGE_EFF = 3,
+    EVENT_KNOCK_AWAY                = 1,
+    EVENT_FELFIRE_CHARGE            = 2,
+    EVENT_FELFIRE                   = 3,
+    EVENT_FELFIRE_SHOCK             = 4,
 
-    // Cosmetic
-    EVENT_CONV_1             = 1,
-    EVENT_CONV_2             = 2,
-    EVENT_CONV_3             = 3,
-    EVENT_CONV_4             = 4,
-    EVENT_CONV_5             = 5,
-    EVENT_CONV_6             = 6,
+    EVENT_PREFIGHT_1                = 1,
+    EVENT_PREFIGHT_2                = 2,
+    EVENT_PREFIGHT_3                = 3,
+    EVENT_PREFIGHT_4                = 4,
+    EVENT_PREFIGHT_5                = 5,
+    EVENT_PREFIGHT_6                = 6,
+    EVENT_PREFIGHT_7                = 7,
+    EVENT_PREFIGHT_8                = 8,
+    EVENT_PREFIGHT_9                = 9
 };
 
-class boss_wrath_scryer_soccothrates : public CreatureScript
+Position const DalliahPosition      = { 118.6048f, 96.84852f, 22.44115f, 1.51737f };
+Position const SoccothratesPosition = { 122.1035f, 192.7203f, 22.44115f, 4.725722f };
+
+struct boss_wrath_scryer_soccothrates : public BossAI
 {
-    public:
-        boss_wrath_scryer_soccothrates() : CreatureScript("boss_wrath_scryer_soccothrates") { }
+    boss_wrath_scryer_soccothrates(Creature* creature) : BossAI(creature, DATA_SOCCOTHRATES)
+    {
+        _preFight = instance->GetBossState(DATA_DALLIAH) == DONE;
+    }
 
-        struct boss_wrath_scryer_soccothratesAI : public BossAI
+    void Reset() override
+    {
+        _Reset();
+        _preFightEvents.Reset();
+        _lowHealth = false;
+        _felfireCount = 0;
+        DoCast(me, DUNGEON_MODE<uint32>(SPELL_FEL_IMMOLATION, SPELL_FEL_IMMOLATION_H), true);
+    }
+
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        _JustEngagedWith();
+        _preFightEvents.Reset();
+        Talk(SAY_AGGRO);
+        RivalTalk(SAY_DALLIAH_SOCCOTHRATES_FIRST, true);
+        events.ScheduleEvent(EVENT_KNOCK_AWAY, urand(30000, 35000));
+        events.ScheduleEvent(EVENT_FELFIRE_SHOCK, urand(8500, 22000));
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
+            Talk(SAY_SLAY);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _JustDied();
+        Talk(SAY_DEATH);
+        RivalTalk(SAY_DALLIAH_SOCCOTHRATES_DEATH, true);
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        if (!_lowHealth && me->HealthBelowPctDamaged(25, damage))
         {
-            boss_wrath_scryer_soccothratesAI(Creature* creature) : BossAI(creature, TYPE_SOCCOTHRATES) { }
-
-            EventMap nonCombatEvents;
-            uint32 felfireCounter, felfireCalculate;
-            ObjectGuid targetGUID;
-            float x, y;
-            bool intro, hasYell;
-
-            void InitializeAI() override
-            {
-                intro   = false;
-                hasYell = false;
-                Reset();
-            }
-
-            void Reset() override
-            {
-                _Reset();
-                events.Reset();
-                felfireCounter   = 1;
-                felfireCalculate = 0;
-                targetGUID = ObjectGuid::Empty;
-                x                = 0.0f;
-                y                = 0.0f;
-                hasYell          = false;
-
-                if (instance)
-                    instance->SetData(TYPE_SOCCOTHRATES, NOT_STARTED);
-            }
-
-            Creature* Dalliah()
-            {
-                if (Creature* sDalliah = ObjectAccessor::GetCreature(*me, instance->GetGuidData(TYPE_DALLIAH)))
-                    return sDalliah;
-
-                return 0;
-            }
-
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                _JustEngagedWith();
-                Talk(TALK_SD_AGGRO);
-
-                if (Creature* dalliah = Dalliah())
-                    if (dalliah->IsAlive())
-                        dalliah->AI()->Talk(TALK_SOCCOTHRATES_IN_COMBAT_AND_ME_ALIVE);
-
-                DoCast(me, SPELL_FEL_IMMOLATION);
-                events.ScheduleEvent(EVENT_FELFIRE_SHOCK, 9 * IN_MILLISECONDS);
-                events.ScheduleEvent(EVENT_FELFIRE_CHARGE, 30 * IN_MILLISECONDS);
-            }
-
-            void KilledUnit(Unit* victim) override
-            {
-                if (victim->GetTypeId() == TYPEID_PLAYER)
-                    Talk(TALK_SD_SLAY);
-            }
-
-            void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
-            {
-                _EnterEvadeMode();
-                me->GetMotionMaster()->MoveTargetedHome();
-
-                if (instance)
-                    instance->SetData(TYPE_SOCCOTHRATES, FAIL);
-            }
-
-            uint32 GetData(uint32 type) const override
-            {
-                switch (type)
-                {
-                    case TYPE_FELFIRE:
-                        return felfireCounter;
-                    case TYPE_FELFIRE_COUNT:
-                        return felfireCalculate;
-                }
-
-                return 0;
-            }
-
-            void SetData(uint32 type, uint32 data) override
-            {
-                if (type == TYPE_FELFIRE)
-                    felfireCounter = data;
-            }
-
-            void MoveInLineOfSight(Unit* who) override
-            {
-                if (intro && who && who->GetTypeId() == TYPEID_PLAYER)
-                {
-                    intro = true;
-                    Talk(TALK_CONVERSATION_TO_DALLIAH_1);
-                    nonCombatEvents.ScheduleEvent(EVENT_CONV_1, 1.5 * IN_MILLISECONDS);
-                }
-
-                BossAI::MoveInLineOfSight(who);
-            }
-
-            void MovementInform(uint32 type, uint32 pointId) override
-            {
-                if (pointId == EVENT_CHARGE)
-                    me->RemoveChanneledCast(targetGUID);
-            }
-
-            void DamageTaken(Unit* attacker, uint32& damage) override
-            {
-                if (HealthBelowPct(25) && !hasYell)
-                {
-                    hasYell = true;
-
-                    if (Creature* dalliah = Dalliah())
-                        if (dalliah->IsAlive())
-                            dalliah->AI()->Talk(TALK_SOCCOTHRATES_AT_LOW);
-                }
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                _JustDied();
-                Talk(TALK_SOCCOTHRATES_DEATH);
-
-                if (Creature* dalliah = Dalliah())
-                    if (dalliah->IsAlive())
-                        dalliah->AI()->Talk(TALK_SOCCOTHRATES_DIE);
-
-                if (instance)
-                    instance->SetData(TYPE_SOCCOTHRATES, DONE);
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                nonCombatEvents.Update(diff);
-
-                while (uint32 eventId = nonCombatEvents.ExecuteEvent())
-                {
-                    switch (eventId)
-                    {
-                        case EVENT_CONV_1:
-                            if (Creature* dalliah = Dalliah())
-                                dalliah->AI()->Talk(TALK_CONVERSATION_TO_SOCCOTHRATES_1);
-
-                            nonCombatEvents.ScheduleEvent(EVENT_CONV_2, 1 * IN_MILLISECONDS);
-                            break;
-                        case EVENT_CONV_2:
-                            Talk(TALK_CONVERSATION_TO_DALLIAH_2);
-                            nonCombatEvents.ScheduleEvent(EVENT_CONV_3, 2 * IN_MILLISECONDS);
-                            break;
-                        case EVENT_CONV_3:
-                            if (Creature* dalliah = Dalliah())
-                                dalliah->AI()->Talk(TALK_CONVERSATION_TO_SOCCOTHRATES_2);
-
-                            nonCombatEvents.ScheduleEvent(EVENT_CONV_4, 1 * IN_MILLISECONDS);
-                            break;
-                        case EVENT_CONV_4:
-                            Talk(TALK_CONVERSATION_TO_DALLIAH_3);
-                            nonCombatEvents.ScheduleEvent(EVENT_CONV_5, 3.5 * IN_MILLISECONDS);
-                            break;
-                        case EVENT_CONV_5:
-                            if (Creature* dalliah = Dalliah())
-                                dalliah->AI()->Talk(TALK_CONVERSATION_TO_SOCCOTHRATES_3);
-
-                            nonCombatEvents.ScheduleEvent(EVENT_CONV_6, 2 * IN_MILLISECONDS);
-                            break;
-                        case EVENT_CONV_6:
-                            Talk(TALK_CONVERSATION_TO_DALLIAH_4);
-                            break;
-                    }
-                }
-
-                if (!UpdateVictim())
-                    return;
-
-                events.Update(diff);
-
-                while (uint32 eventId = events.ExecuteEvent())
-                {
-                    switch (eventId)
-                    {
-                        case EVENT_FELFIRE_CHARGE:
-                            Talk(TALK_FELFIRE_CHARGE);
-                            DoCast(me, SPELL_FELFIRE);
-                            felfireCounter = 1;
-
-                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, FelrushPredicate(me)))
-                            {
-                                if (Unit* vict = me->GetVictim())
-                                    targetGUID = vict->GetGUID();
-
-                                me->PrepareChanneledCast(me->GetAngle(target));
-
-                                if (int32 dive = int32(me->GetExactDist2d(target)) / 5)
-                                    felfireCalculate = dive;
-
-                                GetPositionWithDistInOrientation(me, 5.0f, me->GetOrientation(), x, y);
-                                me->SummonCreature(NPC_SCRYER_FELFIRE, x, y, me->GetPositionZ(), me->GetOrientation(), TEMPSUMMON_TIMED_DESPAWN, Milliseconds(6 * IN_MILLISECONDS));
-                                events.ScheduleEvent(EVENT_FELFIRE_CHARGE_EFF, 100);
-                            }
-                            events.ScheduleEvent(EVENT_FELFIRE_CHARGE, urand(20 * IN_MILLISECONDS, 30 * IN_MILLISECONDS));
-                            break;
-                        case EVENT_FELFIRE_CHARGE_EFF:
-                            me->GetMotionMaster()->MoveCharge(x, y, me->GetPositionZ(), SPEED_CHARGE, EVENT_CHARGE);
-                            break;
-                        case EVENT_FELFIRE_SHOCK:
-                            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, NonTankTargetSelector(me)))
-                                DoCast(target, SPELL_FELFIRE_SHOCK);
-                            else if (Unit* target = me->GetVictim())
-                                DoCast(target, SPELL_FELFIRE_SHOCK);
-
-                            events.ScheduleEvent(EVENT_FELFIRE_SHOCK, urand(6 * IN_MILLISECONDS, 15 * IN_MILLISECONDS));
-                            break;
-                    }
-                }
-
-                DoMeleeAttackIfReady();
-            }
-
-            private:
-                struct FelrushPredicate 
-                {
-                    public:
-                        FelrushPredicate(Creature const* me) : _me(me) { }
-
-                        bool operator()(Unit const* target) const
-                        {
-                            return target && target->GetTypeId() == TYPEID_PLAYER && target->GetExactDist2d(_me) > 6.0f;
-                        }
-
-                    private:
-                        Creature const* _me;
-                };
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new boss_wrath_scryer_soccothratesAI(creature);
+            _lowHealth = true;
+            RivalTalk(SAY_DALLIAH_SOCCOTHRATES_25_PERCENT, false);
         }
-};
+    }
 
-// Scryer Felfire 20978
-class npc_scryer_felfire : public CreatureScript
-{
-    public:
-        npc_scryer_felfire() : CreatureScript("npc_scryer_felfire") { }
-
-        struct npc_scryer_felfireAI : public ScriptedAI
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (!_preFight && who->GetTypeId() == TYPEID_PLAYER && !who->ToPlayer()->IsGameMaster() && me->IsWithinDistInMap(who, 70.0f))
         {
-            npc_scryer_felfireAI(Creature* creature) : ScriptedAI(creature) { }
-
-            EventMap events;
-            float x, y;
-            uint32 felData;
-
-            void Reset() override
-            {
-                x = 0.0f; y = 0.0f;
-                felData = 0;
-                DoCast(me, SPELL_FELFIRE);
-
-                if (InstanceScript* instance = me->GetInstanceScript())
-                {
-                    if (Creature* Scryer = ObjectAccessor::GetCreature(*me, instance->GetGuidData(TYPE_SOCCOTHRATES)))
-                    {
-                        if (felData = Scryer->AI()->GetData(TYPE_FELFIRE))
-                        {
-                            if (uint32 felCalculate = Scryer->AI()->GetData(TYPE_FELFIRE_COUNT))
-                            {
-                                if (felData <= felCalculate)
-                                {
-                                    felData++;
-                                    Scryer->AI()->SetData(TYPE_FELFIRE, felData);
-                                    GetPositionWithDistInOrientation(me, 5.0f, me->GetOrientation(), x, y);
-                                    events.ScheduleEvent(EVENT_FELFIRE_CHARGE, 50);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            void UpdateAI(uint32 diff) override 
-            {
-                events.Update(diff);
-
-                while (uint32 eventId = events.ExecuteEvent())
-                {
-                    if (eventId==EVENT_FELFIRE_CHARGE)
-                        me->SummonCreature(NPC_SCRYER_FELFIRE, x, y, me->GetPositionZ(), me->GetOrientation(), TEMPSUMMON_TIMED_DESPAWN, Milliseconds(6 * IN_MILLISECONDS));
-                    break;
-                }
-            }
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new npc_scryer_felfireAI(creature);
+            _preFight = true;
+            Talk(SAY_SOCCOTHRATES_CONVO_1);
+            _preFightEvents.ScheduleEvent(EVENT_PREFIGHT_1, 2000);
         }
+
+        BossAI::MoveInLineOfSight(who);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _preFightEvents.Update(diff);
+        if (uint32 eventId = _preFightEvents.ExecuteEvent())
+            ExecutePreFightEvent(eventId);
+
+        BossAI::UpdateAI(diff);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_KNOCK_AWAY:
+                events.DelayEvents(5000);
+                DoCast(me, SPELL_KNOCK_AWAY);
+                Talk(SAY_KNOCK_AWAY);
+                me->HandleEmoteCommand(EMOTE_ONESHOT_POINT);
+                events.ScheduleEvent(EVENT_FELFIRE_CHARGE, 4600);
+                events.ScheduleEvent(EVENT_KNOCK_AWAY, urand(20000, 35000));
+                break;
+            case EVENT_FELFIRE_CHARGE:
+                // charges somebody and leaves a trail of fire
+                DoCastAOE(SPELL_CHARGE);
+                DoCast(me, SPELL_FELFIRE, true);
+                _felfireCount = 0;
+                events.ScheduleEvent(EVENT_FELFIRE, 300);
+                break;
+            case EVENT_FELFIRE:
+                DoCast(me, SPELL_FELFIRE, true);
+                if (++_felfireCount <= 6)
+                    events.ScheduleEvent(EVENT_FELFIRE, 300);
+                break;
+            case EVENT_FELFIRE_SHOCK:
+                DoCastVictim(DUNGEON_MODE<uint32>(SPELL_FELFIRE_SHOCK, SPELL_FELFIRE_SHOCK_H));
+                events.ScheduleEvent(EVENT_FELFIRE_SHOCK, urand(8500, 22000));
+                break;
+            default:
+                break;
+        }
+    }
+
+private:
+    Creature* GetDalliah() const
+    {
+        Creature* dalliah = ObjectAccessor::GetCreature(*me, instance->GetGuidData(DATA_DALLIAH));
+        return dalliah && dalliah->IsAlive() ? dalliah : nullptr;
+    }
+
+    // Dalliah has a word to say about his fight, unless she is in it herself
+    void RivalTalk(uint8 text, bool delayed)
+    {
+        Creature* dalliah = GetDalliah();
+        if (!dalliah || (delayed && dalliah->IsInCombat()))
+            return;
+
+        if (!delayed)
+            dalliah->AI()->Talk(text);
+        else
+            dalliah->m_Events.AddLambdaEventAtOffset([dalliah, text]() { dalliah->AI()->Talk(text); }, 6000);
+    }
+
+    // The two argue in the middle of the hall until they notice the players, then each goes to a side
+    void ExecutePreFightEvent(uint32 eventId)
+    {
+        Creature* dalliah = GetDalliah();
+        if (!dalliah || dalliah->IsInCombat())
+            return;
+
+        switch (eventId)
+        {
+            case EVENT_PREFIGHT_1:
+                dalliah->AI()->Talk(SAY_DALLIAH_CONVO_1);
+                _preFightEvents.ScheduleEvent(EVENT_PREFIGHT_2, 3000);
+                break;
+            case EVENT_PREFIGHT_2:
+                Talk(SAY_SOCCOTHRATES_CONVO_2);
+                _preFightEvents.ScheduleEvent(EVENT_PREFIGHT_3, 3000);
+                break;
+            case EVENT_PREFIGHT_3:
+                dalliah->AI()->Talk(SAY_DALLIAH_CONVO_2);
+                _preFightEvents.ScheduleEvent(EVENT_PREFIGHT_4, 6000);
+                break;
+            case EVENT_PREFIGHT_4:
+                Talk(SAY_SOCCOTHRATES_CONVO_3);
+                _preFightEvents.ScheduleEvent(EVENT_PREFIGHT_5, 2000);
+                break;
+            case EVENT_PREFIGHT_5:
+                dalliah->AI()->Talk(SAY_DALLIAH_CONVO_3);
+                _preFightEvents.ScheduleEvent(EVENT_PREFIGHT_6, 3000);
+                break;
+            case EVENT_PREFIGHT_6:
+                Talk(SAY_SOCCOTHRATES_CONVO_4);
+                _preFightEvents.ScheduleEvent(EVENT_PREFIGHT_7, 2000);
+                break;
+            case EVENT_PREFIGHT_7:
+                dalliah->GetMotionMaster()->MovePoint(0, DalliahPosition);
+                dalliah->SetHomePosition(DalliahPosition);
+                _preFightEvents.ScheduleEvent(EVENT_PREFIGHT_8, 4000);
+                break;
+            case EVENT_PREFIGHT_8:
+                me->GetMotionMaster()->MovePoint(0, SoccothratesPosition);
+                me->SetHomePosition(SoccothratesPosition);
+                _preFightEvents.ScheduleEvent(EVENT_PREFIGHT_9, 4000);
+                break;
+            case EVENT_PREFIGHT_9:
+                dalliah->SetFacingToObject(me);
+                me->SetFacingToObject(dalliah);
+                break;
+            default:
+                break;
+        }
+    }
+
+    EventMap _preFightEvents;
+    bool _preFight = false;
+    bool _lowHealth = false;
+    uint32 _felfireCount = 0;
 };
 
 void AddSC_boss_wrath_scryer_soccothrates()
 {
-    new boss_wrath_scryer_soccothrates();
-    new npc_scryer_felfire();
+    RegisterArcatrazCreatureAI(boss_wrath_scryer_soccothrates);
 }
