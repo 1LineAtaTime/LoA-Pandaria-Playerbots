@@ -33,11 +33,15 @@ public:
     CastHealingWaveAction(PlayerbotAI* botAI) : CastHealingSpellAction(botAI, "healing wave") {}
 };
 
+// Mana efficiency of the party heals from the 5.4.8 costs (Spell.dbc, base heal at level 90 per 1% of base mana): Riptide 61295
+// 14319 for 12% (1193), Healing Wave 331 8344 for 9.9% (843), Greater Healing Wave 77472 15181 for 26.9% (564), Healing Surge
+// 8004 12519 for 34.3% (365), Chain Heal 1064 7590 per target for 22.5% (337 on one target). In WotLK, where AC's ratings come
+// from, Healing Wave was the big heal; in 5.4.8 it is the small, cheap one.
 class CastHealingWaveOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastHealingWaveOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "healing wave", 50.0f, HealingManaEfficiency::MEDIUM)
+        : HealPartyMemberAction(botAI, "healing wave", 15.0f, HealingManaEfficiency::HIGH)
     {
     }
 };
@@ -49,6 +53,7 @@ public:
         : HealPartyMemberAction(botAI, "chain heal", 15.0f, HealingManaEfficiency::HIGH)
     {
     }
+    bool isUseful() override;
 };
 
 class CastRiptideAction : public CastHealingSpellAction
@@ -196,7 +201,7 @@ class CastHealingSurgeOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastHealingSurgeOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "healing surge", 25.0f, HealingManaEfficiency::LOW)
+        : HealPartyMemberAction(botAI, "healing surge", 25.0f, HealingManaEfficiency::MEDIUM)
     {
     }
 };
@@ -288,12 +293,14 @@ public:
     CastManaTideTotemAction(PlayerbotAI* botAI) : CastTotemAction(botAI, "mana tide totem") {}
 
     std::string const GetTargetName() override { return "self target"; }
+    bool isUseful() override;
 };
 
 class CastHealingStreamTotemAction : public CastTotemAction
 {
 public:
     CastHealingStreamTotemAction(PlayerbotAI* botAI) : CastTotemAction(botAI, "healing stream totem") {}
+    bool isUseful() override;
 };
 
 class CastCleansingTotemAction : public CastTotemAction
@@ -852,7 +859,7 @@ class CastGreaterHealingWaveOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastGreaterHealingWaveOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "greater healing wave", 70.0f, HealingManaEfficiency::MEDIUM)
+        : HealPartyMemberAction(botAI, "greater healing wave", 50.0f, HealingManaEfficiency::MEDIUM)
     {
     }
 };

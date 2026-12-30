@@ -39,6 +39,24 @@ bool CastManaSpringTotemAction::isUseful()
     return CastTotemAction::isUseful() && !AI_VALUE2(bool, "has totem", "healing stream totem");
 }
 
+// Healing Stream, Healing Tide (3 min cooldown) and Mana Tide share the water slot: a new one removes the one that stands
+bool CastHealingStreamTotemAction::isUseful()
+{
+    return CastTotemAction::isUseful() && !AI_VALUE2(bool, "has totem", "healing tide totem") &&
+           !AI_VALUE2(bool, "has totem", "mana tide totem");
+}
+
+bool CastManaTideTotemAction::isUseful()
+{
+    return CastTotemAction::isUseful() && !AI_VALUE2(bool, "has totem", "healing tide totem");
+}
+
+// 22.5% of base mana: only worth it when it has several hurt members to jump to
+bool CastChainHealAction::isUseful()
+{
+    return AI_VALUE2(uint8, "aoe heal", "almost full") >= 3 && HealPartyMemberAction::isUseful();
+}
+
 bool CastFlametongueTotemAction::isUseful()
 {
     return CastTotemAction::isUseful() && !AI_VALUE2(bool, "has totem", "magma totem") &&

@@ -58,20 +58,33 @@ void HealShamanStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     // earthliving weapon main hand" is removed; AC imbues out of combat only (ShamanNonCombatStrategy.cpp keeps it).
     triggers.push_back(new TriggerNode(
         "group heal setting",
-        NextAction::array(0, new NextAction("riptide on party", 27.0f), new NextAction("chain heal on party", 26.0f), NULL)));
+        NextAction::array(0, new NextAction("riptide on party", 27.0f), new NextAction("chain heal on party", 26.0f),
+                          // 5.4.8: a heal on a 30 sec cooldown, not a standing totem; the "totems" strategy only has it at 7
+                          new NextAction("healing stream totem", 26.5f), NULL)));
+
+    // 5.4.8: Healing Tide Totem (108280, level 65, 3 min cooldown), so far only used by the other two specs, on themselves
+    triggers.push_back(new TriggerNode(
+        "medium group heal setting", NextAction::array(0, new NextAction("healing tide totem", 28.4f), nullptr)));
+
+    // Riptide comes first at every level: it is the cheapest heal and gives Tidal Waves (53390), which makes the next two
+    // Healing Waves or Greater Healing Waves 30% faster. Healing Surge, the most expensive heal of 5.4.8, is the emergency
+    // heal; in the other lists it is only for shamans below level 20, who have no Healing Wave.
 
     triggers.push_back(new TriggerNode(
         "party member critical health",
-        NextAction::array(0, new NextAction("riptide on party", 25.0f), new NextAction("healing wave on party", 24.0f),
-                          new NextAction("healing surge on party", 23.0f), nullptr)));
+        NextAction::array(0, new NextAction("riptide on party", 25.0f), new NextAction("healing surge on party", 24.0f),
+                          new NextAction("greater healing wave on party", 23.0f),
+                          new NextAction("healing wave on party", 22.0f), nullptr)));
 
     // Rotation lane 3 (#858), Greater Healing Wave (at target <= 60 %, between Chain
     // Heal and Healing Wave), Healing Rain ( top of the heal list, on the AC multi-target heal trigger),
     // 26404 (Unleash Elements on self before healing), 26407 (Ascendance with >= 3 members below 45 %).
     triggers.push_back(new TriggerNode(
-        "party member low health", NextAction::array(0, new NextAction("greater healing wave on party", 19.5f), nullptr)));
+        "party member low health", NextAction::array(0, new NextAction("greater healing wave on party", 18.5f), nullptr)));
+    // "save mana" stops Greater Healing Wave here first, which leaves Healing Wave
     triggers.push_back(new TriggerNode(
-        "party member medium health", NextAction::array(0, new NextAction("greater healing wave on party", 16.5f), nullptr)));
+        "party member medium health", NextAction::array(0, new NextAction("chain heal on party", 15.7f),
+                                                        new NextAction("greater healing wave on party", 15.5f), nullptr)));
     triggers.push_back(new TriggerNode(
         "medium aoe heal", NextAction::array(0, new NextAction("healing rain", 27.5f), nullptr)));
     triggers.push_back(new TriggerNode(
@@ -92,7 +105,8 @@ void HealShamanStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(
         new TriggerNode("party member almost full health",
                         NextAction::array(0, new NextAction("riptide on party", 12.0f),
-                                          new NextAction("healing surge on party", 11.0f), nullptr)));
+                                          new NextAction("healing wave on party", 11.0f),
+                                          new NextAction("healing surge on party", 10.0f), nullptr)));
 
     // #382 (AC RestoShamanStrategy.cpp party-cleanse edges): in 5.4.8 Cleanse Spirit removes only Curse effects and
     // Restoration's Purify Spirit (77130) removes Curse and Magic (Wowhead mop-classic tooltips 51886 / 77130,
