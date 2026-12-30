@@ -903,11 +903,13 @@ UPDATE `creature_template` SET `faction` = 16 WHERE `entry` IN (16179, 16180, 17
 UPDATE `creature_template` SET `faction` = 14 WHERE `entry` = 18412;
 UPDATE `creature_template` SET `faction` = 954 WHERE `entry` = 17646;
 UPDATE `creature_template` SET `faction` = 1683 WHERE `entry` IN (17651, 17652);
--- Unit flags: the opera actors wait untouchable until their scene starts (the script clears it), the flares do not melee
+-- Unit flags: the opera actors wait untouchable until their scene starts (the script clears it)
 UPDATE `creature_template` SET `unit_flags` = 0 WHERE `entry` IN (16181, 17533, 17534, 17603);
 UPDATE `creature_template` SET `unit_flags` = 320 WHERE `entry` IN (17543, 17546);
 UPDATE `creature_template` SET `unit_flags` = 33088 WHERE `entry` IN (17535, 17547, 18168);
-UPDATE `creature_template` SET `unit_flags` = 131072 WHERE `entry` IN (17096, 19781, 19782, 19783);
+-- AC has 131072 (pacified) on the flares, which only stops their melee there. Here Unit::Attack refuses it, so they would never pick
+-- a target and stand where they appear. They get no flag, and SmartAI switches their melee off
+UPDATE `creature_template` SET `unit_flags` = 0 WHERE `entry` IN (17096, 19781, 19782, 19783);
 UPDATE `creature_template` SET `unit_flags` = 256 WHERE `entry` IN (17225, 17660);
 UPDATE `creature_template` SET `unit_flags` = 32832 WHERE `entry` = 16545;
 UPDATE `creature_template` SET `unit_flags` = 33554432 WHERE `entry` = 17265;
@@ -1206,6 +1208,7 @@ INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type
 (17007, 0, 4, 0, 15, 0, 100, 0, 30, 10000, 10000, 0, 0, 11, 29380, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 'Lady Keira Berrybuck - Friendly CC - Cast Cleanse'),
 (17007, 0, 5, 0, 0, 0, 100, 0, 20000, 30000, 30000, 40000, 0, 11, 29382, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Lady Keira Berrybuck - In Combat - Cast Divine Shield'),
 (17096, 0, 0, 0, 25, 0, 100, 0, 0, 0, 0, 0, 0, 11, 30234, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Astral Flare - On Reset - Cast Astral Flare Passive'),
+(17096, 0, 1, 0, 25, 0, 100, 0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Astral Flare - On Reset - Disable Auto Attack'),
 (17161, 0, 0, 0, 8, 0, 100, 0, 29969, 0, 0, 0, 0, 22, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Blizzard (Shade of Aran) - On Spellhit Summon Blizzard - Set Event Phase 1'),
 (17161, 0, 1, 0, 60, 1, 100, 0, 1000, 1000, 2000, 2000, 0, 11, 29951, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Blizzard (Shade of Aran) - On Update - Cast Blizzard (Phase 1)'),
 (17161, 0, 2, 0, 60, 1, 100, 0, 20000, 20000, 20000, 20000, 0, 22, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Blizzard (Shade of Aran) - On Update - Set Event Phase 0 (Phase 1)'),
@@ -1216,8 +1219,11 @@ INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type
 (17283, 0, 2, 0, 25, 0, 100, 0, 0, 0, 0, 0, 0, 41, 8000, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Astral Spark - On Reset - Despawn'),
 (18254, 0, 0, 0, 0, 0, 100, 0, 1000, 1000, 5000, 5000, 0, 11, 29978, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 'Shadow of Aran - In Combat - Cast Pyroblast (Phase 1) (No Repeat)'),
 (19781, 0, 0, 0, 25, 0, 100, 0, 0, 0, 0, 0, 0, 11, 30234, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Astral Flare - On Reset - Cast Astral Flare Passive'),
+(19781, 0, 1, 0, 25, 0, 100, 0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Astral Flare - On Reset - Disable Auto Attack'),
 (19782, 0, 0, 0, 25, 0, 100, 0, 0, 0, 0, 0, 0, 11, 30234, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Astral Flare - On Reset - Cast Astral Flare Passive'),
+(19782, 0, 1, 0, 25, 0, 100, 0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Astral Flare - On Reset - Disable Auto Attack'),
 (19783, 0, 0, 0, 25, 0, 100, 0, 0, 0, 0, 0, 0, 11, 30234, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Astral Flare - On Reset - Cast Astral Flare Passive'),
+(19783, 0, 1, 0, 25, 0, 100, 0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Astral Flare - On Reset - Disable Auto Attack'),
 (19872, 0, 0, 1, 4, 0, 100, 0, 0, 0, 0, 0, 0, 39, 15, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Lady Catriona VonIndi - On Aggro - Call For Help'),
 (19872, 0, 1, 2, 61, 0, 100, 0, 0, 0, 0, 0, 0, 22, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Lady Catriona VonIndi - On Aggro - Set Event Phase'),
 (19872, 0, 2, 0, 61, 0, 100, 0, 0, 0, 0, 0, 0, 38, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Lady Catriona VonIndi - On Aggro - Set In Combat With Zone'),

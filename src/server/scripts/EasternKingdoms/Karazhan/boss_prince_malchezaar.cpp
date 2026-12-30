@@ -110,6 +110,7 @@ struct boss_malchezaar : public KarazhanBossAI
         SetEquipmentSlots(false, EQUIP_ID_AXE, EQUIP_ID_AXE, EQUIP_NO_CHANGE);
         me->SetCanDualWield(true);
         me->SetAttackTime(OFF_ATTACK, (me->GetAttackTime(BASE_ATTACK) * 150) / 100);
+        me->UpdateDamagePhysical(OFF_ATTACK); // dual wield alone leaves the off hand without its damage
 
         scheduler.CancelGroup(GROUP_SHADOW_WORD_PAIN);
         scheduler.Schedule(5s, 10s, [this](TaskContext context)
@@ -313,6 +314,7 @@ struct npc_malchezaar_axe : public ScriptedAI
     void Reset() override
     {
         _scheduler.CancelAll();
+        me->UpdateDamagePhysical(OFF_ATTACK);
     }
 
     void JustEngagedWith(Unit* /*who*/) override

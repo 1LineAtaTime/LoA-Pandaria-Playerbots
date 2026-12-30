@@ -111,6 +111,7 @@ struct boss_shade_of_aran : public KarazhanBossAI
         me->SetStandState(UNIT_STAND_STATE_STAND);
         me->SetReactState(REACT_AGGRESSIVE);
         _drinkScheduler.CancelAll();
+        _normalSpellScheduler.CancelAll();
 
         _lastSuperSpell = 0;
         _currentNormalSpell = 0;
@@ -329,15 +330,19 @@ struct boss_shade_of_aran : public KarazhanBossAI
     {
         Talk(SAY_AGGRO);
 
-        // not right on the pull, some may still be entering
-        scheduler.Schedule(15s, [this](TaskContext /*context*/)
-        {
-            HandleLibraryDoor(false);
-        }).Schedule(1s, [this](TaskContext context)
+        // On a timer of its own: the timers wait while he casts, and the oldest one goes first afterwards. He nearly always
+        // casts one of these, so the others would not get their turn
+        _normalSpellScheduler.Schedule(1s, [this](TaskContext context)
         {
             if (!_drinking && !me->IsNonMeleeSpellCasted(false))
                 CastNormalSpell();
             context.Repeat(2s);
+        });
+
+        // not right on the pull, some may still be entering
+        scheduler.Schedule(15s, [this](TaskContext /*context*/)
+        {
+            HandleLibraryDoor(false);
         }).Schedule(5s, [this](TaskContext context)
         {
             if (!_drinking)
@@ -386,6 +391,7 @@ struct boss_shade_of_aran : public KarazhanBossAI
             StartDrinking();
 
         scheduler.Update(diff);
+        _normalSpellScheduler.Update(diff);
 
         if (!_drinking)
             DoMeleeAttackIfReady();
@@ -393,6 +399,7 @@ struct boss_shade_of_aran : public KarazhanBossAI
 
 private:
     TaskScheduler _drinkScheduler;
+    TaskScheduler _normalSpellScheduler;
 
     uint32 _currentNormalSpell;
     uint32 _lastSuperSpell;

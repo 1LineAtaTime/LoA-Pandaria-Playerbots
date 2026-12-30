@@ -170,11 +170,11 @@ struct boss_moroes : public KarazhanBossAI
         _vanished = false;
         me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
         me->SetReactState(REACT_AGGRESSIVE);
+        me->RemoveAurasDueToSpell(SPELL_VANISH); // invisible himself, he sees nobody
         // everybody on the threat list went offline with the flags: this brings them back, or he evades
         me->GetThreatManager().GetCurrentVictim();
 
         Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true);
-        me->RemoveAurasDueToSpell(SPELL_VANISH);
         if (!target)
             return;
 
