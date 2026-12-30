@@ -268,7 +268,7 @@ INSERT INTO `creature_template_addon` (`entry`,`SheathState`,`auras`) VALUES
 (24861, 1, '62720');
 
 -- Damage. The helpers of Delrissa, their pets and some of the trash hit for a fraction of AC's values, Selin twice as hard as
--- the other bosses on heroic. The Wretched are weak and come in packs of six, two of the three kinds hit like the elite guards.
+-- the other bosses on heroic. The Wretched are weak and come in packs of six, two of the three kinds hit like the elite guards. All values are AC's.
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 5 WHERE `id` = 24552 AND `difficulty` = @NORMAL;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 12 WHERE `id` = 24552 AND `difficulty` = @HEROIC;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 4 WHERE `id` = 24553 AND `difficulty` = @NORMAL;
@@ -284,17 +284,19 @@ UPDATE `creature_template_difficulty` SET `DamageModifier` = 16 WHERE `id` = 245
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 4 WHERE `id` = 24558 AND `difficulty` = @NORMAL;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 12 WHERE `id` = 24558 AND `difficulty` = @HEROIC;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 4.2 WHERE `id` = 24559 AND `difficulty` = @NORMAL;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 10 WHERE `id` = 24559 AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 8 WHERE `id` = 24559 AND `difficulty` = @HEROIC;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 4 WHERE `id` = 24561 AND `difficulty` = @NORMAL;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 12 WHERE `id` = 24561 AND `difficulty` = @HEROIC;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 1.75 WHERE `id` = 24656 AND `difficulty` = @NORMAL;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 3 WHERE `id` = 24656 AND `difficulty` = @HEROIC;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 4 WHERE `id` = 24685 AND `difficulty` = @NORMAL;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 12 WHERE `id` = 24685 AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 2.2 WHERE `id` = 24688 AND `difficulty` = @NORMAL;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 2.3 WHERE `id` = 24688 AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 2 WHERE `id` = 24689 AND `difficulty` = @NORMAL;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 2.3 WHERE `id` = 24689 AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 0.8 WHERE `id` = 24688 AND `difficulty` = @NORMAL;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 1.1 WHERE `id` = 24688 AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 0.9 WHERE `id` = 24689 AND `difficulty` = @NORMAL;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 1.2 WHERE `id` = 24689 AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 0.9 WHERE `id` = 24690 AND `difficulty` = @NORMAL;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 1.2 WHERE `id` = 24690 AND `difficulty` = @HEROIC;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 8 WHERE `id` = 24744 AND `difficulty` = @NORMAL;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 14.5 WHERE `id` = 24744 AND `difficulty` = @HEROIC;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 2 WHERE `id` = 24761 AND `difficulty` = @NORMAL;
@@ -305,12 +307,13 @@ UPDATE `creature_template_difficulty` SET `DamageModifier` = 13 WHERE `id` = 247
 -- No rows for these, so they used the template (health 1) in one mode or both.
 DELETE FROM `creature_template_difficulty` WHERE (`id` IN (24674, 24675, 24715) AND `difficulty` = @HEROIC) OR (`id` = 24708 AND `difficulty` = @NORMAL) OR `id` = 24745;
 INSERT INTO `creature_template_difficulty` (`id`,`difficulty`,`health_mod`,`DamageModifier`,`level_min`,`level_max`) VALUES
-(24674, @HEROIC, 5, 3.2, 70, 70),
-(24675, @HEROIC, 1, 0.8, 70, 70),
+(24674, @HEROIC, 5, 1, 70, 70),
+(24675, @HEROIC, 1, 1, 70, 70),
 (24708, @NORMAL, 1, 1, 70, 70),
-(24715, @HEROIC, 1.05, 0.7, 70, 70),
+(24715, @HEROIC, 1.05, 1, 70, 70),
 (24745, @NORMAL, 0.01, 1, 70, 70),
 (24745, @HEROIC, 0.01, 1, 70, 70);
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 1 WHERE `id` IN (24674, 24675, 24715) AND `difficulty` = @NORMAL;
 UPDATE `creature_template_difficulty` SET `level_min` = 70, `level_max` = 70 WHERE `id` = 24708 AND `difficulty` = @HEROIC;
 
 DELETE FROM `spell_script_names` WHERE `spell_id` = 44198;
