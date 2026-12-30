@@ -76,8 +76,7 @@ void HealDruidStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
                                           new NextAction("tree form", ACTION_CRITICAL_HEAL + 4.1f),
                                           new NextAction("swiftmend on party", ACTION_CRITICAL_HEAL + 4),
                                           new NextAction("regrowth on party", ACTION_CRITICAL_HEAL + 3),
-                                          // 5.4.8: Healing Touch heals three times as much as Nourish in the same 2.5 sec,
-                                          // so it comes first here and at low health (AC: Nourish first, for WotLK).
+                                          // 5.4.8: Healing Touch heals three times as much as Nourish in the same 2.5 sec
                                           new NextAction("healing touch on party", ACTION_CRITICAL_HEAL + 2),
                                           new NextAction("nourish on party", ACTION_CRITICAL_HEAL + 1),
                                           new NextAction("wild growth on party", ACTION_CRITICAL_HEAL + 0),
@@ -125,10 +124,11 @@ void HealDruidStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
                         NextAction::array(0, new NextAction("wild growth on party", ACTION_MEDIUM_HEAL + 1.5f),
                                           new NextAction("swiftmend on party", ACTION_MEDIUM_HEAL + 1.4f),
                                           new NextAction("rejuvenation on party", ACTION_MEDIUM_HEAL + 1.3f),
-                                          new NextAction("healing touch on party", ACTION_MEDIUM_HEAL + 1.2f),
-                                          new NextAction("nourish on party", ACTION_MEDIUM_HEAL + 1.1f),
-                                          // Regrowth is the emergency heal; here only for druids below level 26 (no Healing Touch)
-                                          new NextAction("regrowth on party", ACTION_MEDIUM_HEAL + 1.0f),
+                                          // 5.4.8: with its +60% crit chance Regrowth heals about as much as Healing Touch for the
+                                          // same mana, in 1.5 sec instead of 2.5. "save mana" stops both, which leaves Nourish.
+                                          new NextAction("regrowth on party", ACTION_MEDIUM_HEAL + 1.2f),
+                                          new NextAction("healing touch on party", ACTION_MEDIUM_HEAL + 1.1f),
+                                          new NextAction("nourish on party", ACTION_MEDIUM_HEAL + 1.0f),
                                           nullptr)));
 
     // MEDIUM
