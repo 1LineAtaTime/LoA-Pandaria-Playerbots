@@ -978,6 +978,7 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Abilities of the trash and the boss adds, from AzerothCore.
 -- * Spectral Charger: AzerothCore charges the farthest target, which this core's SmartAI cannot pick: random target.
+-- * Ethereal Spellfilcher: Steal Magic (30036) needs an enemy, AzerothCore casts it on himself and it never starts: current target.
 -- * Arcane Protector: spell 29857 (Summon Astral Spark) is gone in 5.4.8, the spark is summoned directly.
 -- * Spectral Patron: Kick answers a cast (event 13), AzerothCore's row uses the friendly health event.
 DELETE FROM `smart_scripts` WHERE `source_type` = 0 AND `entryorguid` IN (
@@ -1181,7 +1182,7 @@ INSERT INTO `smart_scripts` (`entryorguid`,`source_type`,`id`,`link`,`event_type
 (16545, 0, 1, 0, 6, 0, 50, 0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Ethereal Spellfilcher - On Death - Say Line 2'),
 (16545, 0, 2, 0, 5, 0, 100, 0, 5000, 5000, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Ethereal Spellfilcher - On Death - Say Line 1'),
 (16545, 0, 3, 0, 0, 0, 100, 0, 0, 2000, 3000, 5000, 0, 11, 37161, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Ethereal Spellfilcher - In Combat - Cast Arcane Volley'),
-(16545, 0, 4, 0, 0, 0, 100, 0, 8000, 15000, 13000, 20000, 0, 11, 30036, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Ethereal Spellfilcher - In Combat - Cast Steal Magic'),
+(16545, 0, 4, 0, 0, 0, 100, 0, 8000, 15000, 13000, 20000, 0, 11, 30036, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 'Ethereal Spellfilcher - In Combat - Cast Steal Magic'),
 (16545, 0, 5, 0, 0, 0, 100, 1, 0, 0, 0, 0, 0, 11, 30007, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Ethereal Spellfilcher - In Combat - Cast Spatial Distortion'),
 (16595, 0, 0, 0, 0, 0, 100, 0, 2000, 12000, 14000, 20000, 0, 11, 29935, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 'Fleshbeast - In Combat - Cast Gaping Maw'),
 (16595, 0, 1, 0, 0, 0, 100, 0, 2000, 8000, 9000, 15000, 0, 11, 29939, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 'Fleshbeast - In Combat - Cast Infectious Poison'),
