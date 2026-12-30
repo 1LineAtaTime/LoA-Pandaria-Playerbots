@@ -113,6 +113,7 @@ public:
         // Lane 8 / #863 (MoP priest rotations)
         creators["chakra: sanctuary"] = &PriestTriggerFactoryInternal::chakra_sanctuary;
         creators["surge of light proc"] = &PriestTriggerFactoryInternal::surge_of_light_proc;
+        creators["atonement"] = &PriestTriggerFactoryInternal::atonement;
         creators["surge of darkness"] = &PriestTriggerFactoryInternal::surge_of_darkness;
         creators["mind flay surge channel check"] = &PriestTriggerFactoryInternal::mind_flay_surge_channel_check;
         creators["lightwell can cast"] = &PriestTriggerFactoryInternal::lightwell_can_cast;
@@ -178,6 +179,7 @@ private:
     static Trigger* chakra_serenity(PlayerbotAI* botAI) { return new ChakraSerenityTrigger(botAI); }
     static Trigger* chakra_sanctuary(PlayerbotAI* botAI) { return new ChakraSanctuaryTrigger(botAI); }
     static Trigger* surge_of_light_proc(PlayerbotAI* botAI) { return new SurgeOfLightProcTrigger(botAI); }
+    static Trigger* atonement(PlayerbotAI* botAI) { return new AtonementTrigger(botAI); }
     static Trigger* surge_of_darkness(PlayerbotAI* botAI) { return new SurgeOfDarknessProcTrigger(botAI); }
     static Trigger* mind_flay_surge_channel_check(PlayerbotAI* botAI) { return new MindFlaySurgeChannelCheckTrigger(botAI); }
     static Trigger* lightwell_can_cast(PlayerbotAI* botAI) { return new LightwellCanCastTrigger(botAI); }

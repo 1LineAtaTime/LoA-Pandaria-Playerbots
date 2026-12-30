@@ -94,6 +94,14 @@ void HealPriestStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
                                           new NextAction("heal on party", ACTION_LIGHT_HEAL + 0.5f),
                                           nullptr)));
 
+    // Discipline heals light injuries through Atonement, in the order of the Icy Veins 5.4 guide: below Power Word: Shield and
+    // Prayer of Mending, above Renew and Heal, which take over without an enemy in range or at low mana. Not tied to "healer
+    // dps", which is off in most dungeons and raids: this takes the place of a heal.
+    triggers.push_back(new TriggerNode("atonement",
+                                       NextAction::array(0, new NextAction("penance", ACTION_LIGHT_HEAL + 1.9f),
+                                                         new NextAction("holy fire", ACTION_LIGHT_HEAL + 1.8f),
+                                                         new NextAction("smite", ACTION_LIGHT_HEAL + 1.7f), nullptr)));
+
     // triggers.push_back(new TriggerNode("almost full health", NextAction::array(0, new NextAction("renew", 43.f),
     // nullptr))); triggers.push_back(new TriggerNode("party member almost full health", NextAction::array(0, new
     // NextAction("heal on party", 41.0f), new NextAction("renew on party", 40.0f), nullptr))); triggers.push_back(new

@@ -83,6 +83,26 @@ bool ChakraSanctuaryTrigger::IsActive()
 
 bool SurgeOfLightProcTrigger::IsActive() { return bot->HasAura(114255); }
 
+bool AtonementTrigger::IsActive()
+{
+    constexpr uint32 SPELL_ATONEMENT = 81749;
+
+    if (!bot->HasAura(SPELL_ATONEMENT) || bot->GetPowerPct(POWER_MANA) <= sPlayerbotAIConfig->saveManaThreshold)
+        return false;
+
+    // Atonement could heal someone who is not on the list
+    if (botAI->HasStrategy("focus heal targets", BOT_STATE_COMBAT))
+        return false;
+
+    Unit* hurt = AI_VALUE(Unit*, "party member to heal");
+    if (!hurt || hurt->GetHealthPct() < sPlayerbotAIConfig->mediumHealth ||
+        hurt->GetHealthPct() >= sPlayerbotAIConfig->almostFullHealth)
+        return false;
+
+    Unit* target = AI_VALUE(Unit*, "current target");
+    return target && target->IsAlive() && target->IsInCombat() && bot->IsValidAttackTarget(target);
+}
+
 bool SurgeOfDarknessProcTrigger::IsActive() { return bot->HasAura(87160); }
 
 bool MindFlaySurgeChannelCheckTrigger::IsActive()
