@@ -19,39 +19,78 @@
 #define DEF_OLD_HILLSBRAD_H
 
 #define OHScriptName "instance_old_hillsbrad"
-#define DataHeader "OH"
 
-constexpr uint32 OldHillsbradFoothillsBossCount = 3;
+uint32 const EncounterCount = 3;
 
 enum DataTypes
 {
-    TYPE_BARREL_DIVERSION   = 1,
-    TYPE_THRALL_EVENT       = 2,
-    TYPE_THRALL_PART1       = 3,
-    TYPE_THRALL_PART2       = 4,
-    TYPE_THRALL_PART3       = 5,
-    TYPE_THRALL_PART4       = 6,
+    // Boss states
+    DATA_LIEUTENANT_DRAKE               = 0,
+    DATA_CAPTAIN_SKARLOC                = 1,
+    DATA_EPOCH_HUNTER                   = 2,
 
-    DATA_THRALL             = 7,
-    DATA_TARETHA            = 8,
-    DATA_EPOCH              = 9
-
+    // Everything else
+    DATA_ESCORT_PROGRESS                = 10,
+    DATA_BOMBS_PLACED                   = 11,
+    DATA_THRALL_REPOSITION              = 12,
+    DATA_THRALL_ADD_FLAG                = 13,
+    DATA_THRALL_GUID                    = 14,
+    DATA_TARETHA_GUID                   = 15,
+    DATA_ATTEMPTS_COUNT                 = 16
 };
 
-enum WorldStateIds
+// How far the group got with Thrall, saved with the instance
+enum EncounterProgress
 {
-    WORLD_STATE_OH              = 2436
+    ENCOUNTER_PROGRESS_NONE             = 0,
+    ENCOUNTER_PROGRESS_BARRELS          = 1,
+    ENCOUNTER_PROGRESS_THRALL_ARMORED   = 3,
+    ENCOUNTER_PROGRESS_AMBUSHES_1       = 4,
+    ENCOUNTER_PROGRESS_SKARLOC_KILLED   = 5,
+    ENCOUNTER_PROGRESS_TARREN_MILL      = 6,
+    ENCOUNTER_PROGRESS_TARETHA_MEET     = 7,
+    ENCOUNTER_PROGRESS_EPOCH_KILLED     = 8,
+    ENCOUNTER_PROGRESS_FINISHED         = 9
 };
 
-enum OHThrallEscortStates
+enum ThrallReposition
 {
-    OH_ESCORT_PRISON_TO_SKARLOC,
-    OH_ESCORT_HORSE_RIDE,
-    OH_ESCORT_BARN_TO_TARETHA,
-    OH_ESCORT_EPOCH_HUNTER,
-    OH_ESCORT_FINISHED,
+    THRALL_REPOSITION_MOVE              = 1,    // only put him at the last point he reached
+    THRALL_REPOSITION_NOW               = 2,
+    THRALL_REPOSITION_AFTER_DEATH       = 3
+};
 
-    OH_ESCORT_DEATH_EVENT           // increment wipe counter
+enum CreatureIds
+{
+    NPC_LIEUTENANT_DRAKE                = 17848,
+    NPC_CAPTAIN_SKARLOC                 = 17862,
+    NPC_EPOCH_HUNTER                    = 18096,
+    NPC_THRALL                          = 17876,
+    NPC_TARETHA                         = 18887,
+    NPC_EROZION                         = 18723,
+    NPC_BRAZEN                          = 18725,
+    NPC_SKARLOC_MOUNT                   = 18798,
+    NPC_ORC_PRISONER                    = 18598,
+    NPC_DURNHOLDE_SENTRY                = 17819,
+    NPC_DURNHOLDE_WARDEN                = 17833,
+    NPC_DURNHOLDE_VETERAN               = 17860,
+    NPC_DURNHOLDE_MAGE                  = 18934,
+    NPC_DURNHOLDE_ARMORER               = 18764,
+    NPC_LODGE_QUEST_TRIGGER             = 20155,
+    NPC_THRALL_QUEST_TRIGGER            = 20156
+};
+
+enum GameObjectIds
+{
+    GO_BARREL                           = 182589,
+    GO_ROARING_FLAME                    = 182592,
+    GO_PRISON_DOOR                      = 184393
+};
+
+enum MiscIds
+{
+    WORLD_STATE_BARRELS_PLANTED         = 2436,
+    SKARLOC_MOUNT_MODEL                 = 18223
 };
 
 template <class AI, class T>
@@ -60,8 +99,14 @@ inline AI* GetOldHillsbradAI(T* obj)
     return GetInstanceAI<AI>(obj, OHScriptName);
 }
 
+inline void SetImmuneToAll(Unit* unit, bool immune)
+{
+    if (immune)
+        unit->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+    else
+        unit->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+}
+
 #define RegisterOldHillsbradCreatureAI(ai_name) RegisterCreatureAIWithFactory(ai_name, GetOldHillsbradAI)
-#define RegisterOldHillsbradGameObjectAI(ai_name) RegisterGameObjectAIWithFactory(ai_name, GetOldHillsbradAI)
 
 #endif
-

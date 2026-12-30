@@ -15,29 +15,21 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_Captain_Skarloc
-SD%Complete: 75
-SDComment: Missing adds, missing waypoints to move up to Thrall once spawned + speech before enter combat.
-SDCategory: Caverns of Time, Old Hillsbrad Foothills
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "InstanceScript.h"
 #include "old_hillsbrad.h"
 
-/*######################
-# boss_captain_skarloc #
-#######################*/
-
-enum CaptainSkarloc
+enum Yells
 {
     SAY_ENTER                   = 0,
-    SAY_TAUNT1                  = 1,
-    SAY_TAUNT2                  = 2,
-    SAY_SLAY                    = 3,
-    SAY_DEATH                   = 4,
+    SAY_TAUNT                   = 1,
+    SAY_SLAY                    = 2,
+    SAY_DEATH                   = 3
+};
 
+enum Spells
+{
     SPELL_HOLY_LIGHT            = 29427,
     SPELL_CLEANSE               = 29380,
     SPELL_HAMMER_OF_JUSTICE     = 13005,
@@ -46,117 +38,194 @@ enum CaptainSkarloc
     SPELL_CONSECRATION          = 38385
 };
 
-class boss_captain_skarloc : public CreatureScript
+enum Events
 {
-public:
-    boss_captain_skarloc() : CreatureScript("boss_captain_skarloc") { }
+    EVENT_HOLY_LIGHT            = 1,
+    EVENT_CLEANSE               = 2,
+    EVENT_HAMMER_OF_JUSTICE     = 3,
+    EVENT_HOLY_SHIELD           = 4,
+    EVENT_CONSECRATION          = 5
+};
 
-    CreatureAI* GetAI(Creature* creature) const override
+enum SkarlocIntro
+{
+    EVENT_INTRO_MOVE            = 1,
+    EVENT_INTRO_TALK            = 2,
+    EVENT_INTRO_FIGHT           = 3,
+
+    POINT_SUMMON_GUARDS         = 1,
+    POINT_DISMOUNT              = 2,
+    POINT_THRALL                = 3
+};
+
+static Position const ridePath[] =
+{
+    { 2008.38f, 281.57f, 65.70f, 0.0f },
+    { 2035.71f, 271.38f, 63.495f, 0.0f },
+    { 2049.12f, 252.31f, 62.855f, 0.0f },
+    { 2058.77f, 236.04f, 63.92f, 0.0f }
+};
+
+// He rides up to Thrall, gets off the horse, talks and only then fights
+struct boss_captain_skarloc : public BossAI
+{
+    boss_captain_skarloc(Creature* creature) : BossAI(creature, DATA_CAPTAIN_SKARLOC), _nextPoint(0) { }
+
+    void InitializeAI() override
     {
-        return new boss_captain_skarlocAI(creature);
+        BossAI::InitializeAI();
+
+        SetImmuneToAll(me, true);
+        me->Mount(SKARLOC_MOUNT_MODEL);
+        me->SetWalk(false);
+        _introEvents.ScheduleEvent(EVENT_INTRO_MOVE, 1);
     }
 
-    struct boss_captain_skarlocAI : public ScriptedAI
+    void JustSummoned(Creature* summon) override
     {
-        boss_captain_skarlocAI(Creature* creature) : ScriptedAI(creature)
+        BossAI::JustSummoned(summon);
+
+        // Thrall takes them away when he dies
+        if (Creature* thrall = ObjectAccessor::GetCreature(*me, instance->GetGuidData(DATA_THRALL_GUID)))
+            thrall->AI()->JustSummoned(summon);
+
+        SetImmuneToAll(summon, true);
+    }
+
+    void MovementInform(uint32 type, uint32 pointId) override
+    {
+        if (type != POINT_MOTION_TYPE || pointId != _nextPoint || pointId > POINT_THRALL)
+            return;
+
+        switch (pointId)
         {
-            instance = creature->GetInstanceScript();
+            case POINT_SUMMON_GUARDS:
+                if (Creature* warden = me->SummonCreature(NPC_DURNHOLDE_WARDEN, 2038.549f, 273.303f, 63.420f, 5.30f))
+                    warden->GetMotionMaster()->MovePoint(0, 2060.788f, 237.301f, 63.999f);
+                if (Creature* veteran = me->SummonCreature(NPC_DURNHOLDE_VETERAN, 2032.810f, 269.416f, 63.561f, 5.30f))
+                    veteran->GetMotionMaster()->MovePoint(0, 2056.870f, 234.853f, 63.839f);
+                break;
+            case POINT_DISMOUNT:
+                me->Dismount();
+                me->SetWalk(true);
+                for (ObjectGuid const& guid : summons)
+                    if (Creature* guard = ObjectAccessor::GetCreature(*me, guid))
+                        guard->SetWalk(true);
+                // Thrall rides on with this one
+                if (Creature* mount = me->SummonCreature(NPC_SKARLOC_MOUNT, 2049.12f, 252.31f, 62.855f, me->GetOrientation()))
+                    mount->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+                break;
+            case POINT_THRALL:
+                _introEvents.ScheduleEvent(EVENT_INTRO_TALK, 500);
+                _introEvents.ScheduleEvent(EVENT_INTRO_FIGHT, 8000);
+                break;
+            default:
+                break;
         }
 
-        InstanceScript* instance;
+        ++_nextPoint;
+        if (_nextPoint <= POINT_THRALL)
+            _introEvents.ScheduleEvent(EVENT_INTRO_MOVE, 1);
+    }
 
-        uint32 Holy_Light_Timer;
-        uint32 Cleanse_Timer;
-        uint32 HammerOfJustice_Timer;
-        uint32 HolyShield_Timer;
-        uint32 DevotionAura_Timer;
-        uint32 Consecration_Timer;
+    void JustEngagedWith(Unit* who) override
+    {
+        BossAI::JustEngagedWith(who);
+        DoCast(me, SPELL_DEVOTION_AURA);
 
-        void Reset() override
+        events.ScheduleEvent(EVENT_CLEANSE, 6000);
+        events.ScheduleEvent(EVENT_HOLY_SHIELD, 10000);
+        events.ScheduleEvent(EVENT_HOLY_LIGHT, 15000);
+        events.ScheduleEvent(EVENT_HAMMER_OF_JUSTICE, 20000);
+        if (IsHeroic())
+            events.ScheduleEvent(EVENT_CONSECRATION, 1000);
+    }
+
+    void KilledUnit(Unit* /*victim*/) override
+    {
+        Talk(SAY_SLAY);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        // His guards fight on and the horse stays for Thrall, _JustDied would take them away
+        summons.clear();
+        _JustDied();
+        Talk(SAY_DEATH);
+        instance->SetData(DATA_ESCORT_PROGRESS, ENCOUNTER_PROGRESS_SKARLOC_KILLED);
+        instance->SetData(DATA_THRALL_ADD_FLAG, 0);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _introEvents.Update(diff);
+
+        while (uint32 eventId = _introEvents.ExecuteEvent())
         {
-            Holy_Light_Timer = urand(20000, 30000);
-            Cleanse_Timer = 10000;
-            HammerOfJustice_Timer = urand(20000, 35000);
-            HolyShield_Timer = 240000;
-            DevotionAura_Timer = 3000;
-            Consecration_Timer = 8000;
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            //This is not correct. Should taunt Thrall before engage in combat
-            Talk(SAY_TAUNT1);
-            Talk(SAY_TAUNT2);
-        }
-
-        void KilledUnit(Unit* /*victim*/) override
-        {
-            Talk(SAY_SLAY);
-        }
-
-        void JustDied(Unit* /*killer*/) override
-        {
-            Talk(SAY_DEATH);
-
-            if (instance && instance->GetData(TYPE_THRALL_EVENT) == IN_PROGRESS)
-                instance->SetData(TYPE_THRALL_PART1, DONE);
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            //Return since we have no target
-            if (!UpdateVictim())
-                return;
-
-            //Holy_Light
-            if (Holy_Light_Timer <= diff)
+            switch (eventId)
             {
+                case EVENT_INTRO_MOVE:
+                    me->GetMotionMaster()->MovePoint(_nextPoint, ridePath[_nextPoint]);
+                    break;
+                case EVENT_INTRO_TALK:
+                    Talk(SAY_ENTER);
+                    break;
+                case EVENT_INTRO_FIGHT:
+                    SetImmuneToAll(me, false);
+                    DoZoneInCombat();
+                    for (ObjectGuid const& guid : summons)
+                        if (Creature* guard = ObjectAccessor::GetCreature(*me, guid))
+                            if (guard->GetEntry() != NPC_SKARLOC_MOUNT)
+                            {
+                                SetImmuneToAll(guard, false);
+                                DoZoneInCombat(guard);
+                            }
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        BossAI::UpdateAI(diff);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_HOLY_LIGHT:
                 DoCast(me, SPELL_HOLY_LIGHT);
-                Holy_Light_Timer = 30000;
-            } else Holy_Light_Timer -= diff;
-
-            //Cleanse
-            if (Cleanse_Timer <= diff)
-            {
+                events.ScheduleEvent(EVENT_HOLY_LIGHT, 20000);
+                break;
+            case EVENT_CLEANSE:
+                if (roll_chance_i(33))
+                    Talk(SAY_TAUNT);
                 DoCast(me, SPELL_CLEANSE);
-                Cleanse_Timer = 10000;
-            } else Cleanse_Timer -= diff;
-
-            //Hammer of Justice
-            if (HammerOfJustice_Timer <= diff)
-            {
+                events.ScheduleEvent(EVENT_CLEANSE, 10000);
+                break;
+            case EVENT_HAMMER_OF_JUSTICE:
                 DoCastVictim(SPELL_HAMMER_OF_JUSTICE);
-                HammerOfJustice_Timer = 60000;
-            } else HammerOfJustice_Timer -= diff;
-
-            //Holy Shield
-            if (HolyShield_Timer <= diff)
-            {
+                events.ScheduleEvent(EVENT_HAMMER_OF_JUSTICE, 30000);
+                break;
+            case EVENT_HOLY_SHIELD:
                 DoCast(me, SPELL_HOLY_SHIELD);
-                HolyShield_Timer = 240000;
-            } else HolyShield_Timer -= diff;
-
-            //Devotion_Aura
-            if (DevotionAura_Timer <= diff)
-            {
-                DoCast(me, SPELL_DEVOTION_AURA);
-                DevotionAura_Timer = urand(45000, 55000);
-            } else DevotionAura_Timer -= diff;
-
-            //Consecration
-            if (Consecration_Timer <= diff)
-            {
-                //DoCastVictim(SPELL_CONSECRATION);
-                Consecration_Timer = urand(5000, 10000);
-            } else Consecration_Timer -= diff;
-
-            DoMeleeAttackIfReady();
+                events.ScheduleEvent(EVENT_HOLY_SHIELD, 30000);
+                break;
+            case EVENT_CONSECRATION:
+                DoCast(me, SPELL_CONSECRATION);
+                events.ScheduleEvent(EVENT_CONSECRATION, 20000);
+                break;
+            default:
+                break;
         }
-    };
+    }
 
+    private:
+        EventMap _introEvents;
+        uint32 _nextPoint;
 };
 
 void AddSC_boss_captain_skarloc()
 {
-    new boss_captain_skarloc();
+    RegisterOldHillsbradCreatureAI(boss_captain_skarloc);
 }
