@@ -8,6 +8,7 @@
 #include "DynamicObject.h"
 #include "Map.h"
 #include "Player.h"
+#include "PlayerbotSpec.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
 #include "Spell.h"
