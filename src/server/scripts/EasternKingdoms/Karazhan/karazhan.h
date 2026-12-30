@@ -18,40 +18,94 @@
 #ifndef DEF_KARAZHAN_H
 #define DEF_KARAZHAN_H
 
+#include "ScriptedCreature.h"
+
+uint32 const EncounterCount = 12;
+
+// Boss slots. The order is the one of the saved raids, keep it.
 enum DataTypes
 {
-    TYPE_ATTUMEN                    = 1,
-    TYPE_MOROES                     = 2,
-    TYPE_MAIDEN                     = 3,
-    TYPE_OPTIONAL_BOSS              = 4,
-    TYPE_OPERA                      = 5,
-    TYPE_CURATOR                    = 6,
-    TYPE_ARAN                       = 7,
-    TYPE_TERESTIAN                  = 8,
-    TYPE_NETHERSPITE                = 9,
-    TYPE_CHESS                      = 10,
-    TYPE_MALCHEZZAR                 = 11,
-    TYPE_NIGHTBANE                  = 12,
+    TYPE_ATTUMEN                    = 0,
+    TYPE_MOROES                     = 1,
+    TYPE_MAIDEN                     = 2,
+    TYPE_OPTIONAL_BOSS              = 3,  // Hyakiss, Shadikith or Rokad: DONE once one of them is dead
+    TYPE_OPERA                      = 4,
+    TYPE_CURATOR                    = 5,
+    TYPE_ARAN                       = 6,
+    TYPE_TERESTIAN                  = 7,
+    TYPE_NETHERSPITE                = 8,
+    TYPE_CHESS                      = 9,
+    TYPE_MALCHEZZAR                 = 10,
+    TYPE_NIGHTBANE                  = 11,
 
     DATA_OPERA_PERFORMANCE          = 13,
     DATA_OPERA_OZ_DEATHCOUNT        = 14,
 
-    DATA_KILREK                     = 15,
-    DATA_TERESTIAN                  = 16,
-    DATA_MOROES                     = 17,
     DATA_GO_CURTAINS                = 18,
     DATA_GO_STAGEDOORLEFT           = 19,
     DATA_GO_STAGEDOORRIGHT          = 20,
     DATA_GO_LIBRARY_DOOR            = 21,
     DATA_GO_MASSIVE_DOOR            = 22,
-    DATA_GO_NETHER_DOOR             = 23,
-    DATA_GO_GAME_DOOR               = 24,
-    DATA_GO_GAME_EXIT_DOOR          = 25,
 
     DATA_IMAGE_OF_MEDIVH            = 26,
-    DATA_MASTERS_TERRACE_DOOR_1     = 27,
-    DATA_MASTERS_TERRACE_DOOR_2     = 28,
     DATA_GO_SIDE_ENTRANCE_DOOR      = 29,
+    DATA_SPAWN_OPERA_DECORATIONS    = 30,
+    DATA_RAJ_CHECK                  = 31, // starts the check for Romulo and Julianne falling together
+};
+
+// Creatures the instance script tracks: GetGuidData(<entry>) returns the spawned one
+enum TrackedCreatures
+{
+    NPC_ATTUMEN_THE_HUNTSMAN            = 15550,
+    NPC_ATTUMEN_THE_HUNTSMAN_MOUNTED    = 16152,
+    NPC_MIDNIGHT                        = 16151,
+    NPC_MOROES                          = 15687,
+    NPC_TERESTIAN_ILLHOOF               = 15688,
+    NPC_KILREK                          = 17229,
+    NPC_FIENDISH_IMP                    = 17267,
+    NPC_SHADE_OF_ARAN                   = 16524,
+    NPC_NIGHTBANE                       = 17225,
+    NPC_BARNES                          = 16812,
+    NPC_DOROTHEE                        = 17535,
+    NPC_TITO                            = 17548,
+    NPC_ROAR                            = 17546,
+    NPC_STRAWMAN                        = 17543,
+    NPC_TINHEAD                         = 17547,
+    NPC_ROMULO                          = 17533,
+    NPC_JULIANNE                        = 17534,
+    NPC_INFERNAL_TARGET                 = 17644,
+    NPC_INFERNAL_RELAY                  = 17645,
+    NPC_TENRIS_MIRKBLOOD                = 28194
+};
+
+enum KarazhanObjects
+{
+    GO_BLOOD_DRENCHED_DOOR          = 181032,
+    GO_STAGE_CURTAIN                = 183932,
+    GO_STAGE_DOOR_LEFT              = 184278,
+    GO_STAGE_DOOR_RIGHT             = 184279,
+    GO_PRIVATE_LIBRARY_DOOR         = 184517,
+    GO_MASSIVE_DOOR                 = 185521,
+    GO_NETHERSPACE_DOOR             = 185134,
+    GO_MASTERS_TERRACE_DOOR         = 184274,
+    GO_MASTERS_TERRACE_DOOR_2       = 184280,
+    GO_SIDE_ENTRANCE_DOOR           = 184275,
+
+    // Opera decorations
+    GO_OZ_BACKDROP                  = 183442,
+    GO_OZ_HAY                       = 183496,
+    GO_HOOD_BACKDROP                = 183491,
+    GO_HOOD_TREE                    = 183492,
+    GO_HOOD_HOUSE                   = 183493,
+    GO_RAJ_BACKDROP                 = 183443,
+    GO_RAJ_MOON                     = 183494,
+    GO_RAJ_BALCONY                  = 183495
+};
+
+enum KarazhanActions
+{
+    ACTION_DO_RESURRECT             = 4, // Julianne stands up again
+    ACTION_RESS_ROMULO              = 5  // Julianne resurrects Romulo
 };
 
 enum Misc
@@ -128,6 +182,66 @@ struct karazhan_accessor
     virtual void DoMoveChessPieceToSides(uint32 spellId, uint32 faction) = 0;
     virtual void FinishChessEvent(uint32 faction) = 0;
     virtual std::list<ObjectGuid> const& GetChessPiecesByFaction(uint32 faction) const = 0;
+};
+
+// Boss with a TaskScheduler and actions that happen once below a health percentage
+struct KarazhanBossAI : public BossAI
+{
+    KarazhanBossAI(Creature* creature, uint32 bossId) : BossAI(creature, bossId) { }
+
+    void Reset() override
+    {
+        _healthEvents.clear();
+        BossAI::Reset();
+    }
+
+    void ScheduleHealthCheckEvent(int32 healthPct, std::function<void()> const& action)
+    {
+        _healthEvents.emplace_back(healthPct, action);
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        for (std::size_t i = 0; i < _healthEvents.size();)
+        {
+            if (!me->HealthBelowPctDamaged(_healthEvents[i].first, damage))
+            {
+                ++i;
+                continue;
+            }
+
+            std::function<void()> const action = _healthEvents[i].second;
+            _healthEvents.erase(_healthEvents.begin() + i);
+            action();
+        }
+    }
+
+    void DoCastRandomTarget(uint32 spellId, float dist = 0.0f, bool triggered = false)
+    {
+        if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, dist, true))
+            DoCast(target, spellId, triggered);
+    }
+
+    // Random player who is not the one the boss is attacking
+    Unit* SelectRandomNonVictim(float dist = 0.0f)
+    {
+        Unit* victim = me->GetVictim();
+        return SelectTarget(SELECT_TARGET_RANDOM, 0, [this, victim, dist](Unit const* target)
+        {
+            return target != victim && target->GetTypeId() == TYPEID_PLAYER && (dist <= 0.0f || me->IsWithinCombatRange(target, dist));
+        });
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        scheduler.Update(diff, [this] { DoMeleeAttackIfReady(); });
+    }
+
+private:
+    std::vector<std::pair<int32, std::function<void()>>> _healthEvents;
 };
 
 #define ERROR_INST_DATA(a) TC_LOG_ERROR("scripts", "TSCR: Instance Data for Karazhan not set properly. Encounter for Creature Entry %u may not work properly.", a->GetEntry());

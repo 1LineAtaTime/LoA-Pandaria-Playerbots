@@ -15,6 +15,7 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
+
 /* ScriptData
 SDName: Boss_Curator
 SD%Complete: 100
@@ -23,199 +24,141 @@ SDCategory: Karazhan
 EndScriptData */
 
 #include "ScriptPCH.h"
+#include "karazhan.h"
 
-enum Curator
+enum Texts
 {
-    SAY_AGGRO                       = 0,
-    SAY_SUMMON                      = 1,
-    SAY_EVOCATE                     = 2,
-    SAY_ENRAGE                      = 3,
-    SAY_KILL                        = 4,
-    SAY_DEATH                       = 5,
-
-    SPELL_SUMMON_ASTRAL_FLARE_NE    = 30236,
-    SPELL_SUMMON_ASTRAL_FLARE_NW    = 30239,
-    SPELL_SUMMON_ASTRAL_FLARE_SE    = 30240,
-    SPELL_SUMMON_ASTRAL_FLARE_SW    = 30241,
-
-    NPC_ASTRAL_FLARE_NE             = 19781,
-    NPC_ASTRAL_FLARE_NW             = 17096,
-    NPC_ASTRAL_FLARE_SE             = 19782,
-    NPC_ASTRAL_FLARE_SW             = 19783,
-
-    // Flare spell info
-    SPELL_ASTRAL_FLARE_PASSIVE      = 30234, // Visual effect + Flare damage
-
-    // Curator spell info
-    SPELL_HATEFUL_BOLT              = 30383,
-    SPELL_EVOCATION                 = 30254,
-    SPELL_ENRAGE                    = 30403, // Arcane Infusion: Transforms Curator and adds damage.
-    SPELL_BERSERK                   = 26662,
+    SAY_AGGRO                   = 0,
+    SAY_SUMMON                  = 1,
+    SAY_EVOCATE                 = 2,
+    SAY_ENRAGE                  = 3,
+    SAY_KILL                    = 4,
+    SAY_DEATH                   = 5
 };
 
-class boss_curator : public CreatureScript
+enum Spells
 {
-    public:
-        boss_curator() : CreatureScript("boss_curator") { }
+    SPELL_HATEFUL_BOLT          = 30383,
+    SPELL_EVOCATION             = 30254,
+    SPELL_ARCANE_INFUSION       = 30403,
+    SPELL_ASTRAL_DECONSTRUCTION = 30407
+};
 
-        struct boss_curatorAI : public ScriptedAI
+// The four summoning spells (30236, 30239, 30240, 30241) are not in the 5.4.8 client. Each put its own flare
+// 10 yards away at one corner: front right, front left, back right and back left.
+struct AstralFlare
+{
+    uint32 entry;
+    float angle;
+};
+
+AstralFlare const AstralFlares[4] =
+{
+    { 19781, -float(M_PI) / 4.0f },
+    { 17096, float(M_PI) / 4.0f },
+    { 19782, -3.0f * float(M_PI) / 4.0f },
+    { 19783, 3.0f * float(M_PI) / 4.0f }
+};
+
+struct boss_curator : public KarazhanBossAI
+{
+    boss_curator(Creature* creature) : KarazhanBossAI(creature, TYPE_CURATOR) { }
+
+    void Reset() override
+    {
+        KarazhanBossAI::Reset();
+
+        me->ApplySpellImmune(0, IMMUNITY_SCHOOL, SPELL_SCHOOL_MASK_ARCANE, true);
+        me->ApplySpellImmune(0, IMMUNITY_STATE, SPELL_AURA_PERIODIC_MANA_LEECH, true);
+        me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_POWER_BURN, true);
+        me->SetPower(POWER_MANA, me->GetMaxPower(POWER_MANA));
+
+        ScheduleHealthCheckEvent(15, [this]
         {
-            boss_curatorAI(Creature* creature) : ScriptedAI(creature) { }
+            me->InterruptNonMeleeSpells(true);
+            DoCastSelf(SPELL_ARCANE_INFUSION, true);
+            Talk(SAY_ENRAGE);
+        });
+    }
 
-            uint32 AddTimer;
-            uint32 HatefulBoltTimer;
-            uint32 BerserkTimer;
+    void ScheduleTasks() override
+    {
+        Talk(SAY_AGGRO);
 
-            bool Enraged;
-            bool Evocating;
-
-            void Reset() override
-            {
-                AddTimer         = 10000;
-                HatefulBoltTimer = 15000;  // This time may be wrong
-                BerserkTimer     = 720000; // 12 minutes
-                Enraged          = false;
-                Evocating        = false;
-
-                summons.DespawnAll();
-
-                me->ApplySpellImmune(0, IMMUNITY_DAMAGE, SPELL_SCHOOL_MASK_ARCANE, true);
-            }
-
-            void KilledUnit(Unit* /*victim*/) override
-            {
-                Talk(SAY_KILL);
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                Talk(SAY_DEATH);
-            }
-
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                Talk(SAY_AGGRO);
-            }
-
-            void JustSummoned(Creature* summon) override
-            {
-                switch (summon->GetEntry())
-                {
-                    case NPC_ASTRAL_FLARE_NE:
-                    case NPC_ASTRAL_FLARE_NW:
-                    case NPC_ASTRAL_FLARE_SE:
-                    case NPC_ASTRAL_FLARE_SW:
-                        summons.Summon(summon);
-                        if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                            summon->AI()->AttackStart(target);
-                        break;
-                }
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (!UpdateVictim())
-                    return;
-
-                // always decrease BerserkTimer
-                if (BerserkTimer <= diff)
-                {
-                    // if evocate, then break evocate
-                    if (Evocating)
-                    {
-                        if (me->HasAura(SPELL_EVOCATION))
-                            me->RemoveAurasDueToSpell(SPELL_EVOCATION);
-
-                        Evocating = false;
-                    }
-
-                    // may not be correct SAY (generic hard enrage)
-                    Talk(SAY_ENRAGE);
-
-                    me->InterruptNonMeleeSpells(true);
-                    DoCast(me, SPELL_BERSERK);
-
-                    // don't know if he's supposed to do summon/evocate after hard enrage (probably not)
-                    Enraged = true;
-                } else BerserkTimer -= diff;
-
-                if (Evocating)
-                {
-                    // not supposed to do anything while evocate
-                    if (me->HasAura(SPELL_EVOCATION))
-                        return;
-                    else
-                        Evocating = false;
-                }
-
-                if (!Enraged)
-                {
-                    if (AddTimer <= diff)
-                    {
-                        // Summon Astral Flare
-                        DoCast(me, RAND(SPELL_SUMMON_ASTRAL_FLARE_NE, SPELL_SUMMON_ASTRAL_FLARE_NW, SPELL_SUMMON_ASTRAL_FLARE_SE, SPELL_SUMMON_ASTRAL_FLARE_SW), true);
-
-                        // Reduce Mana by 10% of max health
-                        if (int32 mana = me->GetMaxPower(POWER_MANA))
-                        {
-                            mana /= 10;
-                            me->ModifyPower(POWER_MANA, -mana);
-
-                            // if this get's us below 10%, then we evocate (the 10th should be summoned now)
-                            if (me->GetPower(POWER_MANA)*100 / me->GetMaxPower(POWER_MANA) < 10)
-                            {
-                                Talk(SAY_EVOCATE);
-                                me->InterruptNonMeleeSpells(false);
-                                DoCast(me, SPELL_EVOCATION);
-                                Evocating = true;
-                                // no AddTimer cooldown, this will make first flare appear instantly after evocate end, like expected
-                                return;
-                            }
-                            else
-                            {
-                                if (urand(0, 1) == 0)
-                                    Talk(SAY_SUMMON);
-                            }
-                        }
-
-                        AddTimer = 10000;
-                    } else AddTimer -= diff;
-
-                    if (!HealthAbovePct(15))
-                    {
-                        Enraged = true;
-                        DoCast(me, SPELL_ENRAGE);
-                        Talk(SAY_ENRAGE);
-                    }
-                }
-
-                if (HatefulBoltTimer <= diff)
-                {
-                    if (Enraged)
-                        HatefulBoltTimer = 7000;
-                    else
-                        HatefulBoltTimer = 15000;
-
-                    if (Unit* target = SelectTarget(SELECT_TARGET_TOPAGGRO, 1))
-                        DoCast(target, SPELL_HATEFUL_BOLT);
-
-                } else HatefulBoltTimer -= diff;
-
-                DoMeleeAttackIfReady();
-            }
-
-        private:
-            SummonList summons { me };
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
+        scheduler.Schedule(10min, [this](TaskContext /*context*/)
         {
-            return new boss_curatorAI(creature);
+            Talk(SAY_ENRAGE);
+            me->InterruptNonMeleeSpells(true);
+            DoCastSelf(SPELL_ASTRAL_DECONSTRUCTION, true);
+        }).Schedule(10s, [this](TaskContext context)
+        {
+            if (Unit* target = SelectHatefulBoltTarget())
+                DoCast(target, SPELL_HATEFUL_BOLT);
+            else
+                DoCastVictim(SPELL_HATEFUL_BOLT);
+            context.Repeat(7s, 15s);
+        }).Schedule(6s, [this](TaskContext context)
+        {
+            if (!me->HealthAbovePct(15))
+                return;
+
+            if (roll_chance_i(50))
+                Talk(SAY_SUMMON);
+
+            AstralFlare const& flare = AstralFlares[urand(0, 3)];
+            me->SummonCreature(flare.entry, me->GetFirstCollisionPosition(10.0f, flare.angle), TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 60000ms);
+
+            me->ModifyPower(POWER_MANA, -int32(CalculatePct(me->GetMaxPower(POWER_MANA), 10)));
+            if (me->GetPowerPct(POWER_MANA) < 10.0f)
+            {
+                Talk(SAY_EVOCATE);
+                DoCastSelf(SPELL_EVOCATION);
+                scheduler.DelayAll(20s);
+                context.Repeat(20s);
+            }
+            else
+                context.Repeat(10s);
+        });
+    }
+
+    // The highest threat after the tank, within 45 yards
+    Unit* SelectHatefulBoltTarget()
+    {
+        Unit* victim = me->GetVictim();
+        bool first = true;
+        return SelectTarget(SELECT_TARGET_TOPAGGRO, 0, [this, victim, &first](Unit const* target)
+        {
+            bool const top = first;
+            first = false;
+            return !top && target != victim && target->GetTypeId() == TYPEID_PLAYER && me->IsWithinCombatRange(target, 45.0f);
+        });
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
+            Talk(SAY_KILL);
+    }
+
+    void JustDied(Unit* killer) override
+    {
+        KarazhanBossAI::JustDied(killer);
+        Talk(SAY_DEATH);
+    }
+
+    void JustSummoned(Creature* summon) override
+    {
+        summons.Summon(summon);
+        if (Unit* target = summon->SelectNearbyTarget(nullptr, 40.0f))
+        {
+            summon->AI()->AttackStart(target);
+            summon->GetThreatManager().AddThreat(target, 1000.0f);
         }
+        DoZoneInCombat(summon);
+    }
 };
-
 
 void AddSC_boss_curator()
 {
-    new boss_curator();
+    RegisterCreatureAI(boss_curator);
 }
