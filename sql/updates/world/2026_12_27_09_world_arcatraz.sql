@@ -347,15 +347,15 @@ UPDATE `creature_template_addon` SET `auras` = NULL WHERE `entry` = 20904;
 DELETE FROM `creature_template_addon` WHERE `entry` = 20879;
 INSERT INTO `creature_template_addon` (`entry`,`SheathState`,`auras`) VALUES
 (20879, 1, '36784');
--- Damage. Dalliah hit ten times harder on heroic than on normal, more than any other boss of these dungeons. The Horrors, the
--- Spawns and Skyriss' illusions hit for a fraction of AC's values, or less on heroic than on normal.
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 20.5 WHERE `id` = 20885 AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 12 WHERE `id` = 20865 AND `difficulty` = @HEROIC;
+-- Damage at AC's values. Dalliah hit ten times harder on heroic than on normal, Skyriss about twice as hard as on AC. The
+-- Horrors, the Spawns and Skyriss' illusions hit for a fraction of AC's values, or less on heroic than on normal.
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 8.5 WHERE `id` = 20885 AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 9 WHERE `id` = 20865 AND `difficulty` = @HEROIC;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 3.3 WHERE `id` = 21395 AND `difficulty` = @NORMAL;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 5.6 WHERE `id` = 21395 AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 5.3 WHERE `id` IN (21466, 21467) AND `difficulty` = @NORMAL;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 10.8 WHERE `id` IN (21466, 21467) AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 0.3 WHERE `id` = 21346 AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 4.2 WHERE `id` = 21395 AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 4 WHERE `id` IN (20912, 21466, 21467) AND `difficulty` = @NORMAL;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 8 WHERE `id` IN (20912, 21466, 21467) AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 0.26 WHERE `id` = 21346 AND `difficulty` = @HEROIC;
 -- These two have no normal row, so normal uses the template.
 UPDATE `creature_template` SET `DamageModifier` = 4 WHERE `entry` = 20865;
 UPDATE `creature_template` SET `DamageModifier` = 0.1 WHERE `entry` = 21346;
