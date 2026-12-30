@@ -828,14 +828,14 @@ UPDATE `creature_template` SET `unit_flags` = 768, `faction` = 14 WHERE `entry` 
 
 -- Heroic damage. The Lordaeron guards, the pit spectators and Guerrero hit no harder than on normal, the Infinite
 -- Defiler and the Durnholde Mage at a third of the others in their groups, the Tarren Mill Protector at nearly twice
--- AC's.
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 10.8 WHERE `id` = 17814 AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 9.5 WHERE `id` = 17815 AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 6.8 WHERE `id` = 17846 AND `difficulty` = @HEROIC;
+-- AC's. All seven are now AC's heroic values.
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 8 WHERE `id` = 17814 AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 7 WHERE `id` = 17815 AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 5 WHERE `id` = 17846 AND `difficulty` = @HEROIC;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 13 WHERE `id` = 28163 AND `difficulty` = @HEROIC;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 10 WHERE `id` = 18171 AND `difficulty` = @HEROIC;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 6 WHERE `id` = 18934 AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 8.5 WHERE `id` = 18093 AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 6.5 WHERE `id` = 18093 AND `difficulty` = @HEROIC;
 
 -- =======================================================================================
 -- Texts
