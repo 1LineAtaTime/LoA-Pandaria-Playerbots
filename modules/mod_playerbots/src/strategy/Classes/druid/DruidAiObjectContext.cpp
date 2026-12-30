@@ -181,6 +181,7 @@ public:
         creators["predator's swiftness and combat party member dead"] =
             &DruidTriggerFactoryInternal::predators_swiftness_and_combat_party_member_dead;
         creators["clearcasting and medium aoe"] = &DruidTriggerFactoryInternal::clearcasting_and_medium_aoe;
+        creators["clearcasting and party member hurt"] = &DruidTriggerFactoryInternal::clearcasting_and_party_member_hurt;
         creators["prowl"] = &DruidTriggerFactoryInternal::prowl_trigger;
         creators["rejuvenation blanket"] = &DruidTriggerFactoryInternal::rejuvenation_blanket;
         creators["wild growth blanket"] = &DruidTriggerFactoryInternal::wild_growth_blanket;
@@ -288,6 +289,10 @@ private:
     static Trigger* predators_swiftness_and_combat_party_member_dead(PlayerbotAI* botAI)
     {
         return new TwoTriggers(botAI, "predator's swiftness", "combat party member dead");
+    }
+    static Trigger* clearcasting_and_party_member_hurt(PlayerbotAI* botAI)
+    {
+        return new TwoTriggers(botAI, "clearcasting", "party member almost full health");
     }
     static Trigger* clearcasting_and_medium_aoe(PlayerbotAI* botAI)
     {

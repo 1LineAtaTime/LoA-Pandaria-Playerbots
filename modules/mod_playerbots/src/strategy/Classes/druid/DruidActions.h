@@ -46,6 +46,10 @@ public:
     CastHealingTouchAction(PlayerbotAI* botAI) : CastHealingSpellAction(botAI, "healing touch") {}
 };
 
+// Mana efficiency of the party heals from the 5.4.8 costs (Spell.dbc, base heal at level 90 per 1% of base mana):
+// Swiftmend 18562 13966 for 8.5% (1643), Wild Growth 48438 6930 on each of 5 for 22.9% (1513), Rejuvenation 774 21170 for
+// 14.5% (1460), Nourish 50464 6649 (+20% over a HoT) for 10.2% (782), Healing Touch 5185 20130 for 28.9% (696), Regrowth 8936
+// 12745 for 29.7% (429, before its +60% crit chance). AC rates them for WotLK, where Regrowth is cheap and Nourish is not.
 class CastRejuvenationOnPartyAction : public HealPartyMemberAction
 {
 public:
@@ -59,7 +63,7 @@ class CastRegrowthOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastRegrowthOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "regrowth", 35.0f, HealingManaEfficiency::HIGH)
+        : HealPartyMemberAction(botAI, "regrowth", 35.0f, HealingManaEfficiency::MEDIUM)
     {
     }
 };
@@ -68,7 +72,7 @@ class CastHealingTouchOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastHealingTouchOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "healing touch", 50.0f, HealingManaEfficiency::LOW)
+        : HealPartyMemberAction(botAI, "healing touch", 50.0f, HealingManaEfficiency::MEDIUM)
     {
     }
 };
@@ -331,13 +335,14 @@ public:
         : HealPartyMemberAction(ai, "wild growth", 15.0f, HealingManaEfficiency::VERY_HIGH)
     {
     }
+    bool isUseful() override;
 };
 
 class CastPartySwiftmendAction : public HealPartyMemberAction
 {
 public:
     CastPartySwiftmendAction(PlayerbotAI* ai)
-        : HealPartyMemberAction(ai, "swiftmend", 15.0f, HealingManaEfficiency::MEDIUM)
+        : HealPartyMemberAction(ai, "swiftmend", 15.0f, HealingManaEfficiency::VERY_HIGH)
     {
     }
 };
@@ -345,7 +350,7 @@ public:
 class CastPartyNourishAction : public HealPartyMemberAction
 {
 public:
-    CastPartyNourishAction(PlayerbotAI* ai) : HealPartyMemberAction(ai, "nourish", 25.0f, HealingManaEfficiency::LOW) {}
+    CastPartyNourishAction(PlayerbotAI* ai) : HealPartyMemberAction(ai, "nourish", 15.0f, HealingManaEfficiency::HIGH) {}
 };
 
 // #384: "remove curse" was the 3.3.5 druid spell (it is a mage spell in 5.4.8); the druid's curse dispel is
