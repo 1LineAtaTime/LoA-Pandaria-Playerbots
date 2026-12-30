@@ -1,5 +1,5 @@
 /*
-* This file is part of the Legends of Azeroth Pandaria Project. See THANKS file for Copyright information
+* This file is part of the Pandaria 5.4.8 Project. See THANKS file for Copyright information
 *
 * This program is free software; you can redistribute it and/or modify it
 * under the terms of the GNU General Public License as published by the
@@ -15,407 +15,502 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/*
-Name: The_Black_Morass
-%Complete: 30
-Comment: Misc NPC's and mobs for instance. Most here far from complete.
-Category: Caverns of Time, The Black Morass
-*/
-
-/* ContentData
-npc_medivh_bm
-npc_time_rift
-npc_saat
-EndContentData */
-
 #include "ScriptMgr.h"
+#include "InstanceScript.h"
+#include "PassiveAI.h"
 #include "ScriptedCreature.h"
-#include "ScriptedGossip.h"
+#include "SmartAI.h"
+#include "SpellAuraEffects.h"
+#include "SpellScript.h"
 #include "the_black_morass.h"
-#include "Player.h"
-#include "SpellInfo.h"
 
-enum MedivhBm
+enum MedivhMisc
 {
-    SAY_ENTER               = 0,                    //where does this belong?
-    SAY_INTRO               = 1,
-    SAY_WEAK75              = 2,
-    SAY_WEAK50              = 3,
-    SAY_WEAK25              = 4,
-    SAY_DEATH               = 5,
-    SAY_WIN                 = 6,
-    SAY_ORCS_ENTER          = 7,
-    SAY_ORCS_ANSWER         = 8,
+    SPELL_MANA_SHIELD           = 31635,
+    SPELL_MEDIVH_CHANNEL        = 31556,
+    SPELL_BLACK_CRYSTAL         = 32563,
+    SPELL_PORTAL_CRYSTALS       = 32564,
+    SPELL_BANISH_PURPLE         = 32566,
+    SPELL_BANISH_GREEN          = 32567,
 
-    SPELL_CHANNEL           = 31556,
-    SPELL_PORTAL_RUNE       = 32570,                      //aura(portal on ground effect)
+    NPC_SHADOW_COUNCIL_ENFORCER = 17023,
+    GO_DARK_PORTAL              = 185103,
 
-    SPELL_BLACK_CRYSTAL     = 32563,                      //aura
-    SPELL_PORTAL_CRYSTAL    = 32564,                      //summon
+    EVENT_CHECK_HEALTH_25       = 1,
+    EVENT_CHECK_HEALTH_50       = 2,
+    EVENT_CHECK_HEALTH_75       = 3,
+    EVENT_SUMMON_CRYSTAL        = 4,
+    EVENT_SUMMON_FLYING_CRYSTAL = 5,
 
-    SPELL_BANISH_PURPLE     = 32566,                      //aura
-    SPELL_BANISH_GREEN      = 32567,                      //aura
-
-    SPELL_CORRUPT           = 31326,
-    SPELL_CORRUPT_AEONUS    = 37853,
-
-    C_COUNCIL_ENFORCER      = 17023
+    EVENT_OUTRO_1               = 10,
+    EVENT_OUTRO_2,
+    EVENT_OUTRO_3,
+    EVENT_OUTRO_4,
+    EVENT_OUTRO_5,
+    EVENT_OUTRO_6,
+    EVENT_OUTRO_7,
+    EVENT_OUTRO_8
 };
 
-class npc_medivh_bm : public CreatureScript
+class NpcRunToHome : public BasicEvent
 {
-public:
-    npc_medivh_bm() : CreatureScript("npc_medivh_bm") { }
+    public:
+        NpcRunToHome(Creature& owner) : _owner(owner) { }
 
-    CreatureAI* GetAI(Creature* creature) const override
+        bool Execute(uint64 /*eventTime*/, uint32 /*updateTime*/) override
+        {
+            _owner.GetMotionMaster()->MoveTargetedHome();
+            return true;
+        }
+
+    private:
+        Creature& _owner;
+};
+
+struct npc_medivh_bm : public ScriptedAI
+{
+    npc_medivh_bm(Creature* creature) : ScriptedAI(creature), _instance(creature->GetInstanceScript())
     {
-        return new npc_medivh_bmAI(creature);
+        // the crystals spiral outwards for ten yards, then keep circling upwards
+        for (uint8 i = 1; i < 80; ++i)
+        {
+            float const radius = i < 40 ? i * 0.25f : 10.0f;
+            float const angle = 2.0f * float(M_PI) * i / 10.0f;
+            _airPath.emplace_back(creature->GetPositionX() + radius * std::cos(angle), creature->GetPositionY() + radius * std::sin(angle), creature->GetPositionZ() + i / 4.0f);
+        }
     }
 
-    struct npc_medivh_bmAI : public ScriptedAI
+    void Reset() override
     {
-        npc_medivh_bmAI(Creature* creature) : ScriptedAI(creature)
+        _events.Reset();
+        me->CastSpell(me, SPELL_MANA_SHIELD, true);
+
+        if (_instance->GetBossState(DATA_AEONUS) != DONE)
+            me->CastSpell(me, SPELL_MEDIVH_CHANNEL, false);
+
+        me->RemoveUnitFlag(UNIT_FLAG_IMMUNE_TO_NPC);
+    }
+
+    void JustSummoned(Creature* summon) override
+    {
+        if (summon->GetEntry() == NPC_DP_CRYSTAL_STALKER)
         {
-            instance = creature->GetInstanceScript();
+            summon->DespawnOrUnsummon(25000);
+            summon->CastSpell(summon, urand(0, 1) ? SPELL_BANISH_PURPLE : SPELL_BANISH_GREEN, true);
+            summon->GetMotionMaster()->MoveSplinePath(_airPath.data(), _airPath.size(), true);
         }
-
-        InstanceScript* instance;
-
-        uint32 SpellCorrupt_Timer;
-        uint32 Check_Timer;
-
-        bool Life75;
-        bool Life50;
-        bool Life25;
-
-        void Reset() override
+        else if (summon->GetEntry() == NPC_DP_EMITTER_STALKER)
         {
-            SpellCorrupt_Timer = 0;
-            Check_Timer = 0;
-            Life75 = true;
-            Life50 = true;
-            Life25 = true;
-
-            if (!instance)
-                return;
-
-            if (instance->GetData(TYPE_MEDIVH) == IN_PROGRESS)
-                DoCast(me, SPELL_CHANNEL, true);
-            else if (me->HasAura(SPELL_CHANNEL))
-                me->RemoveAura(SPELL_CHANNEL);
-
-            DoCast(me, SPELL_PORTAL_RUNE, true);
+            summon->CastSpell(summon, SPELL_BLACK_CRYSTAL, true);
+            summon->SetWalk(false);
+            summon->GetMotionMaster()->MoveCirclePath(me->GetPositionX(), me->GetPositionY(), me->GetPositionZ(), 8.0f, false, 10);
         }
+    }
 
-        void MoveInLineOfSight(Unit* who) override
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (!me->IsAlive() || !_events.Empty() || _instance->GetBossState(DATA_AEONUS) == DONE)
+            return;
+
+        if (who->GetTypeId() != TYPEID_PLAYER || !me->IsWithinDistInMap(who, 20.0f))
+            return;
+
+        // the event failed and has not been set back yet
+        if (!_instance->GetData(DATA_SHIELD_PERCENT))
+            return;
+
+        Talk(SAY_MEDIVH_ENTER);
+        _instance->SetData(DATA_MEDIVH, 1);
+
+        me->CastSpell(me, SPELL_MEDIVH_CHANNEL, false);
+
+        _events.ScheduleEvent(EVENT_CHECK_HEALTH_75, 500);
+        _events.ScheduleEvent(EVENT_CHECK_HEALTH_50, 500);
+        _events.ScheduleEvent(EVENT_CHECK_HEALTH_25, 500);
+        _events.ScheduleEvent(EVENT_SUMMON_CRYSTAL, 2000);
+        _events.ScheduleEvent(EVENT_SUMMON_CRYSTAL, 4000);
+        _events.ScheduleEvent(EVENT_SUMMON_CRYSTAL, 6000);
+        _events.ScheduleEvent(EVENT_SUMMON_FLYING_CRYSTAL, 8000);
+    }
+
+    void AttackStart(Unit* /*who*/) override { }
+
+    void DoAction(int32 action) override
+    {
+        if (action != ACTION_OUTRO)
+            return;
+
+        _events.Reset();
+        _events.ScheduleEvent(EVENT_OUTRO_1, 4000);
+        me->InterruptNonMeleeSpells(true);
+
+        me->SummonGameObject(GO_DARK_PORTAL, -2092.0f, 7126.47f, 28.66f, 2.99f, G3D::Quat(0.0f, 0.0f, 0.995629f, 0.0933953f), 0);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        // the instance script brings him back
+        me->SetRespawnTime(DAY);
+        _events.Reset();
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _events.Update(diff);
+
+        switch (uint32 eventId = _events.ExecuteEvent())
         {
-            if (!instance)
-                return;
-
-            if (who->GetTypeId() == TYPEID_PLAYER && me->IsWithinDistInMap(who, 10.0f))
-            {
-                if (instance->GetData(TYPE_MEDIVH) == IN_PROGRESS || instance->GetData(TYPE_MEDIVH) == DONE)
-                    return;
-
-                Talk(SAY_INTRO);
-                instance->SetData(TYPE_MEDIVH, IN_PROGRESS);
-                DoCast(me, SPELL_CHANNEL, false);
-                Check_Timer = 5000;
-            }
-            else if (who->GetTypeId() == TYPEID_UNIT && me->IsWithinDistInMap(who, 15.0f))
-            {
-                if (instance->GetData(TYPE_MEDIVH) != IN_PROGRESS)
-                    return;
-
-                uint32 entry = who->GetEntry();
-                if (entry == NPC_INFINITE_ASSASIN || entry == NPC_INFINITE_WHELP || entry == NPC_INFINITE_CRONOMANCER || entry == NPC_INFINITE_EXECUTIONER || entry == NPC_INFINITE_VANQUISHER)
+            case EVENT_CHECK_HEALTH_25:
+            case EVENT_CHECK_HEALTH_50:
+            case EVENT_CHECK_HEALTH_75:
+                if (_instance->GetData(DATA_SHIELD_PERCENT) <= eventId * 25)
+                    Talk(eventId == EVENT_CHECK_HEALTH_25 ? SAY_MEDIVH_WEAK_25 : eventId == EVENT_CHECK_HEALTH_50 ? SAY_MEDIVH_WEAK_50 : SAY_MEDIVH_WEAK_75);
+                else
+                    _events.ScheduleEvent(eventId, 500);
+                break;
+            case EVENT_SUMMON_CRYSTAL:
+                me->SummonCreature(NPC_DP_EMITTER_STALKER, me->GetPositionX() + 8.0f, me->GetPositionY(), me->GetPositionZ());
+                break;
+            case EVENT_SUMMON_FLYING_CRYSTAL:
+                me->CastSpell(me, SPELL_PORTAL_CRYSTALS, true);
+                _events.ScheduleEvent(EVENT_SUMMON_FLYING_CRYSTAL, 1000);
+                break;
+            case EVENT_OUTRO_1:
+                me->SetFacingTo(6.21f);
+                Talk(SAY_MEDIVH_WIN);
+                _events.ScheduleEvent(EVENT_OUTRO_2, 17000);
+                break;
+            case EVENT_OUTRO_2:
+                me->SetFacingTo(3.07f);
+                _events.ScheduleEvent(EVENT_OUTRO_3, 2000);
+                break;
+            case EVENT_OUTRO_3:
+                SummonOrcs(-2046.158f, -3.0f, 37000, 30000, true);
+                _events.ScheduleEvent(EVENT_OUTRO_4, 2000);
+                break;
+            case EVENT_OUTRO_4:
+                SummonOrcs(-2055.97f, -2.0f, 33000, 28000, false);
+                _events.ScheduleEvent(EVENT_OUTRO_5, 2000);
+                break;
+            case EVENT_OUTRO_5:
+                SummonOrcs(-2064.0f, -1.5f, 29000, 26000, false);
+                _events.ScheduleEvent(EVENT_OUTRO_6, 2000);
+                break;
+            case EVENT_OUTRO_6:
+                SummonOrcs(-2074.35f, -0.1f, 26000, 24000, false);
+                _events.ScheduleEvent(EVENT_OUTRO_7, 7000);
+                break;
+            case EVENT_OUTRO_7:
+                Talk(SAY_MEDIVH_ORCS_ENTER);
+                _events.ScheduleEvent(EVENT_OUTRO_8, 7000);
+                break;
+            case EVENT_OUTRO_8:
+                if (Creature* orc = me->FindNearestCreature(NPC_SHADOW_COUNCIL_ENFORCER, 20.0f))
                 {
-                    who->StopMoving();
-                    who->CastSpell(me, SPELL_CORRUPT, false);
+                    orc->SetFacingTo(3.07f);
+                    orc->AI()->Talk(SAY_ORCS_ANSWER);
                 }
-                else if (entry == NPC_AEONUS)
+                break;
+            default:
+                break;
+        }
+    }
+
+    // six orcs in a row come out of the portal, stand in front of Medivh and run back
+    void SummonOrcs(float x, float y, uint32 duration, uint32 homeTime, bool first)
+    {
+        for (uint8 i = 0; i < 6; ++i)
+        {
+            Creature* orc = me->SummonCreature(NPC_SHADOW_COUNCIL_ENFORCER, -2091.731f, 7133.083f - 3.0f * i, 34.589f, 0.0f);
+            if (!orc)
+                continue;
+
+            float const destX = first && i == 3 ? x + 2.0f : x;
+            float const destY = orc->GetPositionY() + y;
+            orc->SetWalk(false);
+            orc->GetMotionMaster()->MovePoint(0, destX, destY, orc->GetMap()->GetHeight(orc->GetPhaseMask(), destX, destY, orc->GetPositionZ()));
+            orc->m_Events.AddEvent(new NpcRunToHome(*orc), orc->m_Events.CalculateTime(homeTime + urand(0, 2000)));
+            orc->DespawnOrUnsummon(duration + urand(0, 2000));
+        }
+    }
+
+    private:
+        InstanceScript* _instance;
+        EventMap _events;
+        std::vector<Position> _airPath;
+};
+
+enum TimeRift
+{
+    EVENT_SUMMON_AT_RIFT        = 1,
+    EVENT_SUMMON_BOSS           = 2,
+
+    SAY_RIFT_MOB_SUMMONED       = 0
+};
+
+static std::vector<uint32> const firstWave  = { NPC_INFINITE_ASSASSIN, NPC_INFINITE_WHELP, NPC_INFINITE_CHRONOMANCER };
+static std::vector<uint32> const secondWave = { NPC_INFINITE_EXECUTIONER, NPC_INFINITE_CHRONOMANCER, NPC_INFINITE_WHELP, NPC_INFINITE_ASSASSIN };
+static std::vector<uint32> const thirdWave  = { NPC_INFINITE_EXECUTIONER, NPC_INFINITE_VANQUISHER, NPC_INFINITE_CHRONOMANCER, NPC_INFINITE_ASSASSIN };
+
+struct npc_time_rift : public NullCreatureAI
+{
+    npc_time_rift(Creature* creature) : NullCreatureAI(creature), _instance(creature->GetInstanceScript()), _waveMobs(&firstWave), _waveMobIndex(0) { }
+
+    void Reset() override
+    {
+        uint32 const riftNumber = _instance->GetData(DATA_RIFT_NUMBER);
+        _waveMobs = riftNumber < 6 ? &firstWave : riftNumber < 12 ? &secondWave : &thirdWave;
+        _waveMobIndex = 0;
+
+        _events.Reset();
+        _events.ScheduleEvent(EVENT_SUMMON_BOSS, 6000);
+        _events.ScheduleEvent(EVENT_SUMMON_AT_RIFT, 16000);
+    }
+
+    void DoSummonAtRift(uint32 entry)
+    {
+        Creature* summon = me->SummonCreature(entry, me->GetNearPosition(10.0f, 2.0f * float(M_PI) * float(rand_norm())), TEMPSUMMON_CORPSE_TIMED_DESPAWN, 150000ms);
+        if (!summon)
+            return;
+
+        summon->SetReactState(REACT_DEFENSIVE);
+
+        // walk up to Medivh and drain his shield from there
+        if (Creature* medivh = me->GetMap()->GetCreature(_instance->GetGuidData(DATA_MEDIVH)))
+        {
+            float const angle = medivh->GetAngle(summon) + frand(-1.0f, 1.0f);
+            summon->SetHomePosition(medivh->GetPositionX() + 14.0f * std::cos(angle), medivh->GetPositionY() + 14.0f * std::sin(angle), medivh->GetPositionZ(), summon->GetAngle(medivh));
+            summon->AI()->DoAction(ACTION_WALK_TO_MEDIVH);
+        }
+    }
+
+    void DoSelectSummon()
+    {
+        uint32 entry = (*_waveMobs)[_waveMobIndex];
+        if (entry == NPC_INFINITE_WHELP)
+        {
+            for (uint8 i = 0; i < 3; ++i)
+                DoSummonAtRift(entry);
+        }
+        else
+        {
+            if (urand(0, 1))
+            {
+                switch (entry)
                 {
-                    who->StopMoving();
-                    who->CastSpell(me, SPELL_CORRUPT_AEONUS, false);
+                    case NPC_INFINITE_ASSASSIN:
+                        entry = NPC_INFINITE_ASSASSIN_2;
+                        break;
+                    case NPC_INFINITE_CHRONOMANCER:
+                        entry = NPC_INFINITE_CHRONOMANCER_2;
+                        break;
+                    case NPC_INFINITE_EXECUTIONER:
+                        entry = NPC_INFINITE_EXECUTIONER_2;
+                        break;
+                    case NPC_INFINITE_VANQUISHER:
+                        entry = NPC_INFINITE_VANQUISHER_2;
+                        break;
+                    default:
+                        break;
                 }
             }
+
+            DoSummonAtRift(entry);
         }
 
-        void AttackStart(Unit* /*who*/) override
+        if (++_waveMobIndex >= _waveMobs->size())
+            _waveMobIndex = 0;
+    }
+
+    void DoSummonBoss()
+    {
+        uint32 entry = 0;
+        bool noLoot = false;    // the boss was already killed in an earlier, failed try
+
+        switch (_instance->GetData(DATA_RIFT_NUMBER))
         {
-            //if (instance && instance->GetData(TYPE_MEDIVH) == IN_PROGRESS)
-            //return;
-
-            //ScriptedAI::AttackStart(who);
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override { }
-
-        void SpellHit(Unit* /*caster*/, const SpellInfo* spell) override
-        {
-            if (SpellCorrupt_Timer)
-                return;
-
-            if (spell->Id == SPELL_CORRUPT_AEONUS)
-                SpellCorrupt_Timer = 1000;
-
-            if (spell->Id == SPELL_CORRUPT)
-                SpellCorrupt_Timer = 3000;
-        }
-
-        void JustDied(Unit* killer) override
-        {
-            if (killer->GetEntry() == me->GetEntry())
-                return;
-
-            Talk(SAY_DEATH);
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!instance)
-                return;
-
-            if (SpellCorrupt_Timer)
-            {
-                if (SpellCorrupt_Timer <= diff)
+            case 6:
+                entry = NPC_CHRONO_LORD_DEJA;
+                if (_instance->GetBossState(DATA_CHRONO_LORD_DEJA) == DONE)
                 {
-                    instance->SetData(TYPE_MEDIVH, SPECIAL);
-
-                    if (me->HasAura(SPELL_CORRUPT_AEONUS))
-                        SpellCorrupt_Timer = 1000;
-                    else if (me->HasAura(SPELL_CORRUPT))
-                        SpellCorrupt_Timer = 3000;
+                    if (me->GetMap()->IsHeroic())
+                        entry = NPC_INFINITE_CHRONO_LORD;
                     else
-                        SpellCorrupt_Timer = 0;
-                } else SpellCorrupt_Timer -= diff;
-            }
-
-            if (Check_Timer)
-            {
-                if (Check_Timer <= diff)
+                        noLoot = true;
+                }
+                break;
+            case 12:
+                entry = NPC_TEMPORUS;
+                if (_instance->GetBossState(DATA_TEMPORUS) == DONE)
                 {
-                    uint32 pct = instance->GetData(DATA_SHIELD);
-
-                    Check_Timer = 5000;
-
-                    if (Life25 && pct <= 25)
-                    {
-                        Talk(SAY_WEAK25);
-                        Life25 = false;
-                    }
-                    else if (Life50 && pct <= 50)
-                    {
-                        Talk(SAY_WEAK50);
-                        Life50 = false;
-                    }
-                    else if (Life75 && pct <= 75)
-                    {
-                        Talk(SAY_WEAK75);
-                        Life75 = false;
-                    }
-
-                    //if we reach this it means event was running but at some point reset.
-                    if (instance->GetData(TYPE_MEDIVH) == NOT_STARTED)
-                    {
-                        me->DealDamage(me, me->GetHealth(), NULL, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, NULL, false);
-                        me->RemoveCorpse();
-                        me->Respawn();
-                        return;
-                    }
-
-                    if (instance->GetData(TYPE_RIFT) == DONE)
-                    {
-                        Talk(SAY_WIN);
-                        Check_Timer = 0;
-
-                        if (me->HasAura(SPELL_CHANNEL))
-                            me->RemoveAura(SPELL_CHANNEL);
-
-                        /// @todo start the post-event here
-                        instance->SetData(TYPE_MEDIVH, DONE);
-                    }
-                } else Check_Timer -= diff;
+                    if (me->GetMap()->IsHeroic())
+                        entry = NPC_INFINITE_TIMEREAVER;
+                    else
+                        noLoot = true;
+                }
+                break;
+            case 18:
+                entry = NPC_AEONUS;
+                break;
+            default:
+            {
+                static uint32 const keepers[4] = { NPC_RIFT_KEEPER_WARLOCK, NPC_RIFT_KEEPER_MAGE, NPC_RIFT_LORD, NPC_RIFT_LORD_2 };
+                entry = keepers[urand(0, 3)];
+                break;
             }
-
-            //if (!UpdateVictim())
-            //return;
-
-            //DoMeleeAttackIfReady();
         }
-    };
 
-};
+        Creature* summon = me->SummonCreature(entry, me->GetNearPosition(10.0f, 2.0f * float(M_PI) * float(rand_norm())), TEMPSUMMON_CORPSE_TIMED_DESPAWN, 180000ms);
+        if (!summon)
+            return;
 
-struct Wave
-{
-    uint32 PortalMob[4];                                    //spawns for portal waves (in order)
-};
+        if (noLoot)
+            _noLootGUID = summon->GetGUID();
 
-static Wave PortalWaves[]=
-{
-    { {NPC_INFINITE_ASSASIN, NPC_INFINITE_WHELP, NPC_INFINITE_CRONOMANCER, 0} },
-    { {NPC_INFINITE_EXECUTIONER, NPC_INFINITE_CRONOMANCER, NPC_INFINITE_WHELP, NPC_INFINITE_ASSASIN} },
-    { {NPC_INFINITE_EXECUTIONER, NPC_INFINITE_VANQUISHER, NPC_INFINITE_CRONOMANCER, NPC_INFINITE_ASSASIN} }
-};
+        if (entry != NPC_AEONUS)
+        {
+            _riftKeeperGUID = summon->GetGUID();
+            me->CastSpell(summon, SPELL_RIFT_CHANNEL, false);
+        }
 
-class npc_time_rift : public CreatureScript
-{
-public:
-    npc_time_rift() : CreatureScript("npc_time_rift") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new npc_time_riftAI(creature);
+        summon->AI()->Talk(SAY_RIFT_MOB_SUMMONED);
     }
 
-    struct npc_time_riftAI : public ScriptedAI
+    void SummonedCreatureDies(Creature* creature, Unit* /*killer*/) override
     {
-        npc_time_riftAI(Creature* creature) : ScriptedAI(creature)
+        // AC uses loot mode 0 here, which this core does not read when it fills the loot
+        if (creature->GetGUID() == _noLootGUID)
         {
-            instance = creature->GetInstanceScript();
+            creature->loot.clear();
+            creature->RemoveFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_LOOTABLE);
         }
 
-        InstanceScript* instance;
+        if (creature->GetGUID() == _riftKeeperGUID)
+            me->DespawnOrUnsummon();
+    }
 
-        uint32 TimeRiftWave_Timer;
-        uint8 mRiftWaveCount;
-        uint8 mPortalCount;
-        uint8 mWaveId;
+    void UpdateAI(uint32 diff) override
+    {
+        _events.Update(diff);
 
-        void Reset() override
+        while (uint32 eventId = _events.ExecuteEvent())
         {
-
-            TimeRiftWave_Timer = 15000;
-            mRiftWaveCount = 0;
-
-            if (!instance)
-                return;
-
-            mPortalCount = instance->GetData(DATA_PORTAL_COUNT);
-
-            if (mPortalCount < 6)
-                mWaveId = 0;
-            else if (mPortalCount > 12)
-                mWaveId = 2;
-            else mWaveId = 1;
-
-        }
-        void JustEngagedWith(Unit* /*who*/) override { }
-
-        void DoSummonAtRift(uint32 creature_entry)
-        {
-            if (!creature_entry)
-                return;
-
-            if (instance && instance->GetData(TYPE_MEDIVH) != IN_PROGRESS)
+            switch (eventId)
             {
-                me->InterruptNonMeleeSpells(true);
-                me->RemoveAllAuras();
-                return;
+                case EVENT_SUMMON_AT_RIFT:
+                    // no more adds once Aeonus is here
+                    if (!me->GetMap()->GetCreature(_instance->GetGuidData(DATA_AEONUS)))
+                    {
+                        DoSelectSummon();
+                        _events.ScheduleEvent(EVENT_SUMMON_AT_RIFT, 15000);
+                    }
+                    break;
+                case EVENT_SUMMON_BOSS:
+                    DoSummonBoss();
+                    break;
+                default:
+                    break;
             }
-
-            Position pos = me->GetFirstCollisionPosition(10.0f, (float)rand_norm() * M_PI * 2);
-
-            if (Unit* Summon = DoSummon(creature_entry, pos, 30000ms, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT))
-                if (Unit* temp = Unit::GetUnit(*me, instance ? instance->GetGuidData(DATA_MEDIVH) : ObjectGuid::Empty))
-                    Summon->GetThreatManager().AddThreat(temp, 0.0f);
         }
+    }
 
-        void DoSelectSummon()
-        {
-            if ((mRiftWaveCount > 2 && mWaveId < 1) || mRiftWaveCount > 3)
-                mRiftWaveCount = 0;
-
-            uint32 entry = 0;
-
-            entry = PortalWaves[mWaveId].PortalMob[mRiftWaveCount];
-            TC_LOG_DEBUG("scripts", "npc_time_rift: summoning wave Creature (Wave %u, Entry %u).", mRiftWaveCount, entry);
-
-            ++mRiftWaveCount;
-
-            if (entry == NPC_INFINITE_WHELP)
-            {
-                for (uint8 i = 0; i < 3; ++i)
-                    DoSummonAtRift(entry);
-            } else DoSummonAtRift(entry);
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!instance)
-                return;
-
-            if (TimeRiftWave_Timer <= diff)
-            {
-                DoSelectSummon();
-                TimeRiftWave_Timer = 15000;
-            } else TimeRiftWave_Timer -= diff;
-
-            if (me->IsNonMeleeSpellCasted(false))
-                return;
-
-            TC_LOG_DEBUG("scripts", "npc_time_rift: not casting anylonger, i need to die.");
-            me->setDeathState(JUST_DIED);
-
-            if (instance->GetData(TYPE_RIFT) == IN_PROGRESS)
-                instance->SetData(TYPE_RIFT, SPECIAL);
-        }
-    };
-
+    private:
+        InstanceScript* _instance;
+        EventMap _events;
+        ObjectGuid _riftKeeperGUID;
+        ObjectGuid _noLootGUID;
+        std::vector<uint32> const* _waveMobs;
+        uint8 _waveMobIndex;
 };
 
-enum Saat
+// The dragonkin that walk from the rifts to Medivh. Their abilities are SmartAI rows; "on reset", which also runs when they
+// arrive, casts Corrupt Medivh.
+struct npc_black_morass_summoned_add : public SmartAI
 {
-    SPELL_CHRONO_BEACON     = 34975,
-    ITEM_CHRONO_BEACON      = 24289
-};
+    npc_black_morass_summoned_add(Creature* creature) : SmartAI(creature) { }
 
-#define GOSSIP_ITEM_OBTAIN      "[PH] Obtain Chrono-Beacon"
-
-class npc_saat : public CreatureScript
-{
-public:
-    npc_saat() : CreatureScript("npc_saat") { }
-
-    bool OnGossipSelect(Player* player, Creature* creature, uint32 /*sender*/, uint32 action) override
+    void WalkHome()
     {
-        player->PlayerTalkClass->ClearMenus();
-        if (action == GOSSIP_ACTION_INFO_DEF+1)
+        me->SetWalk(true);
+        me->GetMotionMaster()->MovePoint(POINT_MEDIVH, me->GetHomePosition());
+    }
+
+    void DoAction(int32 action) override
+    {
+        if (action == ACTION_WALK_TO_MEDIVH)
+            WalkHome();
+        else
+            SmartAI::DoAction(action);
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        me->SetWalk(false);
+        SmartAI::JustEngagedWith(who);
+    }
+
+    void EnterEvadeMode(EvadeReason why) override
+    {
+        SmartAI::EnterEvadeMode(why);
+
+        if (me->IsAlive())
         {
-            player->CLOSE_GOSSIP_MENU();
-            creature->CastSpell(player, SPELL_CHRONO_BEACON, false);
+            me->ClearUnitState(UNIT_STATE_EVADE);
+            WalkHome();
         }
+    }
+
+    void MovementInform(uint32 type, uint32 id) override
+    {
+        SmartAI::MovementInform(type, id);
+
+        if (type == POINT_MOTION_TYPE && id == POINT_MEDIVH && !me->IsInCombat())
+        {
+            me->SetFacingTo(me->GetHomePosition().GetOrientation());
+            JustReachedHome();
+        }
+    }
+
+    private:
+        static uint32 const POINT_MEDIVH = 269;
+};
+
+// 31326, 37853 - Corrupt Medivh. Medivh loses one percent of his shield every third tick, two percent with Aeonus' version.
+class spell_black_morass_corrupt_medivh : public AuraScript
+{
+    PrepareAuraScript(spell_black_morass_corrupt_medivh);
+
+    bool Load() override
+    {
+        _ticks = 0;
         return true;
     }
 
-    bool OnGossipHello(Player* player, Creature* creature) override
+    void PeriodicTick(AuraEffect const* /*aurEff*/)
     {
-        if (creature->IsQuestGiver())
-            player->PrepareQuestMenu(creature->GetGUID());
+        if (++_ticks < 3)
+            return;
 
-        if (player->GetQuestStatus(QUEST_OPENING_PORTAL) == QUEST_STATUS_INCOMPLETE && !player->HasItemCount(ITEM_CHRONO_BEACON))
-        {
-            player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, GOSSIP_ITEM_OBTAIN, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF+1);
-            player->SEND_GOSSIP_MENU(10000, creature->GetGUID());
-            return true;
-        }
-        else if (player->GetQuestRewardStatus(QUEST_OPENING_PORTAL) && !player->HasItemCount(ITEM_CHRONO_BEACON))
-        {
-            player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, GOSSIP_ITEM_OBTAIN, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF+1);
-            player->SEND_GOSSIP_MENU(10001, creature->GetGUID());
-            return true;
-        }
+        _ticks = 0;
 
-        player->SEND_GOSSIP_MENU(10002, creature->GetGUID());
-        return true;
+        if (InstanceScript* instance = GetUnitOwner()->GetInstanceScript())
+            instance->SetData(DATA_DAMAGE_SHIELD, GetId() == SPELL_CORRUPT_AEONUS ? 2 : 1);
     }
 
+    void Register() override
+    {
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_black_morass_corrupt_medivh::PeriodicTick, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+    }
+
+    private:
+        uint8 _ticks;
 };
 
 void AddSC_the_black_morass()
 {
-    new npc_medivh_bm();
-    new npc_time_rift();
-    new npc_saat();
+    RegisterTheBlackMorassCreatureAI(npc_medivh_bm);
+    RegisterTheBlackMorassCreatureAI(npc_time_rift);
+    RegisterTheBlackMorassCreatureAI(npc_black_morass_summoned_add);
+
+    new aura_script<spell_black_morass_corrupt_medivh>("spell_black_morass_corrupt_medivh");
 }

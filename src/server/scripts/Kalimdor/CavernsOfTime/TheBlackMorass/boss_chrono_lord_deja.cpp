@@ -15,140 +15,111 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/*
-Name: Boss_Chrono_Lord_Deja
-%Complete: 65
-Comment: All abilities not implemented
-Category: Caverns of Time, The Black Morass
-*/
-
 #include "ScriptMgr.h"
+#include "InstanceScript.h"
 #include "ScriptedCreature.h"
 #include "the_black_morass.h"
 
-enum Enums
+enum Texts
 {
-    SAY_ENTER                   = 0,
     SAY_AGGRO                   = 1,
     SAY_BANISH                  = 2,
     SAY_SLAY                    = 3,
-    SAY_DEATH                   = 4,
+    SAY_DEATH                   = 4
+};
 
+enum Spells
+{
     SPELL_ARCANE_BLAST          = 31457,
-    H_SPELL_ARCANE_BLAST        = 38538,
+    SPELL_ARCANE_BLAST_H        = 38538,
     SPELL_ARCANE_DISCHARGE      = 31472,
-    H_SPELL_ARCANE_DISCHARGE    = 38539,
+    SPELL_ARCANE_DISCHARGE_H    = 38539,
     SPELL_TIME_LAPSE            = 31467,
-    SPELL_ATTRACTION            = 38540                       //Not Implemented (Heroic mode)
+    SPELL_ATTRACTION            = 38540
 };
 
 enum Events
 {
     EVENT_ARCANE_BLAST          = 1,
-    EVENT_TIME_LAPSE            = 2,
-    EVENT_ARCANE_DISCHARGE      = 3,
-    EVENT_ATTRACTION            = 4
+    EVENT_TIME_LAPSE,
+    EVENT_ARCANE_DISCHARGE,
+    EVENT_ATTRACTION
 };
 
-class boss_chrono_lord_deja : public CreatureScript
+// Also the Infinite Chrono-Lord, who takes his place on heroic when he is already dead
+struct boss_chrono_lord_deja : public BossAI
 {
-public:
-    boss_chrono_lord_deja() : CreatureScript("boss_chrono_lord_deja") { }
+    boss_chrono_lord_deja(Creature* creature) : BossAI(creature, DATA_CHRONO_LORD_DEJA) { }
 
-    struct boss_chrono_lord_dejaAI : public BossAI
+    void OwnTalk(uint32 id)
     {
-        boss_chrono_lord_dejaAI(Creature* creature) : BossAI(creature, TYPE_CRONO_LORD_DEJA) { }
+        if (me->GetEntry() == NPC_CHRONO_LORD_DEJA)
+            Talk(id);
+    }
 
-        void Reset() override { }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            events.ScheduleEvent(EVENT_ARCANE_BLAST, urand(18000, 23000));
-            events.ScheduleEvent(EVENT_TIME_LAPSE, urand(10000, 15000));
-            events.ScheduleEvent(EVENT_ARCANE_DISCHARGE, urand(20000, 30000));
-            if (IsHeroic())
-                events.ScheduleEvent(EVENT_ATTRACTION, urand(25000, 35000));
-
-            Talk(SAY_AGGRO);
-        }
-
-        void MoveInLineOfSight(Unit* who) override
-
-        {
-            //Despawn Time Keeper
-            if (who->GetTypeId() == TYPEID_UNIT && who->GetEntry() == NPC_TIME_KEEPER)
-            {
-                if (me->IsWithinDistInMap(who, 20.0f))
-                {
-                    Talk(SAY_BANISH);
-                    me->DealDamage(who, who->GetHealth(), NULL, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, NULL, false);
-                }
-            }
-
-            ScriptedAI::MoveInLineOfSight(who);
-        }
-
-        void KilledUnit(Unit* /*victim*/) override
-        {
-            Talk(SAY_SLAY);
-        }
-
-        void JustDied(Unit* /*killer*/) override
-        {
-            Talk(SAY_DEATH);
-
-            if (instance)
-                instance->SetData(TYPE_RIFT, SPECIAL);
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            if (me->HasUnitState(UNIT_STATE_CASTING))
-                return;
-
-            events.Update(diff);
-
-            while (uint32 eventId = events.ExecuteEvent())
-            {
-                switch (eventId)
-                {
-                    case EVENT_ARCANE_BLAST:
-                        DoCastVictim(SPELL_ARCANE_BLAST);
-                        events.ScheduleEvent(EVENT_ARCANE_BLAST, urand(15000, 25000));
-                        break;
-                    case EVENT_TIME_LAPSE:
-                        Talk(SAY_BANISH);
-                        DoCast(me, SPELL_TIME_LAPSE);
-                        events.ScheduleEvent(EVENT_TIME_LAPSE, urand(15000, 25000));
-                        break;
-                    case EVENT_ARCANE_DISCHARGE:
-                        if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                            DoCast(target, SPELL_ARCANE_DISCHARGE);
-                        events.ScheduleEvent(EVENT_ARCANE_DISCHARGE, urand(20000, 30000));
-                        break;
-                    case EVENT_ATTRACTION: // Only in Heroic
-                        DoCast(me, SPELL_ATTRACTION);
-                        events.ScheduleEvent(EVENT_ATTRACTION, urand(25000, 35000));
-                        break;
-                    default:
-                        break;
-                }
-            }
-
-            DoMeleeAttackIfReady();
-        }
-    };
-
-    CreatureAI* GetAI(Creature* creature) const override
+    void JustEngagedWith(Unit* /*who*/) override
     {
-        return new boss_chrono_lord_dejaAI(creature);
+        OwnTalk(SAY_AGGRO);
+        _JustEngagedWith();
+
+        events.ScheduleEvent(EVENT_ARCANE_BLAST, 10000);
+        events.ScheduleEvent(EVENT_TIME_LAPSE, 15000);
+        events.ScheduleEvent(EVENT_ARCANE_DISCHARGE, 20000);
+        if (IsHeroic())
+            events.ScheduleEvent(EVENT_ATTRACTION, 20000);
+    }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (who->GetEntry() == NPC_TIME_KEEPER && who->GetTypeId() == TYPEID_UNIT && who->IsAlive() && me->IsWithinDistInMap(who, 20.0f))
+        {
+            OwnTalk(SAY_BANISH);
+            DoCastAOE(SPELL_BANISH_DRAGON_HELPER);
+            return;
+        }
+
+        ScriptedAI::MoveInLineOfSight(who);
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
+            OwnTalk(SAY_SLAY);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        OwnTalk(SAY_DEATH);
+        _JustDied();
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_ARCANE_BLAST:
+                DoCastVictim(DUNGEON_MODE<uint32>(SPELL_ARCANE_BLAST, SPELL_ARCANE_BLAST_H));
+                events.ScheduleEvent(EVENT_ARCANE_BLAST, 20000);
+                break;
+            case EVENT_TIME_LAPSE:
+                DoCastAOE(SPELL_TIME_LAPSE);
+                events.ScheduleEvent(EVENT_TIME_LAPSE, 20000);
+                break;
+            case EVENT_ARCANE_DISCHARGE:
+                DoCastAOE(DUNGEON_MODE<uint32>(SPELL_ARCANE_DISCHARGE, SPELL_ARCANE_DISCHARGE_H));
+                events.ScheduleEvent(EVENT_ARCANE_DISCHARGE, 25000);
+                break;
+            case EVENT_ATTRACTION:
+                DoCastAOE(SPELL_ATTRACTION);
+                events.ScheduleEvent(EVENT_ATTRACTION, 30000);
+                break;
+            default:
+                break;
+        }
     }
 };
 
 void AddSC_boss_chrono_lord_deja()
 {
-    new boss_chrono_lord_deja();
+    RegisterTheBlackMorassCreatureAI(boss_chrono_lord_deja);
 }
