@@ -1841,3 +1841,7 @@ UPDATE `creature_loot_template` SET `ChanceOrQuestChance` = 0.04 WHERE `item` IN
     15547, 15548, 15551, 16170, 16171, 16173, 16174, 16175, 16176, 16389, 16406, 16407, 16408, 16409, 16410, 16411,
     16414, 16415, 16424, 16425, 16459, 16460, 16461, 16468, 16470, 16471, 16472, 16473, 16481, 16482, 16485, 16488,
     16489, 16491, 16492, 16504, 16525, 16526, 16529, 16530, 16539, 16540, 16544, 16545, 16595, 16596);
+
+-- The two chess messages of the Echo of Medivh were empty lines in the chat. Texts from AzerothCore (groups 16 and 2 there)
+UPDATE `creature_text` SET `Text` = 'The halls of Karazhan shake, as the curse binding the doors of the Gamesman''s Hall is lifted.' WHERE `CreatureID` = 16816 AND `GroupID` = 0 AND `ID` = 0;
+UPDATE `creature_text` SET `Text` = '%s cheats' WHERE `CreatureID` = 16816 AND `GroupID` = 1 AND `ID` = 0;
