@@ -17,14 +17,15 @@
 
 /* ScriptData
 SDName: Boss_Gruul
-SD%Complete: 60
-SDComment: Ground Slam need further development (knock back effect must be added to the core)
+SD%Complete: 100
+SDComment: Ported from AzerothCore. The tractor beam spells of Ground Slam are not in the 5.4.8 client, the throw is done in the spell script.
 SDCategory: Gruul's Lair
 EndScriptData */
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "SpellScript.h"
+#include "MotionMaster.h"
 #include "gruuls_lair.h"
 
 enum Yells
@@ -42,296 +43,201 @@ enum Spells
 {
     SPELL_GROWTH                = 36300,
     SPELL_CAVE_IN               = 36240,
-    SPELL_GROUND_SLAM           = 33525, // AoE Ground Slam applying Ground Slam to everyone with a script effect (most likely the knock back, we can code it to a set knockback)
+    SPELL_GROUND_SLAM           = 33525, // its aura stacks Gronn Lord's Grasp (33572), five of them turn the player to stone (SpellAuras.cpp)
     SPELL_REVERBERATION         = 36297,
+    SPELL_HURTFUL_STRIKE        = 33813,
     SPELL_SHATTER               = 33654,
+    SPELL_LOOK_AROUND           = 33965, // Gruul stands still between Ground Slam and Shatter
 
     SPELL_SHATTER_EFFECT        = 33671,
-    SPELL_HURTFUL_STRIKE        = 33813,
-    SPELL_STONED                = 33652, // Spell is self cast by target
-
-    SPELL_MAGNETIC_PULL         = 28337,
-    SPELL_KNOCK_BACK            = 24199, // Knockback spell until correct implementation is made
+    SPELL_STONED                = 33652
 };
 
-enum Events
+struct boss_gruul : public BossAI
 {
-    EVENT_GROWTH = 1,
-    EVENT_CAVE_IN,
-    EVENT_CAVE_IN_STATIC,
-    EVENT_GROUND_SLAM,
-    EVENT_HURTFUL_STRIKE,
-    EVENT_REVERBERATION
+    boss_gruul(Creature* creature) : BossAI(creature, DATA_GRUUL), _caveInTimer(29000) { }
+
+    void Reset() override
+    {
+        _Reset();
+        _caveInTimer = 29s;
+    }
+
+    void ScheduleTasks() override
+    {
+        Talk(SAY_AGGRO);
+
+        scheduler.Schedule(30300ms, [this](TaskContext context)
+        {
+            Talk(EMOTE_GROW);
+            DoCastSelf(SPELL_GROWTH);
+            context.Repeat(30300ms);
+        }).Schedule(_caveInTimer, [this](TaskContext context)
+        {
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
+                DoCast(target, SPELL_CAVE_IN);
+
+            // comes faster and faster
+            if (_caveInTimer > 4s)
+                _caveInTimer -= 1500ms;
+            context.Repeat(_caveInTimer);
+        }).Schedule(39900ms, 55700ms, [this](TaskContext context)
+        {
+            DoCastSelf(SPELL_REVERBERATION);
+            context.Repeat(39900ms, 55700ms);
+        }).Schedule(5600ms, [this](TaskContext context)
+        {
+            // the highest threat in melee range after the tank, the tank himself if nobody else is there
+            auto offTank = [this](Unit const* target)
+            {
+                return target != me->GetVictim() && me->IsWithinCombatRange(target, 5.0f);
+            };
+
+            if (Unit* target = SelectTarget(SELECT_TARGET_TOPAGGRO, 0, offTank))
+                DoCast(target, SPELL_HURTFUL_STRIKE);
+            else
+                DoCastVictim(SPELL_HURTFUL_STRIKE);
+            context.Repeat(8400ms);
+        }).Schedule(35s, [this](TaskContext context)
+        {
+            Talk(SAY_SLAM);
+            DoCastSelf(SPELL_GROUND_SLAM);
+            scheduler.DelayAll(9701ms);
+            scheduler.Schedule(9700ms, [this](TaskContext /*context*/)
+            {
+                Talk(SAY_SHATTER);
+                me->RemoveAurasDueToSpell(SPELL_LOOK_AROUND);
+                DoCastSelf(SPELL_SHATTER);
+            });
+            context.Repeat(60s);
+        });
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
+            Talk(SAY_SLAY);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _JustDied();
+        Talk(SAY_DEATH);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        scheduler.Update(diff);
+
+        if (!me->HasUnitState(UNIT_STATE_ROOT | UNIT_STATE_STUNNED))
+            DoMeleeAttackIfReady();
+    }
+
+private:
+    std::chrono::milliseconds _caveInTimer;
 };
 
-class boss_gruul : public CreatureScript
+// 33525 - Ground Slam
+class spell_gruul_ground_slam : public SpellScript
 {
-    public:
-        boss_gruul() : CreatureScript("boss_gruul") { }
+    PrepareSpellScript(spell_gruul_ground_slam);
 
-        struct boss_gruulAI : public BossAI
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return sSpellMgr->GetSpellInfo(SPELL_LOOK_AROUND) != nullptr;
+    }
+
+    void StandStill()
+    {
+        if (Unit* caster = GetCaster())
+            caster->CastSpell(caster, SPELL_LOOK_AROUND, true);
+    }
+
+    // The player used to summon an Invisible Tractor Beam Source (19198) 35 yards away in one of eight directions
+    // (33496, then one of 33495 and 33514 - 33520), which pulled him over at 15 yards a second (33497).
+    void ThrowPlayer(SpellEffIndex /*effIndex*/)
+    {
+        Unit* target = GetHitUnit();
+        if (!target || target->GetTypeId() != TYPEID_PLAYER)
+            return;
+
+        float const distance = 35.0f;
+        float const speedXY = 15.0f;
+        float const gravity = 19.2911f;
+
+        Position pos = target->GetFirstCollisionPosition(distance, urand(0, 7) * float(M_PI) / 4.0f);
+        pos.m_positionZ += 1.0f;
+
+        float speedZ = target->GetExactDist(pos) / speedXY * 0.5f * gravity;
+        target->GetMotionMaster()->MoveJump(pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ(), speedXY, speedZ);
+    }
+
+    void Register() override
+    {
+        AfterCast += SpellCastFn(spell_gruul_ground_slam::StandStill);
+        OnEffectHitTarget += SpellEffectFn(spell_gruul_ground_slam::ThrowPlayer, EFFECT_1, SPELL_EFFECT_SCRIPT_EFFECT);
+    }
+};
+
+// 33654 - Shatter
+class spell_gruul_shatter : public SpellScript
+{
+    PrepareSpellScript(spell_gruul_shatter);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return sSpellMgr->GetSpellInfo(SPELL_STONED) && sSpellMgr->GetSpellInfo(SPELL_SHATTER_EFFECT);
+    }
+
+    void HandleScript(SpellEffIndex /*effIndex*/)
+    {
+        if (Unit* target = GetHitUnit())
         {
-            boss_gruulAI(Creature* creature) : BossAI(creature, DATA_GRUUL) { }
+            target->RemoveAurasDueToSpell(SPELL_STONED);
 
-            uint32 m_uiGrowth_Timer;
-            uint32 m_uiCaveIn_Timer;
-            uint32 m_uiCaveIn_StaticTimer;
-            uint32 m_uiGroundSlamTimer;
-            uint32 m_uiHurtfulStrike_Timer;
-            uint32 m_uiReverberation_Timer;
-
-            bool m_bPerformingGroundSlam;
-
-            void Reset() override
-            {
-                _Reset();
-                m_uiGrowth_Timer= 30000;
-                m_uiCaveIn_Timer= 27000;
-                m_uiCaveIn_StaticTimer = 30000;
-                m_uiGroundSlamTimer= 35000;
-                m_bPerformingGroundSlam= false;
-                m_uiHurtfulStrike_Timer= 8000;
-                m_uiReverberation_Timer= 60000+45000;
-            }
-
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                _JustEngagedWith();
-                Talk(SAY_AGGRO);
-            }
-
-            void KilledUnit(Unit* who) override
-            {
-                if (who->GetTypeId() == TYPEID_PLAYER)
-                    Talk(SAY_SLAY);
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                _JustDied();
-                Talk(SAY_DEATH);
-            }
-
-            void SpellHitTarget(Unit* target, const SpellInfo* pSpell) override
-            {
-                //This to emulate effect1 (77) of SPELL_GROUND_SLAM, knock back to any direction
-                //It's initially wrong, since this will cause fall damage, which is by comments, not intended.
-                if (pSpell->Id == SPELL_GROUND_SLAM)
-                {
-                    if (target->GetTypeId() == TYPEID_PLAYER)
-                    {
-                        switch (urand(0, 1))
-                        {
-                            case 0:
-                                target->CastSpell(target, SPELL_MAGNETIC_PULL, true, NULL, NULL, me->GetGUID());
-                                break;
-
-                            case 1:
-                                target->CastSpell(target, SPELL_KNOCK_BACK, true, NULL, NULL, me->GetGUID());
-                                break;
-                        }
-                    }
-                }
-
-                //this part should be in the core
-                if (pSpell->Id == SPELL_SHATTER)
-                {
-                    /// @todo use eventmap to kill this stuff
-                    //clear this, if we are still performing
-                    if (m_bPerformingGroundSlam)
-                    {
-                        m_bPerformingGroundSlam = false;
-
-                        //and correct movement, if not already
-                        if (me->GetMotionMaster()->GetCurrentMovementGeneratorType() != CHASE_MOTION_TYPE)
-                        {
-                            if (me->GetVictim())
-                                me->GetMotionMaster()->MoveChase(me->GetVictim());
-                        }
-                    }
-                }
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (!UpdateVictim())
-                    return;
-
-                events.Update(diff);
-
-                if (me->HasUnitState(UNIT_STATE_CASTING))
-                    return;
-
-                /// @todo: convert this shit to eventmap
-
-                // Growth
-                // Gruul can cast this spell up to 30 times
-                if (m_uiGrowth_Timer <= diff)
-                {
-                    Talk(EMOTE_GROW);
-                    DoCast(me, SPELL_GROWTH);
-                    m_uiGrowth_Timer = 30000;
-                }
-                else
-                    m_uiGrowth_Timer -= diff;
-
-                if (m_bPerformingGroundSlam)
-                {
-                    if (m_uiGroundSlamTimer <= diff)
-                    {
-                        m_uiGroundSlamTimer =120000;
-                        m_uiHurtfulStrike_Timer= 8000;
-
-                        if (m_uiReverberation_Timer < 10000)     //Give a little time to the players to undo the damage from shatter
-                            m_uiReverberation_Timer += 10000;
-
-                        DoCast(me, SPELL_SHATTER);
-                    }
-                    else
-                        m_uiGroundSlamTimer -= diff;
-                }
-                else
-                {
-                    // Hurtful Strike
-                    if (m_uiHurtfulStrike_Timer <= diff)
-                    {
-                        Unit* target = SelectTarget(SELECT_TARGET_TOPAGGRO, 1);
-
-                        if (target && me->IsWithinMeleeRange(me->GetVictim()))
-                            DoCast(target, SPELL_HURTFUL_STRIKE);
-                        else
-                            DoCastVictim(SPELL_HURTFUL_STRIKE);
-
-                        m_uiHurtfulStrike_Timer= 8000;
-                    }
-                    else
-                        m_uiHurtfulStrike_Timer -= diff;
-
-                    // Reverberation
-                    if (m_uiReverberation_Timer <= diff)
-                    {
-                        DoCastVictim(SPELL_REVERBERATION, true);
-                        m_uiReverberation_Timer = urand(15000, 25000);
-                    }
-                    else
-                        m_uiReverberation_Timer -= diff;
-
-                    // Cave In
-                    if (m_uiCaveIn_Timer <= diff)
-                    {
-                        if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                            DoCast(target, SPELL_CAVE_IN);
-
-                        if (m_uiCaveIn_StaticTimer >= 4000)
-                            m_uiCaveIn_StaticTimer -= 2000;
-
-                            m_uiCaveIn_Timer = m_uiCaveIn_StaticTimer;
-                    }
-                    else
-                        m_uiCaveIn_Timer -= diff;
-
-                    // Ground Slam, Gronn Lord's Grasp, Stoned, Shatter
-                    if (m_uiGroundSlamTimer <= diff)
-                    {
-                        me->GetMotionMaster()->Clear();
-                        me->GetMotionMaster()->MoveIdle();
-
-                        m_bPerformingGroundSlam= true;
-                        m_uiGroundSlamTimer = 10000;
-
-                        DoCast(me, SPELL_GROUND_SLAM);
-                    }
-                    else
-                        m_uiGroundSlamTimer -= diff;
-
-                    DoMeleeAttackIfReady();
-                }
-            }
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return GetGruulsLairAI<boss_gruulAI>(creature);
+            if (target->GetTypeId() == TYPEID_PLAYER)
+                target->CastSpell((Unit*)nullptr, SPELL_SHATTER_EFFECT, true);
         }
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_gruul_shatter::HandleScript, EFFECT_0, SPELL_EFFECT_SCRIPT_EFFECT);
+    }
 };
 
-class spell_gruul_shatter : public SpellScriptLoader
+// 33671 - Shatter
+class spell_gruul_shatter_effect : public SpellScript
 {
-    public:
-        spell_gruul_shatter() : SpellScriptLoader("spell_gruul_shatter") { }
+    PrepareSpellScript(spell_gruul_shatter_effect);
 
-        class spell_gruul_shatter_SpellScript : public SpellScript
-        {
-            PrepareSpellScript(spell_gruul_shatter_SpellScript);
+    void CalculateDamage()
+    {
+        if (!GetHitUnit())
+            return;
 
-            bool Validate(SpellInfo const* /*spell*/) override
-            {
-                if (!sSpellMgr->GetSpellInfo(SPELL_STONED))
-                    return false;
-                if (!sSpellMgr->GetSpellInfo(SPELL_SHATTER_EFFECT))
-                    return false;
-                return true;
-            }
+        float radius = GetSpellInfo()->Effects[EFFECT_0].CalcRadius(GetCaster(), SpellTargetIndex::TargetB); // #970: CPP boss_gruul.cpp:315
+        if (!radius)
+            return;
 
-            void HandleScript(SpellEffIndex /*effIndex*/)
-            {
-                if (Unit* target = GetHitUnit())
-                {
-                    target->RemoveAurasDueToSpell(SPELL_STONED);
-                    target->CastSpell((Unit*)NULL, SPELL_SHATTER_EFFECT, true);
-                }
-            }
+        float distance = GetCaster()->GetDistance2d(GetHitUnit());
+        if (distance > 1.0f)
+            SetHitDamage(int32(GetHitDamage() * ((radius - distance) / radius)));
+    }
 
-            void Register() override
-            {
-                OnEffectHitTarget += SpellEffectFn(spell_gruul_shatter_SpellScript::HandleScript, EFFECT_0, SPELL_EFFECT_SCRIPT_EFFECT);
-            }
-        };
-
-        SpellScript* GetSpellScript() const override
-        {
-            return new spell_gruul_shatter_SpellScript();
-        }
-};
-
-class spell_gruul_shatter_effect : public SpellScriptLoader
-{
-    public:
-        spell_gruul_shatter_effect() : SpellScriptLoader("spell_gruul_shatter_effect") { }
-
-        class spell_gruul_shatter_effect_SpellScript : public SpellScript
-        {
-            PrepareSpellScript(spell_gruul_shatter_effect_SpellScript);
-
-            void CalculateDamage()
-            {
-                if (!GetHitUnit())
-                    return;
-
-                float radius = GetSpellInfo()->Effects[EFFECT_0].CalcRadius(GetCaster(), SpellTargetIndex::TargetB); // #970: CPP boss_gruul.cpp:315
-                if (!radius)
-                    return;
-
-                float distance = GetCaster()->GetDistance2d(GetHitUnit());
-                if (distance > 1.0f)
-                    SetHitDamage(int32(GetHitDamage() * ((radius - distance) / radius)));
-            }
-
-            void Register() override
-            {
-                OnHit += SpellHitFn(spell_gruul_shatter_effect_SpellScript::CalculateDamage);
-            }
-        };
-
-        SpellScript* GetSpellScript() const override
-        {
-            return new spell_gruul_shatter_effect_SpellScript();
-        }
+    void Register() override
+    {
+        OnHit += SpellHitFn(spell_gruul_shatter_effect::CalculateDamage);
+    }
 };
 
 void AddSC_boss_gruul()
 {
-    new boss_gruul();
-    new spell_gruul_shatter();
-    new spell_gruul_shatter_effect();
+    RegisterGruulsLairCreatureAI(boss_gruul);
+    RegisterSpellScript(spell_gruul_ground_slam);
+    RegisterSpellScript(spell_gruul_shatter);
+    RegisterSpellScript(spell_gruul_shatter_effect);
 }
