@@ -490,11 +490,11 @@ public:
     CastSavageDefenseAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "savage defense") {}
 };
 
-// MoP rotation row 10505 (spec 105, prio group 1/13): Ironbark on the tank at health <= 40%.
-class CastIronbarkOnMainTankAction : public BuffOnMainTankAction
+// Ironbark 102342 (spec 105, 1 min cooldown, 20% less damage taken)
+class CastIronbarkOnPartyAction : public CastOnPartyInDangerAction
 {
 public:
-    CastIronbarkOnMainTankAction(PlayerbotAI* botAI) : BuffOnMainTankAction(botAI, "ironbark") {}
+    CastIronbarkOnPartyAction(PlayerbotAI* botAI) : CastOnPartyInDangerAction(botAI, "ironbark") {}
 };
 
 // MoP rotation row 26 (spec 103, prio group 10/2) + 10421 (spec 104): Skull Bash on a casting enemy. The

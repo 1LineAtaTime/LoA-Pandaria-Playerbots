@@ -131,9 +131,15 @@ void HealPriestStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode(
         "binding heal", NextAction::array(0, new NextAction("binding heal", ACTION_MEDIUM_HEAL + 5), nullptr)));
 
+    // Tank, then healer (the priest itself included), then damage dealer. AC's two edges, the priest at critical health first
+    // and "protect party member", never reached anybody else: that value always returns nullptr.
     triggers.push_back(new TriggerNode(
-        "critical health", NextAction::array(0, new NextAction("pain suppression", ACTION_EMERGENCY + 1), nullptr)));
-    triggers.push_back(
-        new TriggerNode("protect party member",
-                        NextAction::array(0, new NextAction("pain suppression on party", ACTION_EMERGENCY), nullptr)));
+        "pain suppression on party",
+        NextAction::array(0, new NextAction("pain suppression on party", ACTION_EMERGENCY), nullptr)));
+    // Heavy group damage; Archangel goes before the direct heals. Neither has a global cooldown.
+    triggers.push_back(new TriggerNode(
+        "medium group heal setting",
+        NextAction::array(0, new NextAction("power word: barrier on party", ACTION_CRITICAL_HEAL + 8), nullptr)));
+    triggers.push_back(new TriggerNode(
+        "archangel", NextAction::array(0, new NextAction("archangel", ACTION_CRITICAL_HEAL + 9), nullptr)));
 }

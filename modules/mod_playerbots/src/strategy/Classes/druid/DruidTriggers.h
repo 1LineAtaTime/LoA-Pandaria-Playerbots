@@ -564,13 +564,4 @@ protected:
     uint8 maxHealth;
 };
 
-// MoP rotation row 10505: the main tank is at health <= 40% and has no Ironbark yet.
-class IronbarkTrigger : public Trigger
-{
-public:
-    IronbarkTrigger(PlayerbotAI* botAI) : Trigger(botAI, "ironbark") {}
-
-    bool IsActive() override;
-};
-
 #endif

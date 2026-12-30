@@ -201,6 +201,8 @@ public:
         creators["paladin 3 hurt group"] = &PaladinTriggerFactoryInternal::paladin_3_hurt_group;
         creators["paladin holy radiance group"] = &PaladinTriggerFactoryInternal::paladin_holy_radiance_group;
         creators["paladin infusion of light group"] = &PaladinTriggerFactoryInternal::paladin_infusion_of_light_group;
+        creators["lay on hands on party"] = &PaladinTriggerFactoryInternal::lay_on_hands_on_party;
+        creators["hand of sacrifice on party"] = &PaladinTriggerFactoryInternal::hand_of_sacrifice_on_party;
         creators["paladin lights hammer group"] = &PaladinTriggerFactoryInternal::paladin_lights_hammer_group;
         creators["paladin light of dawn group"] = &PaladinTriggerFactoryInternal::paladin_light_of_dawn_group;
         creators["light of dawn ready"] = &PaladinTriggerFactoryInternal::light_of_dawn_ready;
@@ -280,6 +282,14 @@ private:
         return new PaladinHurtGroupTrigger(botAI, "paladin holy radiance group", 10.0f);
     }
     static Trigger* paladin_infusion_of_light_group(PlayerbotAI* botAI) { return new InfusionOfLightGroupTrigger(botAI); }
+    static Trigger* lay_on_hands_on_party(PlayerbotAI* botAI)
+    {
+        return new PartyMemberInDangerTrigger(botAI, "lay on hands");
+    }
+    static Trigger* hand_of_sacrifice_on_party(PlayerbotAI* botAI)
+    {
+        return new PartyMemberInDangerTrigger(botAI, "hand of sacrifice");
+    }
     // Light's Hammer: 3+ members below 80% within its 10 yd area. Light of Dawn: 3+ below 80% within 30 yd.
     static Trigger* paladin_lights_hammer_group(PlayerbotAI* botAI)
     {
@@ -383,6 +393,7 @@ public:
         creators["holy light on party"] = &PaladinAiObjectContextInternal::holy_light_on_party;
         creators["lay on hands"] = &PaladinAiObjectContextInternal::lay_on_hands;
         creators["lay on hands on party"] = &PaladinAiObjectContextInternal::lay_on_hands_on_party;
+        creators["hand of sacrifice on party"] = &PaladinAiObjectContextInternal::hand_of_sacrifice_on_party;
         creators["hammer of wrath"] = &PaladinAiObjectContextInternal::hammer_of_wrath;
         creators["holy shield"] = &PaladinAiObjectContextInternal::holy_shield;
         creators["hammer of the righteous"] = &PaladinAiObjectContextInternal::hammer_of_the_righteous;
@@ -502,6 +513,7 @@ private:
     static Action* holy_light_on_party(PlayerbotAI* botAI) { return new CastHolyLightOnPartyAction(botAI); }
     static Action* lay_on_hands(PlayerbotAI* botAI) { return new CastLayOnHandsAction(botAI); }
     static Action* lay_on_hands_on_party(PlayerbotAI* botAI) { return new CastLayOnHandsOnPartyAction(botAI); }
+    static Action* hand_of_sacrifice_on_party(PlayerbotAI* botAI) { return new CastHandOfSacrificeOnPartyAction(botAI); }
     static Action* hammer_of_wrath(PlayerbotAI* botAI) { return new CastHammerOfWrathAction(botAI); }
     static Action* holy_shield(PlayerbotAI* botAI) { return new CastHolyShieldAction(botAI); }
     static Action* hammer_of_the_righteous(PlayerbotAI* botAI) { return new CastHammerOfTheRighteousAction(botAI); }

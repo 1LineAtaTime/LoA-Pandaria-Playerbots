@@ -99,6 +99,16 @@ public:
     bool IsActive() override;
 };
 
+// Archangel at 5 stacks of Evangelism (81661, from Atonement), when the direct heals are about to start: somebody is below
+// medium health. That covers heavy group damage too.
+class ArchangelTrigger : public Trigger
+{
+public:
+    ArchangelTrigger(PlayerbotAI* botAI) : Trigger(botAI, "archangel") {}
+
+    bool IsActive() override;
+};
+
 // Surge of Darkness (87160, From Darkness, Comes Light): the next Mind Spike is instant, free and keeps the DoTs.
 class SurgeOfDarknessProcTrigger : public Trigger
 {

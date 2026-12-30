@@ -191,6 +191,25 @@ public:
     std::string const getName() override { return PartyMemberActionNameSupport::getName(); }
 };
 
+// A single-target emergency cooldown on the "party member in danger": tank, then healer, then damage dealer. Not a healing
+// action, so neither "save mana" nor "threat" holds it back.
+class CastOnPartyInDangerAction : public CastSpellAction, public PartyMemberActionNameSupport
+{
+public:
+    CastOnPartyInDangerAction(PlayerbotAI* botAI, std::string const spell)
+        : CastSpellAction(botAI, spell), PartyMemberActionNameSupport(spell)
+    {
+    }
+
+    Value<Unit*>* GetTargetValue() override;
+    std::string const getName() override { return PartyMemberActionNameSupport::getName(); }
+    ActionThreatType getThreatType() override { return ActionThreatType::None; }
+};
+
+// A cooldown that lowers the damage of the whole group is up on this unit: Devotion Aura, Power Word: Barrier or Spirit Link
+// Totem. The healers use them one after the other.
+bool HasGroupDamageReduction(Unit const* unit);
+
 class ResurrectPartyMemberAction : public CastSpellAction
 {
 public:

@@ -837,6 +837,17 @@ public:
     std::string const GetTargetName() override { return "self target"; }
 };
 
+// Spirit Link Totem 98008 (Restoration level 70, 3 min cooldown): every second for 6 sec it gives everybody within 10 yd of the
+// totem the same health percentage, and they take 10% less damage. The totem stands at the shaman's feet.
+class CastSpiritLinkTotemAction : public CastTotemAction
+{
+public:
+    CastSpiritLinkTotemAction(PlayerbotAI* botAI) : CastTotemAction(botAI, "spirit link totem", "", 0.0f) {}
+    std::string const GetTargetName() override { return "self target"; }
+    ActionThreatType getThreatType() override { return ActionThreatType::None; }
+    bool isUseful() override;
+};
+
 // (class Primal Strike 73899, levels 1-9 filler).
 class CastPrimalStrikeAction : public CastMeleeSpellAction
 {

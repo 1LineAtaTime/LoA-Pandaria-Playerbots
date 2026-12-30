@@ -40,6 +40,45 @@ bool CastFlashHealOnPartyAction::isUseful()
     return HealPartyMemberAction::isUseful();
 }
 
+Unit* CastPowerWordBarrierOnPartyAction::GetTarget()
+{
+    constexpr float RANGE = 40.0f;
+    constexpr float RADIUS = 6.5f;
+    constexpr uint32 MIN_HURT = 3;
+
+    Group* group = bot->GetGroup();
+    if (!group)
+        return nullptr;
+
+    std::vector<Player*> hurt;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (member && member->IsInWorld() && member->IsAlive() && member->IsInMap(bot) &&
+            member->GetHealthPct() < sPlayerbotAIConfig->mediumHealth && bot->GetDistance(member) <= RANGE &&
+            !HasGroupDamageReduction(member))
+            hurt.push_back(member);
+    }
+
+    Player* best = nullptr;
+    uint32 bestCount = 0;
+    for (Player* center : hurt)
+    {
+        uint32 count = 0;
+        for (Player* other : hurt)
+            if (center->GetExactDist2d(other) <= RADIUS)
+                ++count;
+
+        if (count >= MIN_HURT && count > bestCount && bot->IsWithinLOSInMap(center))
+        {
+            best = center;
+            bestCount = count;
+        }
+    }
+
+    return best;
+}
+
 // Worth its 3.2% of base mana and its cooldown on several hurt members; on one of them it heals less than half of a Heal
 bool CastCircleOfHealingAction::isUseful()
 {

@@ -103,6 +103,20 @@ bool AtonementTrigger::IsActive()
     return target && target->IsAlive() && target->IsInCombat() && bot->IsValidAttackTarget(target);
 }
 
+bool ArchangelTrigger::IsActive()
+{
+    constexpr uint32 SPELL_EVANGELISM = 81661;
+    constexpr uint32 SPELL_ARCHANGEL = 81700;
+
+    Aura* evangelism = bot->GetAura(SPELL_EVANGELISM);
+    if (!evangelism || evangelism->GetStackAmount() < 5 || !bot->HasSpell(SPELL_ARCHANGEL) ||
+        bot->HasSpellCooldown(SPELL_ARCHANGEL))
+        return false;
+
+    Unit* hurt = AI_VALUE(Unit*, "party member to heal");
+    return hurt && hurt->GetHealthPct() < sPlayerbotAIConfig->mediumHealth;
+}
+
 bool SurgeOfDarknessProcTrigger::IsActive() { return bot->HasAura(87160); }
 
 bool MindFlaySurgeChannelCheckTrigger::IsActive()

@@ -64,10 +64,9 @@ void HealDruidStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         "party member to heal out of spell range",
         NextAction::array(0, new NextAction("reach party member to heal", ACTION_CRITICAL_HEAL + 9), nullptr)));
 
-    // Rotation lane 5 (#860), MoP rotation row 10505 (spec 105, prio group 1/13): Ironbark (102342) on the tank
-    // at health <= 40%. Group 1 rank 13 sits just below Tranquility (16) and above Wild Growth (12) / Swiftmend (11).
-    triggers.push_back(new TriggerNode("ironbark",
-                                       NextAction::array(0, new NextAction("ironbark on main tank", ACTION_CRITICAL_HEAL + 4.5f), nullptr)));
+    // Ironbark (102342) on whoever is in danger: tank, then healer, then damage dealer. It has no global cooldown.
+    triggers.push_back(new TriggerNode(
+        "ironbark on party", NextAction::array(0, new NextAction("ironbark on party", ACTION_EMERGENCY), nullptr)));
 
     // CRITICAL
     triggers.push_back(

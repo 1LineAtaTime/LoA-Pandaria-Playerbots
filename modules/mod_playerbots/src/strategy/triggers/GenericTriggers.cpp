@@ -193,6 +193,12 @@ Value<Unit*>* BuffOnPartyTrigger::GetTargetValue()
 
 bool ProtectPartyMemberTrigger::IsActive() { return AI_VALUE(Unit*, "party member to protect"); }
 
+bool PartyMemberInDangerTrigger::IsActive()
+{
+    uint32 const spellId = AI_VALUE2(uint32, "spell id", spell);
+    return spellId && !bot->HasSpellCooldown(spellId) && AI_VALUE2(Unit*, "party member in danger", spell);
+}
+
 Value<Unit*>* DebuffOnAttackerTrigger::GetTargetValue()
 {
     return context->GetValue<Unit*>("attacker without aura", spell);

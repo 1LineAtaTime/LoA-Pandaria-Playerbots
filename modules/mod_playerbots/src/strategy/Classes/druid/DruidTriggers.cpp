@@ -334,13 +334,3 @@ bool PredatorsSwiftnessHealTrigger::IsActive()
 {
     return botAI->HasAura("predatory swiftness", bot) && AI_VALUE2(uint8, "health", "self target") <= maxHealth;
 }
-
-// Rotation lane 5 (#860): MoP rotation row 10505 (Ironbark, tank health <= 40%).
-bool IronbarkTrigger::IsActive()
-{
-    Unit* tank = AI_VALUE(Unit*, "main tank");
-    if (!tank || !tank->IsAlive() || tank->GetHealthPct() > 40.0f)
-        return false;
-
-    return !botAI->HasAura("ironbark", tank);
-}

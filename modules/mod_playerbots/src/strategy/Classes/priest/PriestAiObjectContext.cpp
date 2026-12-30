@@ -114,6 +114,9 @@ public:
         creators["chakra: sanctuary"] = &PriestTriggerFactoryInternal::chakra_sanctuary;
         creators["surge of light proc"] = &PriestTriggerFactoryInternal::surge_of_light_proc;
         creators["atonement"] = &PriestTriggerFactoryInternal::atonement;
+        creators["archangel"] = &PriestTriggerFactoryInternal::archangel;
+        creators["pain suppression on party"] = &PriestTriggerFactoryInternal::pain_suppression_on_party;
+        creators["guardian spirit on party"] = &PriestTriggerFactoryInternal::guardian_spirit_on_party;
         creators["surge of darkness"] = &PriestTriggerFactoryInternal::surge_of_darkness;
         creators["mind flay surge channel check"] = &PriestTriggerFactoryInternal::mind_flay_surge_channel_check;
         creators["lightwell can cast"] = &PriestTriggerFactoryInternal::lightwell_can_cast;
@@ -180,6 +183,15 @@ private:
     static Trigger* chakra_sanctuary(PlayerbotAI* botAI) { return new ChakraSanctuaryTrigger(botAI); }
     static Trigger* surge_of_light_proc(PlayerbotAI* botAI) { return new SurgeOfLightProcTrigger(botAI); }
     static Trigger* atonement(PlayerbotAI* botAI) { return new AtonementTrigger(botAI); }
+    static Trigger* archangel(PlayerbotAI* botAI) { return new ArchangelTrigger(botAI); }
+    static Trigger* pain_suppression_on_party(PlayerbotAI* botAI)
+    {
+        return new PartyMemberInDangerTrigger(botAI, "pain suppression");
+    }
+    static Trigger* guardian_spirit_on_party(PlayerbotAI* botAI)
+    {
+        return new PartyMemberInDangerTrigger(botAI, "guardian spirit");
+    }
     static Trigger* surge_of_darkness(PlayerbotAI* botAI) { return new SurgeOfDarknessProcTrigger(botAI); }
     static Trigger* mind_flay_surge_channel_check(PlayerbotAI* botAI) { return new MindFlaySurgeChannelCheckTrigger(botAI); }
     static Trigger* lightwell_can_cast(PlayerbotAI* botAI) { return new LightwellCanCastTrigger(botAI); }
@@ -291,6 +303,8 @@ public:
         creators["mass dispel"] = &PriestAiObjectContextInternal::mass_dispel;
         creators["pain suppression"] = &PriestAiObjectContextInternal::pain_suppression;
         creators["pain suppression on party"] = &PriestAiObjectContextInternal::pain_suppression_on_party;
+        creators["power word: barrier on party"] = &PriestAiObjectContextInternal::power_word_barrier_on_party;
+        creators["archangel"] = &PriestAiObjectContextInternal::archangel;
         creators["prayer of mending on party"] = &PriestAiObjectContextInternal::prayer_of_mending;
         creators["binding heal"] = &PriestAiObjectContextInternal::binding_heal;
         creators["penance on party"] = &PriestAiObjectContextInternal::penance_on_party;
@@ -412,7 +426,9 @@ private:
     static Action* power_infusion_on_party(PlayerbotAI* botAI) { return new CastPowerInfusionOnPartyAction(botAI); }
     static Action* binding_heal(PlayerbotAI* botAI) { return new CastBindingHealAction(botAI); }
     static Action* prayer_of_mending(PlayerbotAI* botAI) { return new CastPrayerOfMendingAction(botAI); }
-    static Action* pain_suppression_on_party(PlayerbotAI* botAI) { return new CastPainSuppressionProtectAction(botAI); }
+    static Action* pain_suppression_on_party(PlayerbotAI* botAI) { return new CastPainSuppressionOnPartyAction(botAI); }
+    static Action* power_word_barrier_on_party(PlayerbotAI* botAI) { return new CastPowerWordBarrierOnPartyAction(botAI); }
+    static Action* archangel(PlayerbotAI* botAI) { return new CastArchangelAction(botAI); }
     static Action* pain_suppression(PlayerbotAI* botAI) { return new CastPainSuppressionAction(botAI); }
     static Action* mass_dispel(PlayerbotAI* botAI) { return new CastMassDispelAction(botAI); }
     static Action* shadowfiend(PlayerbotAI* botAI) { return new CastShadowfiendAction(botAI); }

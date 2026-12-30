@@ -120,10 +120,14 @@ public:
 // CastDivineHymnAction. Verified against Spell.dbc: "Revival" is spell id 115310.
 AOE_HEAL_ACTION(CastRevivalAction, "revival", 15.0f, HealingManaEfficiency::MEDIUM);
 
-// Life Cocoon: single-target defensive cooldown cast on a party member, same shape as
-// CastGuardianSpiritOnPartyAction (PriestActions.h). Verified against Spell.dbc: "Life Cocoon" is
-// spell id 116849 (124990 is the same spell's Glyph-modified rank entry).
-HEAL_PARTY_ACTION(CastLifeCocoonOnPartyAction, "life cocoon", 40.0f, HealingManaEfficiency::MEDIUM);
+// Life Cocoon: single-target emergency cooldown, same shape as CastGuardianSpiritOnPartyAction
+// (PriestActions.h). Verified against Spell.dbc: "Life Cocoon" is spell id 116849 (124990 is the same
+// spell's Glyph-modified rank entry).
+class CastLifeCocoonOnPartyAction : public CastOnPartyInDangerAction
+{
+public:
+    CastLifeCocoonOnPartyAction(PlayerbotAI* botAI) : CastOnPartyInDangerAction(botAI, "life cocoon") {}
+};
 
 // "On party" variants of the two portable HoTs, so a Mistweaver can top off someone other than its
 // current target - same shape as Druid's CastRejuvenationOnPartyAction/regrowth-on-party.

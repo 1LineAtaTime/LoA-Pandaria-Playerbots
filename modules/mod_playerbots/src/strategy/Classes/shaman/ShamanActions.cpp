@@ -8,6 +8,7 @@
 #include "AiFactory.h"
 #include "Item.h"
 #include "Playerbots.h"
+#include "PlayerbotSpec.h"
 #include "Totem.h"
 
 // Wave-74 fix (#858), see the class comment in ShamanActions.h.
@@ -49,6 +50,45 @@ bool CastHealingStreamTotemAction::isUseful()
 bool CastManaTideTotemAction::isUseful()
 {
     return CastTotemAction::isUseful() && !AI_VALUE2(bool, "has totem", "healing tide totem");
+}
+
+bool CastSpiritLinkTotemAction::isUseful()
+{
+    constexpr float RADIUS = 10.0f;
+    constexpr uint32 MIN_MEMBERS = 3;
+    constexpr float MIN_GAIN = 15.0f;            // the lowest member gains at least this much of its health
+    constexpr float MIN_AVERAGE = 35.0f;         // everybody ends up here, so not where the next hit kills them all
+    constexpr float MIN_AVERAGE_TANK = 50.0f;    // the same when a tank would lose health
+
+    Group* group = bot->GetGroup();
+    if (!group || HasGroupDamageReduction(bot) || !CastTotemAction::isUseful())
+        return false;
+
+    uint32 count = 0;
+    float sum = 0.0f;
+    float lowest = 100.0f;
+    float highestTank = 0.0f;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || !member->IsInWorld() || !member->IsAlive() || !member->IsInMap(bot) ||
+            bot->GetDistance(member) > RADIUS)
+            continue;
+
+        float const health = member->GetHealthPct();
+        ++count;
+        sum += health;
+        lowest = std::min(lowest, health);
+        if (PlayerBotSpec::IsTank(member))
+            highestTank = std::max(highestTank, health);
+    }
+
+    if (count < MIN_MEMBERS)
+        return false;
+
+    float const average = sum / count;
+    return lowest < sPlayerbotAIConfig->lowHealth && average - lowest >= MIN_GAIN &&
+           average >= (highestTank > average ? MIN_AVERAGE_TANK : MIN_AVERAGE);
 }
 
 // 22.5% of base mana: only worth it when it has several hurt members to jump to

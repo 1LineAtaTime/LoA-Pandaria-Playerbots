@@ -118,11 +118,14 @@ void HolyHealPriestStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode(
         "binding heal", NextAction::array(0, new NextAction("binding heal", ACTION_MEDIUM_HEAL + 5), nullptr)));
 
+    // tank, then healer, then damage dealer; it has no global cooldown
+    triggers.push_back(new TriggerNode(
+        "guardian spirit on party",
+        NextAction::array(0, new NextAction("guardian spirit on party", ACTION_EMERGENCY), nullptr)));
+
     triggers.push_back(new TriggerNode(
         "party member critical health",
-        NextAction::array(0, 
-                          new NextAction("guardian spirit on party", ACTION_CRITICAL_HEAL + 6),
-                          new NextAction("power word: shield on party", ACTION_CRITICAL_HEAL + 5),
+        NextAction::array(0, new NextAction("power word: shield on party", ACTION_CRITICAL_HEAL + 5),
                           // #812 MoP-only: Holy Word: Serenity (instant, 2% base mana) - AC has no counterpart.
                           new NextAction("holy word: serenity on party", ACTION_CRITICAL_HEAL + 4),
                           new NextAction("prayer of mending on party", ACTION_CRITICAL_HEAL + 3),

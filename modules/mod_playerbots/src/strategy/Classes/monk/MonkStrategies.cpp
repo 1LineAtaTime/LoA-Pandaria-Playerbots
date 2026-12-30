@@ -242,13 +242,12 @@ void MistweaverMonkStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
                           new NextAction("uplift on party", ACTION_MEDIUM_HEAL + 7), nullptr)));
 
     triggers.push_back(new TriggerNode(
-        "protect party member",
+        "life cocoon on party",
         NextAction::array(0, new NextAction("life cocoon on party", ACTION_EMERGENCY), nullptr)));
 
     triggers.push_back(new TriggerNode(
         "party member critical health",
-        NextAction::array(0, new NextAction("life cocoon on party", ACTION_CRITICAL_HEAL + 5),
-                          new NextAction("surging mist on party", ACTION_CRITICAL_HEAL + 3),
+        NextAction::array(0, new NextAction("surging mist on party", ACTION_CRITICAL_HEAL + 3),
                           new NextAction("enveloping mist on party", ACTION_CRITICAL_HEAL + 2), nullptr)));
 
     triggers.push_back(new TriggerNode(

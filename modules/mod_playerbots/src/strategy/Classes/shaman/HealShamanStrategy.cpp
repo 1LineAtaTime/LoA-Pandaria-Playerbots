@@ -63,8 +63,10 @@ void HealShamanStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
                           new NextAction("healing stream totem", 26.5f), NULL)));
 
     // 5.4.8: Healing Tide Totem (108280, level 65, 3 min cooldown), so far only used by the other two specs, on themselves
+    // Spirit Link Totem first when the health around the shaman is uneven; Healing Tide then heals everybody up
     triggers.push_back(new TriggerNode(
-        "medium group heal setting", NextAction::array(0, new NextAction("healing tide totem", 28.4f), nullptr)));
+        "medium group heal setting", NextAction::array(0, new NextAction("spirit link totem", 28.6f),
+                                                       new NextAction("healing tide totem", 28.4f), nullptr)));
 
     // Riptide comes first at every level: it is the cheapest heal and gives Tidal Waves (53390), which makes the next two
     // Healing Waves or Greater Healing Waves 30% faster. Healing Surge, the most expensive heal of 5.4.8, is the emergency

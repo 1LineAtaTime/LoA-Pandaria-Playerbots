@@ -171,7 +171,7 @@ public:
         creators["druid self healing touch"] = &DruidTriggerFactoryInternal::druid_self_healing_touch;
         creators["predator's swiftness heal emergency"] = &DruidTriggerFactoryInternal::ps_heal_emergency;
         creators["predator's swiftness heal"] = &DruidTriggerFactoryInternal::ps_heal;
-        creators["ironbark"] = &DruidTriggerFactoryInternal::ironbark;
+        creators["ironbark on party"] = &DruidTriggerFactoryInternal::ironbark_on_party;
         creators["predator's swiftness"] = &DruidTriggerFactoryInternal::predators_swiftness;
         creators["predator's swiftness and cyclone"] = &DruidTriggerFactoryInternal::predators_swiftness_and_cyclone;
         creators["predator's swiftness and hibernate"] =
@@ -272,7 +272,7 @@ private:
     {
         return new PredatorsSwiftnessHealTrigger(botAI, "predator's swiftness heal", 90);
     }
-    static Trigger* ironbark(PlayerbotAI* botAI) { return new IronbarkTrigger(botAI); }
+    static Trigger* ironbark_on_party(PlayerbotAI* botAI) { return new PartyMemberInDangerTrigger(botAI, "ironbark"); }
     static Trigger* predators_swiftness(PlayerbotAI* botAI) { return new PredatorsSwiftnessTrigger(botAI); }
     static Trigger* predators_swiftness_and_cyclone(PlayerbotAI* botAI)
     {
@@ -445,7 +445,7 @@ public:
         creators["nature's vigil"] = &DruidAiObjectContextInternal::natures_vigil;
         creators["might of ursoc"] = &DruidAiObjectContextInternal::might_of_ursoc;
         creators["savage defense"] = &DruidAiObjectContextInternal::savage_defense;
-        creators["ironbark on main tank"] = &DruidAiObjectContextInternal::ironbark_on_main_tank;
+        creators["ironbark on party"] = &DruidAiObjectContextInternal::ironbark_on_party;
         creators["skull bash on enemy caster"] = &DruidAiObjectContextInternal::skull_bash_on_enemy_caster;
         creators["rejuvenation blanket"] = &DruidAiObjectContextInternal::rejuvenation_blanket;
         creators["wild growth blanket"] = &DruidAiObjectContextInternal::wild_growth_blanket;
@@ -554,7 +554,7 @@ private:
     static Action* natures_vigil(PlayerbotAI* ai) { return new CastNaturesVigilAction(ai); }
     static Action* might_of_ursoc(PlayerbotAI* ai) { return new CastMightOfUrsocAction(ai); }
     static Action* savage_defense(PlayerbotAI* ai) { return new CastSavageDefenseAction(ai); }
-    static Action* ironbark_on_main_tank(PlayerbotAI* ai) { return new CastIronbarkOnMainTankAction(ai); }
+    static Action* ironbark_on_party(PlayerbotAI* ai) { return new CastIronbarkOnPartyAction(ai); }
     static Action* skull_bash_on_enemy_caster(PlayerbotAI* ai) { return new CastSkullBashOnEnemyCasterAction(ai); }
     static Action* rejuvenation_blanket(PlayerbotAI* ai) { return new CastRejuvenationBlanketAction(ai); }
     static Action* wild_growth_blanket(PlayerbotAI* ai) { return new CastWildGrowthBlanketAction(ai); }

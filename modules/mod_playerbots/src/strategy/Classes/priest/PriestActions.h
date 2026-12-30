@@ -38,7 +38,29 @@ BUFF_PARTY_ACTION(CastPowerInfusionOnPartyAction, "power infusion");
 BUFF_ACTION(CastInnerFocusAction, "inner focus");
 // disc 2.4.3 talents
 BUFF_ACTION(CastPainSuppressionAction, "pain suppression");
-PROTECT_ACTION(CastPainSuppressionProtectAction, "pain suppression");
+class CastPainSuppressionOnPartyAction : public CastOnPartyInDangerAction
+{
+public:
+    CastPainSuppressionOnPartyAction(PlayerbotAI* botAI) : CastOnPartyInDangerAction(botAI, "pain suppression") {}
+};
+
+// Power Word: Barrier 62618 (Discipline level 70, 3 min cooldown): 25% less damage taken within 6.5 yd for 10 sec. It goes to
+// the hurt member with the most hurt members around, 3 at least.
+class CastPowerWordBarrierOnPartyAction : public CastSpellAction, public PartyMemberActionNameSupport
+{
+public:
+    CastPowerWordBarrierOnPartyAction(PlayerbotAI* botAI)
+        : CastSpellAction(botAI, "power word: barrier"), PartyMemberActionNameSupport("power word: barrier")
+    {
+    }
+
+    Unit* GetTarget() override;
+    std::string const getName() override { return PartyMemberActionNameSupport::getName(); }
+    ActionThreatType getThreatType() override { return ActionThreatType::None; }
+};
+
+// Archangel 81700 (Discipline level 50, 30 sec cooldown, free): 5% more healing per stack of Evangelism for 18 sec
+BUFF_ACTION(CastArchangelAction, "archangel");
 
 // holy
 HEAL_ACTION(CastLesserHealAction, "lesser heal");
@@ -326,10 +348,10 @@ public:
     ActionThreatType getThreatType() override { return ActionThreatType::Aoe; }
 };
 
-class CastGuardianSpiritOnPartyAction : public HealPartyMemberAction
+class CastGuardianSpiritOnPartyAction : public CastOnPartyInDangerAction
 {
 public:
-    CastGuardianSpiritOnPartyAction(PlayerbotAI* ai) : HealPartyMemberAction(ai, "guardian spirit", 40.0f, HealingManaEfficiency::MEDIUM) {}
+    CastGuardianSpiritOnPartyAction(PlayerbotAI* ai) : CastOnPartyInDangerAction(ai, "guardian spirit") {}
 };
 
 // #812 MoP-only (no AC counterpart; WotLK has no Chakra / Holy Word). Holy stance: +single-target healing, refreshes

@@ -77,8 +77,14 @@ void HealPaladinStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     // (forkonly_verdicts.txt: NO-SUCH-NAME); the action stays registered.
     triggers.push_back(
         new TriggerNode("medium group heal setting", NextAction::array(0,
+            new NextAction("devotion aura", ACTION_CRITICAL_HEAL + 6.5f),
             new NextAction("avenging wrath", ACTION_HIGH + 4),
             nullptr)));
+
+    // tank, then healer, then damage dealer, while the paladin itself is above medium health
+    triggers.push_back(new TriggerNode(
+        "hand of sacrifice on party",
+        NextAction::array(0, new NextAction("hand of sacrifice on party", ACTION_EMERGENCY), nullptr)));
 
     triggers.push_back(
         new TriggerNode("party member critical health", NextAction::array(0,

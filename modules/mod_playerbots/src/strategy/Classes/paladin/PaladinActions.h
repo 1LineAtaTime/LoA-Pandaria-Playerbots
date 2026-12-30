@@ -48,7 +48,14 @@ MELEE_ACTION(CastTemplarsVerdictAction, "templar's verdict");
 BUFF_ACTION(CastInquisitionAction, "inquisition");
 
 // auras
-BUFF_ACTION(CastDevotionAuraAction, "devotion aura");
+// Devotion Aura 31821 (level 60, 3 min cooldown): 20% less magic damage for the group for 6 sec, no passive aura in 5.4.8
+class CastDevotionAuraAction : public CastBuffSpellAction
+{
+public:
+    CastDevotionAuraAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "devotion aura") {}
+    ActionThreatType getThreatType() override { return ActionThreatType::None; }
+    bool isUseful() override;
+};
 BUFF_ACTION(CastRetributionAuraAction, "retribution aura");
 BUFF_ACTION(CastConcentrationAuraAction, "concentration aura");
 BUFF_ACTION(CastCrusaderAuraAction, "crusader aura");
@@ -201,10 +208,18 @@ public:
     CastLayOnHandsAction(PlayerbotAI* botAI) : CastHealingSpellAction(botAI, "lay on hands") {}
 };
 
-class CastLayOnHandsOnPartyAction : public HealPartyMemberAction
+class CastLayOnHandsOnPartyAction : public CastOnPartyInDangerAction
 {
 public:
-    CastLayOnHandsOnPartyAction(PlayerbotAI* botAI) : HealPartyMemberAction(botAI, "lay on hands") {}
+    CastLayOnHandsOnPartyAction(PlayerbotAI* botAI) : CastOnPartyInDangerAction(botAI, "lay on hands") {}
+};
+
+// Hand of Sacrifice 6940 (level 80, 2 min cooldown): 30% of the target's damage goes to the paladin instead
+class CastHandOfSacrificeOnPartyAction : public CastOnPartyInDangerAction
+{
+public:
+    CastHandOfSacrificeOnPartyAction(PlayerbotAI* botAI) : CastOnPartyInDangerAction(botAI, "hand of sacrifice") {}
+    bool isUseful() override;
 };
 
 class CastDivineProtectionAction : public CastBuffSpellAction

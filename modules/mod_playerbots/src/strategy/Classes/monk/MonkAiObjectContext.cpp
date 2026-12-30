@@ -94,6 +94,7 @@ public:
         creators["energizing brew"] = &MonkTriggerFactoryInternal::energizing_brew;
         creators["black ox statue"] = &MonkTriggerFactoryInternal::black_ox_statue;
         creators["jade serpent statue"] = &MonkTriggerFactoryInternal::jade_serpent_statue;
+        creators["life cocoon on party"] = &MonkTriggerFactoryInternal::life_cocoon_on_party;
         creators["soothing mist channel check"] = &MonkTriggerFactoryInternal::soothing_mist_channel_check;
         // #526 (AC WarriorAiObjectContext.cpp:68-70 stance triggers).
         creators["stance of the fierce tiger"] = &MonkTriggerFactoryInternal::stance_of_the_fierce_tiger;
@@ -136,6 +137,10 @@ private:
     static Trigger* energizing_brew(PlayerbotAI* botAI) { return new EnergizingBrewTrigger(botAI); }
     static Trigger* black_ox_statue(PlayerbotAI* botAI) { return new BlackOxStatueTrigger(botAI); }
     static Trigger* jade_serpent_statue(PlayerbotAI* botAI) { return new JadeSerpentStatueTrigger(botAI); }
+    static Trigger* life_cocoon_on_party(PlayerbotAI* botAI)
+    {
+        return new PartyMemberInDangerTrigger(botAI, "life cocoon");
+    }
     static Trigger* stance_of_the_fierce_tiger(PlayerbotAI* botAI) { return new StanceOfTheFierceTigerTrigger(botAI); }
     static Trigger* stance_of_the_sturdy_ox(PlayerbotAI* botAI) { return new StanceOfTheSturdyOxTrigger(botAI); }
     static Trigger* stance_of_the_wise_serpent(PlayerbotAI* botAI) { return new StanceOfTheWiseSerpentTrigger(botAI); }

@@ -244,6 +244,7 @@ public:
         creators["party member to rebirth"] = &ValueContext::party_member_to_rebirth;
         creators["party member to dispel"] = &ValueContext::party_member_to_dispel;
         creators["party member to protect"] = &ValueContext::party_member_to_protect;
+        creators["party member in danger"] = &ValueContext::party_member_in_danger;
 
         creators["main tank"] = &ValueContext::main_tank;
         creators["threat"] = &ValueContext::threat;
@@ -519,6 +520,7 @@ private:
     static UntypedValue* party_member_to_rebirth(PlayerbotAI* botAI) { return new PartyMemberToRebirth(botAI); }
     static UntypedValue* party_member_to_dispel(PlayerbotAI* botAI) { return new PartyMemberToDispel(botAI); }
     static UntypedValue* party_member_to_protect(PlayerbotAI* botAI) { return new PartyMemberToProtect(botAI); }
+    static UntypedValue* party_member_in_danger(PlayerbotAI* botAI) { return new PartyMemberInDanger(botAI); }
 
     static UntypedValue* main_tank(PlayerbotAI* ai) { return new PartyMemberMainTankValue(ai); }
     static UntypedValue* tank_target(PlayerbotAI* botAI) { return new TankTargetValue(botAI); }

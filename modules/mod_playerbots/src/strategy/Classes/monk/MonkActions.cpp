@@ -87,8 +87,8 @@ bool SoothingMistChannelCheckTrigger::IsActive()
     if (hurt != healed && health < sPlayerbotAIConfig->mediumHealth && health + RETARGET_HEALTH_GAP < healed->GetHealthPct())
         return true;
 
-    if (health < sPlayerbotAIConfig->criticalHealth && bot->HasSpell(SPELL_LIFE_COCOON) &&
-        !bot->HasSpellCooldown(SPELL_LIFE_COCOON))
+    if (bot->HasSpell(SPELL_LIFE_COCOON) && !bot->HasSpellCooldown(SPELL_LIFE_COCOON) &&
+        AI_VALUE2(Unit*, "party member in danger", "life cocoon"))
         return true;
 
     // Renewing Mist on cooldown, unless the member needs the instant heals of the channel

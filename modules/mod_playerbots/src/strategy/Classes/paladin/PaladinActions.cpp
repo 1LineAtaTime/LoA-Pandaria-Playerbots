@@ -142,6 +142,14 @@ bool CastFlashOfLightOnPartyAction::isUseful()
     return HealPartyMemberAction::isUseful();
 }
 
+// The paladin takes the damage itself, so not while it is hurt
+bool CastHandOfSacrificeOnPartyAction::isUseful()
+{
+    return bot->GetHealthPct() >= sPlayerbotAIConfig->mediumHealth && CastOnPartyInDangerAction::isUseful();
+}
+
+bool CastDevotionAuraAction::isUseful() { return !HasGroupDamageReduction(bot) && CastBuffSpellAction::isUseful(); }
+
 bool CastLightOfDawnAction::isUseful() { return HasHolyPowerForSpender(bot) && CastSpellAction::isUseful(); }
 
 // Execution Sentence on the tank when it is <= 60% health
