@@ -28,8 +28,11 @@ void GenericPaladinNonCombatStrategy::InitTriggers(std::vector<TriggerNode*>& tr
     NonCombatStrategy::InitTriggers(triggers);
 
     triggers.push_back(new TriggerNode("party member dead", NextAction::array(0, new NextAction("redemption", ACTION_CRITICAL_HEAL + 10), nullptr)));
-    triggers.push_back(new TriggerNode("party member almost full health", NextAction::array(0, new NextAction("flash of light on party", 25.0f), nullptr)));
-    triggers.push_back(new TriggerNode("party member medium health", NextAction::array(0, new NextAction("flash of light on party", 26.0f), nullptr)));
+    // 5.4.8: Holy Light (Holy only) costs a third of Flash of Light, see PaladinActions.h; out of combat there is time for it
+    triggers.push_back(new TriggerNode("party member almost full health", NextAction::array(0, new NextAction("holy light on party", 25.5f),
+                                                                                               new NextAction("flash of light on party", 25.0f), nullptr)));
+    triggers.push_back(new TriggerNode("party member medium health", NextAction::array(0, new NextAction("holy light on party", 26.5f),
+                                                                                          new NextAction("flash of light on party", 26.0f), nullptr)));
     // #735: Word of Glory (85673) costs 1-3 Holy Power - gated by the "holy power 1 available" trigger (AC's
     // TwoTriggers pattern, AC TriggerContext.h:125,375) instead of in the action.
     triggers.push_back(new TriggerNode("party member low health and holy power 1 available", NextAction::array(0, new NextAction("word of glory on party", 27.0f), nullptr)));

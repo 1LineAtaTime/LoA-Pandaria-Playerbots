@@ -27,8 +27,12 @@ HealPaladinStrategy::HealPaladinStrategy(PlayerbotAI* botAI) : GenericPaladinStr
 
 NextAction** HealPaladinStrategy::getDefaultActions()
 {
-    // 5.4.8: Judgement of Light does not exist; Judgement is a single unified ability in MoP, so this
-    // now casts the generic "judgement" action.
+    // 5.4.8: Judgement of Light does not exist; Judgement is a single unified ability in MoP. For Holy it costs 12% of base
+    // mana (as much as Holy Light) and gives nothing back without Selfless Healer (85804), so it is the filler only with that
+    // talent. Damage while nobody needs healing comes from "healer dps".
+    if (!botAI->GetBot()->HasSpell(85804))
+        return nullptr;
+
     return NextAction::array(0, new NextAction("judgement", ACTION_DEFAULT), nullptr);
 }
 
@@ -75,28 +79,40 @@ void HealPaladinStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         new TriggerNode("party member critical health", NextAction::array(0,
             new NextAction("holy shock on party", ACTION_CRITICAL_HEAL + 6),
             // Eternal Flame (3 Holy Power), Flash of Light (<= 30%), 6512 Divine Light
+            // Word of Glory, here and below, is for paladins without the Eternal Flame talent, which replaces it
             new NextAction("eternal flame on party", ACTION_CRITICAL_HEAL + 5),
+            new NextAction("word of glory on party", ACTION_CRITICAL_HEAL + 4.95f),
             new NextAction("flash of light on party", ACTION_CRITICAL_HEAL + 4.5f),
             new NextAction("divine light on party", ACTION_CRITICAL_HEAL + 4.2f),
             new NextAction("holy light on party", ACTION_CRITICAL_HEAL + 4), nullptr)));
 
+    // Holy Shock at every health level, not only the critical one as in AC: in 5.4.8 it is the cheapest heal and the one that
+    // builds the Holy Power for Eternal Flame and Light of Dawn. Same shape as Riptide in HealShamanStrategy.
     triggers.push_back(
         new TriggerNode("party member low health",
-                        NextAction::array(0, new NextAction("eternal flame on party", ACTION_MEDIUM_HEAL + 6),
+                        NextAction::array(0, new NextAction("holy shock on party", ACTION_MEDIUM_HEAL + 6.5f),
+                                          new NextAction("eternal flame on party", ACTION_MEDIUM_HEAL + 6),
+                                          new NextAction("word of glory on party", ACTION_MEDIUM_HEAL + 5.9f),
                                           new NextAction("divine light on party", ACTION_MEDIUM_HEAL + 5.5f),
                                           new NextAction("holy light on party", ACTION_MEDIUM_HEAL + 5), nullptr)));
 
     triggers.push_back(
         new TriggerNode("party member medium health",
                         NextAction::array(0, new NextAction("execution sentence on party", ACTION_LIGHT_HEAL + 11),
+                                          new NextAction("holy shock on party", ACTION_LIGHT_HEAL + 10.5f),
                                           new NextAction("eternal flame on party", ACTION_LIGHT_HEAL + 10),
+                                          new NextAction("word of glory on party", ACTION_LIGHT_HEAL + 9.9f),
                                           new NextAction("divine light on party", ACTION_LIGHT_HEAL + 9.5f),
                                           new NextAction("holy light on party", ACTION_LIGHT_HEAL + 9),
                                           new NextAction("flash of light on party", ACTION_LIGHT_HEAL + 8), nullptr)));
 
     triggers.push_back(new TriggerNode(
         "party member almost full health",
-        NextAction::array(0, new NextAction("eternal flame on party", ACTION_LIGHT_HEAL + 4),
+        NextAction::array(0, new NextAction("holy shock on party", ACTION_LIGHT_HEAL + 5),
+                          new NextAction("eternal flame on party", ACTION_LIGHT_HEAL + 4),
+                          new NextAction("word of glory on party", ACTION_LIGHT_HEAL + 3.9f),
+                          // the small, cheap heal of 5.4.8; Flash of Light stays for paladins below level 34, who lack it
+                          new NextAction("holy light on party", ACTION_LIGHT_HEAL + 3.5f),
                           new NextAction("flash of light on party", ACTION_LIGHT_HEAL + 3), nullptr)));
 
     triggers.push_back(new TriggerNode(

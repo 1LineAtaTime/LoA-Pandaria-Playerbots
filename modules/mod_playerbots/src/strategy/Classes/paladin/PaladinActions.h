@@ -145,11 +145,15 @@ public:
     CastHolyLightAction(PlayerbotAI* botAI) : CastHealingSpellAction(botAI, "holy light") {}
 };
 
+// Mana efficiency of the party heals from the 5.4.8 costs (Wowhead mop-classic tooltips, level 90, healing per 1% of base mana):
+// Holy Shock 20473 9389 for 8% (1174), Holy Light 635 8869 for 12.6% (704), Divine Light 82326 16818 for 36% (467),
+// Flash of Light 19750 12607 for 37.8% (334). Eternal Flame and Word of Glory cost Holy Power and no mana. AC rates them for
+// WotLK, where Flash of Light is the cheap one.
 class CastHolyShockOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastHolyShockOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "holy shock", 25.0f, HealingManaEfficiency::LOW)
+        : HealPartyMemberAction(botAI, "holy shock", 25.0f, HealingManaEfficiency::HIGH)
     {
     }
 };
@@ -158,7 +162,7 @@ class CastHolyLightOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastHolyLightOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "holy light", 50.0f, HealingManaEfficiency::MEDIUM)
+        : HealPartyMemberAction(botAI, "holy light", 20.0f, HealingManaEfficiency::HIGH)
     {
     }
 };
@@ -175,18 +179,20 @@ class CastWordOfGloryOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastWordOfGloryOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "word of glory", 15.0f, HealingManaEfficiency::HIGH)
+        : HealPartyMemberAction(botAI, "word of glory", 15.0f, HealingManaEfficiency::SUPERIOR)
     {
     }
+    bool isUseful() override;
 };
 
 class CastFlashOfLightOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastFlashOfLightOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "flash of light", 15.0f, HealingManaEfficiency::HIGH)
+        : HealPartyMemberAction(botAI, "flash of light", 15.0f, HealingManaEfficiency::MEDIUM)
     {
     }
+    bool isUseful() override;
 };
 
 class CastLayOnHandsAction : public CastHealingSpellAction
@@ -498,7 +504,7 @@ class CastEternalFlameOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastEternalFlameOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "eternal flame", 25.0f, HealingManaEfficiency::HIGH)
+        : HealPartyMemberAction(botAI, "eternal flame", 15.0f, HealingManaEfficiency::SUPERIOR)
     {
     }
     bool isUseful() override;

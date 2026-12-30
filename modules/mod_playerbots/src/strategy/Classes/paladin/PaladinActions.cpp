@@ -112,7 +112,34 @@ bool CastEternalFlameAction::isUseful() { return HasHolyPowerForSpender(bot) && 
 
 bool CastEternalFlameOnPartyAction::isUseful()
 {
-    return HasHolyPowerForSpender(bot) && HealPartyMemberAction::isUseful();
+    if (!HasHolyPowerForSpender(bot))
+        return false;
+
+    // Holy Power is capped: on a badly hurt member the direct heal is worth a second cast over its own heal over time
+    Unit* target = GetTarget();
+    if (target && target->GetHealthPct() < sPlayerbotAIConfig->lowHealth)
+        return CastSpellAction::isUseful();
+
+    return HealPartyMemberAction::isUseful();
+}
+
+// Out of combat the "holy power 1 available" triggers gate it (#735); in combat it waits for the full 3 Holy Power
+bool CastWordOfGloryOnPartyAction::isUseful()
+{
+    if (bot->IsInCombat() && !HasHolyPowerForSpender(bot))
+        return false;
+
+    return HealPartyMemberAction::isUseful();
+}
+
+// Infusion of Light (54149, Holy Shock crits) takes 1.5 sec off the next Divine Light but does nothing for Flash of Light:
+// with it up, Divine Light is faster, bigger and cheaper
+bool CastFlashOfLightOnPartyAction::isUseful()
+{
+    if (bot->HasAura(54149) && bot->HasSpell(82326))
+        return false;
+
+    return HealPartyMemberAction::isUseful();
 }
 
 bool CastLightOfDawnAction::isUseful() { return HasHolyPowerForSpender(bot) && CastSpellAction::isUseful(); }
