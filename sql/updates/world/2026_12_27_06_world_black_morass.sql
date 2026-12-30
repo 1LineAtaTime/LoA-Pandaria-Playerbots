@@ -130,16 +130,16 @@ INSERT INTO `spell_script_names` (`spell_id`,`ScriptName`) VALUES
 -- Corrupt Medivh could also land on an Infinite Whelp.
 DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 13 AND `SourceEntry` = 31326 AND `ConditionTypeOrReference` = 31 AND `ConditionValue2` = 21818;
 
--- Heroic damage. The dragonkin and the second versions of the keepers hit for a fifth of AC's numbers or less; the values
--- keep this dungeon's own scale (about 1.35 times AC's, as on the bosses and the first keepers).
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 9.5 WHERE `id` IN (17835, 21137) AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 10.8 WHERE `id` IN (17892, 18994, 21136, 21138) AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 6.8 WHERE `id` IN (18995, 21139) AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 2.7 WHERE `id` = 21818 AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 14.8 WHERE `id` = 21140 AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 13 WHERE `id` = 21148 AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 14.2 WHERE `id` = 21697 AND `difficulty` = @HEROIC;
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 15.6 WHERE `id` = 21698 AND `difficulty` = @HEROIC;
+-- Heroic damage: AC's values. The dragonkin and the second versions of the keepers hit for a fifth of them or less, the
+-- bosses and the first keepers for more.
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 7 WHERE `id` IN (17835, 21137) AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 8 WHERE `id` IN (17892, 18994, 21136, 21138) AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 5 WHERE `id` IN (18995, 21139) AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 2 WHERE `id` = 21818 AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 10 WHERE `id` IN (17839, 21104, 21140, 21148) AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 12 WHERE `id` IN (17879, 17880) AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 15 WHERE `id` IN (17881, 21697) AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 26 WHERE `id` = 21698 AND `difficulty` = @HEROIC;
 -- The second Infinite Executioner had no normal row.
 DELETE FROM `creature_template_difficulty` WHERE `id` = 21138 AND `difficulty` = @NORMAL;
 INSERT INTO `creature_template_difficulty` (`id`,`difficulty`,`health_mod`,`DamageModifier`,`level_min`,`level_max`)
