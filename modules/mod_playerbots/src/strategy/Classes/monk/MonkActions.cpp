@@ -57,6 +57,43 @@ bool CastEnvelopingMistOnPartyAction::isUseful()
     return AI_VALUE2(uint8, "chi", "self target") >= 3 && HealPartyMemberAction::isUseful();
 }
 
+static bool IsChannelingSoothingMist(Player* bot)
+{
+    Spell* channel = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    return channel && channel->GetSpellInfo()->Id == 115175;
+}
+
+bool CastDetoxOnPartyAction::isPossible()
+{
+    constexpr uint32 SPELL_DETOX = 115450;
+
+    if (!IsChannelingSoothingMist(bot))
+        return CurePartyMemberAction::isPossible();
+
+    // CanCastSpell refuses every other spell during the channel, so check here what would make the cast fail after it ended
+    Unit* afflicted = GetTarget();
+    SpellInfo const* detox = sSpellMgr->GetSpellInfo(SPELL_DETOX);
+    if (!afflicted || !detox || !bot->HasSpell(SPELL_DETOX) || bot->HasSpellCooldown(SPELL_DETOX) ||
+        bot->GetGlobalCooldownMgr().HasGlobalCooldown(detox))
+        return false;
+
+    if (bot->GetDistance(afflicted) > botAI->GetRange("heal") || !bot->IsWithinLOSInMap(afflicted) ||
+        bot->GetPower(POWER_MANA) < detox->CalcPowerCost(bot, detox->GetSchoolMask()))
+        return false;
+
+    // A member at critical health needs the channel more
+    Unit* hurt = AI_VALUE(Unit*, "party member to heal");
+    return !hurt || hurt->GetHealthPct() >= sPlayerbotAIConfig->criticalHealth;
+}
+
+bool CastDetoxOnPartyAction::Execute(Event event)
+{
+    if (IsChannelingSoothingMist(bot))
+        bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
+
+    return CurePartyMemberAction::Execute(event);
+}
+
 bool SoothingMistChannelCheckTrigger::IsActive()
 {
     constexpr uint32 SPELL_SOOTHING_MIST = 115175;

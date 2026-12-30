@@ -330,44 +330,64 @@ public:
     DetoxCureMagicTrigger(PlayerbotAI* botAI) : NeedCureTrigger(botAI, "detox", DISPEL_MAGIC) {}
 };
 
+// Checked every tick, not once a second: the monk casts on every global cooldown, so a slower check seldom finds it free.
 class DetoxPartyMemberCurePoisonTrigger : public PartyMemberNeedCureTrigger
 {
 public:
-    DetoxPartyMemberCurePoisonTrigger(PlayerbotAI* botAI) : PartyMemberNeedCureTrigger(botAI, "detox", DISPEL_POISON) {}
+    DetoxPartyMemberCurePoisonTrigger(PlayerbotAI* botAI) : PartyMemberNeedCureTrigger(botAI, "detox", DISPEL_POISON)
+    {
+        checkInterval = 1;
+    }
 };
 
 class DetoxPartyMemberCureDiseaseTrigger : public PartyMemberNeedCureTrigger
 {
 public:
-    DetoxPartyMemberCureDiseaseTrigger(PlayerbotAI* botAI) : PartyMemberNeedCureTrigger(botAI, "detox", DISPEL_DISEASE) {}
+    DetoxPartyMemberCureDiseaseTrigger(PlayerbotAI* botAI) : PartyMemberNeedCureTrigger(botAI, "detox", DISPEL_DISEASE)
+    {
+        checkInterval = 1;
+    }
 };
 
 class DetoxPartyMemberCureMagicTrigger : public PartyMemberNeedCureTrigger
 {
 public:
-    DetoxPartyMemberCureMagicTrigger(PlayerbotAI* botAI) : PartyMemberNeedCureTrigger(botAI, "detox", DISPEL_MAGIC) {}
+    DetoxPartyMemberCureMagicTrigger(PlayerbotAI* botAI) : PartyMemberNeedCureTrigger(botAI, "detox", DISPEL_MAGIC)
+    {
+        checkInterval = 1;
+    }
 };
 
-class CastDetoxPoisonOnPartyAction : public CurePartyMemberAction
+// Dispels a member during the monk's own Soothing Mist too: Detox ends the channel itself (MonkActions.cpp).
+class CastDetoxOnPartyAction : public CurePartyMemberAction
 {
 public:
-    CastDetoxPoisonOnPartyAction(PlayerbotAI* botAI) : CurePartyMemberAction(botAI, "detox", DISPEL_POISON) {}
+    CastDetoxOnPartyAction(PlayerbotAI* botAI, uint32 dispelType) : CurePartyMemberAction(botAI, "detox", dispelType) {}
+
+    bool isPossible() override;
+    bool Execute(Event event) override;
+};
+
+class CastDetoxPoisonOnPartyAction : public CastDetoxOnPartyAction
+{
+public:
+    CastDetoxPoisonOnPartyAction(PlayerbotAI* botAI) : CastDetoxOnPartyAction(botAI, DISPEL_POISON) {}
 
     std::string const getName() override { return "detox poison on party"; }
 };
 
-class CastDetoxDiseaseOnPartyAction : public CurePartyMemberAction
+class CastDetoxDiseaseOnPartyAction : public CastDetoxOnPartyAction
 {
 public:
-    CastDetoxDiseaseOnPartyAction(PlayerbotAI* botAI) : CurePartyMemberAction(botAI, "detox", DISPEL_DISEASE) {}
+    CastDetoxDiseaseOnPartyAction(PlayerbotAI* botAI) : CastDetoxOnPartyAction(botAI, DISPEL_DISEASE) {}
 
     std::string const getName() override { return "detox disease on party"; }
 };
 
-class CastDetoxMagicOnPartyAction : public CurePartyMemberAction
+class CastDetoxMagicOnPartyAction : public CastDetoxOnPartyAction
 {
 public:
-    CastDetoxMagicOnPartyAction(PlayerbotAI* botAI) : CurePartyMemberAction(botAI, "detox", DISPEL_MAGIC) {}
+    CastDetoxMagicOnPartyAction(PlayerbotAI* botAI) : CastDetoxOnPartyAction(botAI, DISPEL_MAGIC) {}
 
     std::string const getName() override { return "detox magic on party"; }
 };
