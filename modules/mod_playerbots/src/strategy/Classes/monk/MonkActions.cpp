@@ -32,18 +32,23 @@ static uint32 CountRenewingMists(Player* bot)
 }
 
 // Uplift heals 7795 per Renewing Mist for 2 Chi, Enveloping Mist about 44000 on one member for 3 (level 90 base values): with
-// fewer Renewing Mists than this the Chi is kept for Enveloping Mist
-static constexpr uint32 UPLIFT_MIN_RENEWING_MISTS = 3;
+// too few Renewing Mists the Chi is kept for Enveloping Mist. Six is the raid advice of the Icy Veins 5.4 guide; a party of 5
+// uses 3, the number one Renewing Mist reaches.
+static uint32 UpliftMinRenewingMists(Player* bot)
+{
+    Group* group = bot->GetGroup();
+    return group && group->GetMembersCount() >= 10 ? 6 : 3;
+}
 
 bool CastUpliftOnPartyAction::isUseful()
 {
-    return AI_VALUE2(uint8, "chi", "self target") >= 2 && CountRenewingMists(bot) >= UPLIFT_MIN_RENEWING_MISTS &&
+    return AI_VALUE2(uint8, "chi", "self target") >= 2 && CountRenewingMists(bot) >= UpliftMinRenewingMists(bot) &&
            HealPartyMemberAction::isUseful();
 }
 
 bool CastThunderFocusTeaAction::isUseful()
 {
-    return AI_VALUE2(uint8, "chi", "self target") >= 3 && CountRenewingMists(bot) >= UPLIFT_MIN_RENEWING_MISTS &&
+    return AI_VALUE2(uint8, "chi", "self target") >= 3 && CountRenewingMists(bot) >= UpliftMinRenewingMists(bot) &&
            CastBuffSpellAction::isUseful();
 }
 
