@@ -54,6 +54,7 @@
 #include "RtiAction.h"
 #include "SaveManaAction.h"
 #include "Stances.h"
+#include "TellLosAction.h"
 #include "TradeAction.h"
 #include "RewardAction.h"  // #258 (AC ChatActionContext.h)
 #include "HireAction.h"    // #258
@@ -83,6 +84,7 @@ class ChatActionContext : public NamedObjectContext<Action>
 public:
     ChatActionContext()
     {
+        creators["los"] = &ChatActionContext::los;
         creators["who"] = &ChatActionContext::who;
         creators["talents"] = &ChatActionContext::talents;  // AC ChatActionContext.h:134
         // #611 (AC ChatActionContext.h:149,164-165): the chat actions the old-rpg sub-actions call through DoSpecificAction.
@@ -205,6 +207,7 @@ public:
     }
 
 private:
+    static Action* los(PlayerbotAI* botAI) { return new TellLosAction(botAI); }
     static Action* who(PlayerbotAI* botAI) { return new WhoAction(botAI); }
     static Action* talents(PlayerbotAI* botAI) { return new ChangeTalentsAction(botAI); }
     static Action* taxi(PlayerbotAI* botAI) { return new TaxiAction(botAI); }   // #767 (AC :285)

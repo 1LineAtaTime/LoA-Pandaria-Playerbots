@@ -14,10 +14,15 @@
 #include "InventoryAction.h"
 #include "MovementActions.h"
 
+#include <set>
+
 class GameObject;
 class LootObject;
 class PlayerbotAI;
 class SpellInfo;
+
+// AiPlayerbot.DisallowedGameObjects (AC PlayerbotAIConfig.h)
+std::set<uint32> const& DisallowedGameObjects();
 
 // AC LootAction.h:18-25.
 class LootAction : public MovementAction

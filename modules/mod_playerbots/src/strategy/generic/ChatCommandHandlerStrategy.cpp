@@ -136,6 +136,7 @@ void ChatCommandHandlerStrategy::InitTriggers(std::vector<TriggerNode*>& trigger
 // Commands where the trigger name == the action name.
 ChatCommandHandlerStrategy::ChatCommandHandlerStrategy(PlayerbotAI* botAI) : PassTroughStrategy(botAI)
 {
+    supported.push_back("los");
     supported.push_back("who");
     supported.push_back("talents");  // AC ChatCommandHandlerStrategy.cpp:107
     supported.push_back("help");
