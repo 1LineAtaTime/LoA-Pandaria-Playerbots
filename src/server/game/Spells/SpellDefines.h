@@ -177,6 +177,7 @@ enum TriggerCastFlags : uint32
     TRIGGERED_IGNORE_EQUIPPED_ITEM_REQUIREMENT      = 0x00080000,   //! Will ignore equipped item requirements
     TRIGGERED_IGNORE_TARGET_CHECK                   = 0x00100000,   //!< Will ignore most target checks (mostly DBC target checks)
     TRIGGERED_IGNORE_CASTER_DEATH_STATE             = 0x00200000,
+    TRIGGERED_IGNORE_EFFECTS                        = 0x00400000,   //! Ignore spell effects - used for ritual portals (AC, where it is 0x00200000)
     TRIGGERED_FULL_DEBUG_MASK                       = 0xFFFFFFFF,
     TRIGGERED_WITH_SPELL_START                      = (TRIGGERED_FULL_MASK & ~TRIGGERED_CAST_DIRECTLY)    
 };

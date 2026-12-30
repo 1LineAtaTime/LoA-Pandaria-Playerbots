@@ -380,6 +380,11 @@ class TC_GAME_API GameObject : public WorldObject, public GridObject<GameObject>
         std::set<ObjectGuid> m_unique_users;
         uint32 m_usetimes;
 
+        // Rituals whose helpers channel the spell that made the portal (no animSpell in the template)
+        bool IsChanneledRitual() const;
+        void CheckRitualList();
+        void ClearRitualList();
+
         typedef std::map<uint32, ObjectGuid> ChairSlotAndUser;
         ChairSlotAndUser ChairListSlots;
 
