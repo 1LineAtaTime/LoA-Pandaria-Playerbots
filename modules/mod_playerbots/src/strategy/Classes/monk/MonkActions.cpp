@@ -11,9 +11,92 @@
 
 #include "Playerbots.h"
 
+// Members that carry the bot's own Renewing Mist (heal over time 119611), the only ones Uplift heals
+static uint32 CountRenewingMists(Player* bot)
+{
+    constexpr uint32 SPELL_RENEWING_MIST_HOT = 119611;
+
+    Group* group = bot->GetGroup();
+    if (!group)
+        return bot->HasAura(SPELL_RENEWING_MIST_HOT, bot->GetGUID()) ? 1 : 0;
+
+    uint32 count = 0;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (member && member->IsInMap(bot) && member->HasAura(SPELL_RENEWING_MIST_HOT, bot->GetGUID()))
+            ++count;
+    }
+
+    return count;
+}
+
+// Uplift heals 7795 per Renewing Mist for 2 Chi, Enveloping Mist about 44000 on one member for 3 (level 90 base values): with
+// fewer Renewing Mists than this the Chi is kept for Enveloping Mist
+static constexpr uint32 UPLIFT_MIN_RENEWING_MISTS = 3;
+
 bool CastUpliftOnPartyAction::isUseful()
 {
-    return HealPartyMemberAction::isUseful() && AI_VALUE2(uint8, "chi", "self target") >= 2;
+    return AI_VALUE2(uint8, "chi", "self target") >= 2 && CountRenewingMists(bot) >= UPLIFT_MIN_RENEWING_MISTS &&
+           HealPartyMemberAction::isUseful();
+}
+
+bool CastThunderFocusTeaAction::isUseful()
+{
+    return AI_VALUE2(uint8, "chi", "self target") >= 3 && CountRenewingMists(bot) >= UPLIFT_MIN_RENEWING_MISTS &&
+           CastBuffSpellAction::isUseful();
+}
+
+bool CastEnvelopingMistOnPartyAction::isUseful()
+{
+    return AI_VALUE2(uint8, "chi", "self target") >= 3 && HealPartyMemberAction::isUseful();
+}
+
+bool SoothingMistChannelCheckTrigger::IsActive()
+{
+    constexpr uint32 SPELL_SOOTHING_MIST = 115175;
+    constexpr uint32 SPELL_RENEWING_MIST = 115151;
+    constexpr uint32 SPELL_LIFE_COCOON = 116849;
+    constexpr float RETARGET_HEALTH_GAP = 15.0f;  // so that two members at about the same health do not swap the channel
+
+    Spell* channel = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    if (!channel || channel->GetSpellInfo()->Id != SPELL_SOOTHING_MIST)
+        return false;
+
+    Unit* healed = channel->GetExplTargetUnit();
+    if (!healed || !healed->IsAlive() || healed->IsFullHealth())
+        return true;
+
+    // Not during the global cooldown: nothing could be cast yet, so it would only lose ticks
+    SpellInfo const* renewingMist = sSpellMgr->GetSpellInfo(SPELL_RENEWING_MIST);
+    if (!renewingMist || bot->GetGlobalCooldownMgr().HasGlobalCooldown(renewingMist))
+        return false;
+
+    Unit* hurt = AI_VALUE(Unit*, "party member to heal");
+    if (!hurt)
+        return false;
+
+    float const health = hurt->GetHealthPct();
+
+    // Someone else needs it more
+    if (hurt != healed && health < sPlayerbotAIConfig->mediumHealth && health + RETARGET_HEALTH_GAP < healed->GetHealthPct())
+        return true;
+
+    if (health < sPlayerbotAIConfig->criticalHealth && bot->HasSpell(SPELL_LIFE_COCOON) &&
+        !bot->HasSpellCooldown(SPELL_LIFE_COCOON))
+        return true;
+
+    // Renewing Mist on cooldown, unless the member needs the instant heals of the channel
+    if (health >= sPlayerbotAIConfig->lowHealth && health < sPlayerbotAIConfig->almostFullHealth &&
+        bot->HasSpell(SPELL_RENEWING_MIST) && !bot->HasSpellCooldown(SPELL_RENEWING_MIST) &&
+        !botAI->HasAura("renewing mist", hurt, false, true))
+        return true;
+
+    // Uplift is not one of the spells that can be cast during the channel
+    AiObjectContext* aiContext = botAI->GetAiObjectContext();
+    Trigger* groupHurt = aiContext->GetTrigger("group heal setting");
+    Action* uplift = aiContext->GetAction("uplift on party");
+    return groupHurt && uplift && groupHurt->IsActive() && uplift->isUseful();
 }
 
 bool CastTigerPalmAction::isUseful()

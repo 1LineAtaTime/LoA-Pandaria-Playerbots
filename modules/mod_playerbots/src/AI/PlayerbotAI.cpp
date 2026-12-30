@@ -3934,6 +3934,18 @@ static SpellInfo const* BotOverrideSpell(Player* bot, SpellInfo const* spellInfo
     return spellInfo;
 }
 
+// Mistweaver (5.4.8): Surging Mist 116694, Enveloping Mist 124682 and Thunder Focus Tea 116680 are instant while Soothing Mist
+// 115175 is channeled and leave the channel up (spell_monk.cpp). Both heals go to the target of the channel whatever unit they are
+// cast on, so for another member the channel has to end first.
+static bool CastableDuringSoothingMist(Player* bot, uint32 spellId, Unit* target)
+{
+    Spell* channel = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    if (!channel || channel->GetSpellInfo()->Id != 115175)
+        return false;
+
+    return spellId == 116680 || ((spellId == 116694 || spellId == 124682) && target && target == channel->GetExplTargetUnit());
+}
+
 bool PlayerbotAI::CanCastSpell(std::string const name, Unit* target, Item* itemTarget)
 {
     return CanCastSpell(_aiObjectContext->GetValue<uint32>("spell id", name)->Get(), target, true, itemTarget);
@@ -3997,7 +4009,7 @@ bool PlayerbotAI::CanCastSpell(uint32 spellid, Unit* target, bool checkHasSpell,
     if (SpellInfo const* baseInfo = sSpellMgr->GetSpellInfo(spellid))
         spellid = BotOverrideSpell(bot, baseInfo)->Id;
 
-    if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) != nullptr)
+    if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) != nullptr && !CastableDuringSoothingMist(bot, spellid, target))
         return castFailed("channeling");
 
     if (bot->HasSpellCooldown(spellid))
@@ -4382,6 +4394,8 @@ bool PlayerbotAI::CastSpell(uint32 spellId, Unit* target, Item* itemTarget)
         !bot->HasSpellCooldown(spellId) && !bot->GetGlobalCooldownMgr().HasGlobalCooldown(spellInfo))
         bot->RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT);
 
+    bool const duringSoothingMist = CastableDuringSoothingMist(bot, spellId, target);
+
     spell->prepare(&targets);
     SpellCastResult result = spell->GetCastResult();
     BotScenario::OnCast(bot, spellId, int(result));
@@ -4392,6 +4406,11 @@ bool PlayerbotAI::CastSpell(uint32 spellId, Unit* target, Item* itemTarget)
         // }
         return false;
     }
+
+    // The core casts these directly and starts no global cooldown (Spell::prepare, TRIGGERED_CAST_DIRECTLY). A real client keeps
+    // to it by itself; a bot would cast one every AI tick.
+    if (duringSoothingMist && spellInfo->StartRecoveryTime)
+        bot->GetGlobalCooldownMgr().AddGlobalCooldown(spellInfo, spellInfo->StartRecoveryTime);
 
     _aiObjectContext->GetValue<LastSpellCast&>("last spell cast")->Get().Set(spellId, target->GetGUID(), time(nullptr));
     _aiObjectContext->GetValue<PositionMap&>("position")->Get()["random"].Reset();

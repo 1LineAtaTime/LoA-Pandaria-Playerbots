@@ -52,17 +52,14 @@ NextAction** BrewmasterMonkStrategy::getDefaultActions()
                              nullptr);
 }
 
-// Mistweaver: renewing mist rolling, then the direct heals. Fists of fury is left to Windwalker.
+// Mistweaver: renewing mist rolling. The direct heals are on the health triggers below: as default actions they went to the monk
+// itself at full health, one Surging Mist (8.8% of base mana) after another until "save mana" stopped it at 60% mana.
 NextAction** MistweaverMonkStrategy::getDefaultActions()
 {
     // rot-fix-F: MoP rotation row 27016 Chi Wave on the current target (group 2, above the Renewing Mist / Soothing Mist rows);
     // 8 s cooldown so it takes one GCD per cooldown. The old default list had no Chi Wave at all (115098: 0 casts).
     return NextAction::array(0, new NextAction("chi wave target", ACTION_DEFAULT + 0.6f),
                              new NextAction("renewing mist", ACTION_DEFAULT + 0.5f),
-                             new NextAction("enveloping mist", ACTION_DEFAULT + 0.4f),
-                             new NextAction("surging mist", ACTION_DEFAULT + 0.3f),
-                             new NextAction("soothing mist", ACTION_DEFAULT + 0.2f),
-                             new NextAction("uplift", ACTION_DEFAULT + 0.1f),
                              // #526: solo / nothing-to-heal fallback in Wise Serpent: Jab 100780 (8% mana,
                              // 5.4.8 Wowhead 2026-10-05) before the auto attack, AC healer shape ("shoot"/"smite"
                              // below the heals, AC HolyPriestStrategy.cpp:35,86).
@@ -207,9 +204,7 @@ void BrewmasterMonkStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
 // #163 S8 / #194 (MoP-only group heals; AC has no monk, so this is designed in AC's healer pattern -
 // see HolyPriestStrategy.cpp/HealDruidStrategy.cpp for the "medium group heal setting"/"party member
-// critical health" shape this mirrors). Only the group-heal actions this issue asks for are wired;
-// Mistweaver's single-target kit (soothing/surging mist, resource management beyond Chi/mana) has no
-// triggers at all yet - a pre-existing gap outside this pass's scope.
+// critical health" shape this mirrors).
 void MistweaverMonkStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     // #140: CombatStrategy base triggers + the shared monk edges (Mistweaver previously had none).
@@ -225,8 +220,12 @@ void MistweaverMonkStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     // heals #194 asks for (Revival/Life Cocoon/on-party variants) plus the closest AC analogues
     // ("medium mana" -> mana tea, "party member to heal out of spell range" -> reach). #194 completes
     // this with Thunder Focus Tea (empowers the next Surging Mist/Uplift) and the Chi-gated
-    // "uplift on party" (needs the "chi" value, StatsValues.h/.cpp); Uplift's own self-cast (already
-    // registered) still heals every Renewing Mist target by spell design.
+    // "uplift on party" (needs the "chi" value, StatsValues.h/.cpp).
+    // Soothing Mist is the filler: cheap, builds Chi, and Surging Mist and Enveloping Mist are instant while it is channeled.
+    triggers.push_back(new TriggerNode(
+        "soothing mist channel check",
+        NextAction::array(0, new NextAction("cancel channel", ACTION_CRITICAL_HEAL + 9), nullptr)));
+
     triggers.push_back(new TriggerNode(
         "party member to heal out of spell range",
         NextAction::array(0, new NextAction("reach party member to heal", ACTION_CRITICAL_HEAL + 10), nullptr)));
@@ -235,7 +234,7 @@ void MistweaverMonkStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         "medium group heal setting",
         NextAction::array(0, new NextAction("revival", ACTION_CRITICAL_HEAL + 7),
                           new NextAction("thunder focus tea", ACTION_CRITICAL_HEAL + 6),
-                          new NextAction("uplift", ACTION_CRITICAL_HEAL + 5), nullptr)));
+                          new NextAction("uplift on party", ACTION_CRITICAL_HEAL + 5), nullptr)));
 
     triggers.push_back(new TriggerNode(
         "group heal setting",
@@ -255,17 +254,21 @@ void MistweaverMonkStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode(
         "party member low health",
         NextAction::array(0, new NextAction("renewing mist on party", ACTION_MEDIUM_HEAL + 4),
+                          new NextAction("soothing mist on party", ACTION_MEDIUM_HEAL + 3.5f),
                           new NextAction("enveloping mist on party", ACTION_MEDIUM_HEAL + 3),
                           new NextAction("surging mist on party", ACTION_MEDIUM_HEAL + 2), nullptr)));
 
     triggers.push_back(new TriggerNode(
         "party member medium health",
         NextAction::array(0, new NextAction("renewing mist on party", ACTION_LIGHT_HEAL + 9),
+                          new NextAction("soothing mist on party", ACTION_LIGHT_HEAL + 6),
+                          new NextAction("enveloping mist on party", ACTION_LIGHT_HEAL + 5.5f),
                           new NextAction("surging mist on party", ACTION_LIGHT_HEAL + 5), nullptr)));
 
     triggers.push_back(new TriggerNode(
         "party member almost full health",
-        NextAction::array(0, new NextAction("renewing mist on party", ACTION_LIGHT_HEAL + 3), nullptr)));
+        NextAction::array(0, new NextAction("renewing mist on party", ACTION_LIGHT_HEAL + 3),
+                          new NextAction("soothing mist on party", ACTION_LIGHT_HEAL + 2), nullptr)));
 
     triggers.push_back(
         new TriggerNode("medium mana", NextAction::array(0, new NextAction("mana tea", ACTION_HIGH), nullptr)));

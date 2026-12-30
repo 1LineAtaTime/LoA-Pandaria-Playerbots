@@ -94,6 +94,7 @@ public:
         creators["energizing brew"] = &MonkTriggerFactoryInternal::energizing_brew;
         creators["black ox statue"] = &MonkTriggerFactoryInternal::black_ox_statue;
         creators["jade serpent statue"] = &MonkTriggerFactoryInternal::jade_serpent_statue;
+        creators["soothing mist channel check"] = &MonkTriggerFactoryInternal::soothing_mist_channel_check;
         // #526 (AC WarriorAiObjectContext.cpp:68-70 stance triggers).
         creators["stance of the fierce tiger"] = &MonkTriggerFactoryInternal::stance_of_the_fierce_tiger;
         creators["stance of the sturdy ox"] = &MonkTriggerFactoryInternal::stance_of_the_sturdy_ox;
@@ -125,6 +126,7 @@ private:
     {
         return new LegacyOfTheWhiteTigerOnPartyTrigger(botAI);
     }
+    static Trigger* soothing_mist_channel_check(PlayerbotAI* botAI) { return new SoothingMistChannelCheckTrigger(botAI); }
     static Trigger* tigereye_brew(PlayerbotAI* botAI) { return new TigereyeBrewTrigger(botAI); }
     static Trigger* touch_of_death(PlayerbotAI* botAI) { return new TouchOfDeathTrigger(botAI); }
     static Trigger* touch_of_karma(PlayerbotAI* botAI) { return new TouchOfKarmaTrigger(botAI); }
@@ -199,6 +201,7 @@ public:
         creators["renewing mist on party"] = &MonkActionFactoryInternal::renewing_mist_on_party;
         creators["enveloping mist on party"] = &MonkActionFactoryInternal::enveloping_mist_on_party;
         creators["surging mist on party"] = &MonkActionFactoryInternal::surging_mist_on_party;
+        creators["soothing mist on party"] = &MonkActionFactoryInternal::soothing_mist_on_party;
         creators["mana tea"] = &MonkActionFactoryInternal::mana_tea;
         creators["detox"] = &MonkActionFactoryInternal::detox;
         creators["resuscitate"] = &MonkActionFactoryInternal::resuscitate;
@@ -271,6 +274,7 @@ private:
     static Action* renewing_mist_on_party(PlayerbotAI* botAI) { return new CastRenewingMistOnPartyAction(botAI); }
     static Action* enveloping_mist_on_party(PlayerbotAI* botAI) { return new CastEnvelopingMistOnPartyAction(botAI); }
     static Action* surging_mist_on_party(PlayerbotAI* botAI) { return new CastSurgingMistOnPartyAction(botAI); }
+    static Action* soothing_mist_on_party(PlayerbotAI* botAI) { return new CastSoothingMistOnPartyAction(botAI); }
     static Action* mana_tea(PlayerbotAI* botAI) { return new CastManaTeaAction(botAI); }
     static Action* detox(PlayerbotAI* botAI) { return new CastDetoxAction(botAI); }
     static Action* resuscitate(PlayerbotAI* botAI) { return new CastResuscitateAction(botAI); }
