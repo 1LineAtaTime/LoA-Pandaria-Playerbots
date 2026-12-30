@@ -113,7 +113,7 @@ void GenericDruidStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
     triggers.push_back(
         new TriggerNode("low health", NextAction::array(0, new NextAction("barkskin", ACTION_HIGH + 7), nullptr)));
-    // Rotation lane 5 (#860), MoP rotation row 1100 (class row, every druid spec, prio group 5/0): Might of
+    // Rotation lane 5 (#860), MoP rotation row 1100 (class row, every druid spec but the healer, prio group 5/0): Might of
     // Ursoc (106922) at health <= 25%. ACTION_EMERGENCY, just under the feral "critical health" Survival Instincts
     // (EMERGENCY + 1); beyond AC (WotLK has no such spell). A non-bear spec leaves the form again through the
     // shapeshift prerequisites of its next spell node (MoP row 1107 "cancel Bear Form").

@@ -525,6 +525,7 @@ class MightOfUrsocTrigger : public LowHealthTrigger
 {
 public:
     MightOfUrsocTrigger(PlayerbotAI* botAI) : LowHealthTrigger(botAI, "might of ursoc", 25.0f, 0) {}
+    bool IsActive() override;
 };
 
 // MoP rotation row 10417: Savage Defense at rage >= 80.
