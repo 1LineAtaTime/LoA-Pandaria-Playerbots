@@ -78,6 +78,12 @@ void SmartScript::OnReset()
             InitTimer((*i));
             (*i).runOnce = false;
         }
+
+        if ((*i).priority != SmartScriptHolder::DEFAULT_PRIORITY)
+        {
+            (*i).priority = SmartScriptHolder::DEFAULT_PRIORITY;
+            mEventSortingRequired = true;
+        }
     }
     ProcessEventsFor(SMART_EVENT_RESET);
     mLastInvoker.Clear();
@@ -103,12 +109,13 @@ void SmartScript::ProcessEventsFor(SMART_EVENT e, Unit* unit, uint32 var0, uint3
 void SmartScript::ProcessAction(SmartScriptHolder& e, Unit* unit, uint32 var0, uint32 var1, bool bvar, const SpellInfo* spell, GameObject* gob)
 {
     //calc random
-    if (e.GetEventType() != SMART_EVENT_LINK && e.event.event_chance < 100 && e.event.event_chance)
+    if (e.GetEventType() != SMART_EVENT_LINK && e.event.event_chance < 100 && e.event.event_chance && !(e.event.event_flags & SMART_EVENT_FLAG_TEMP_IGNORE_CHANCE_ROLL))
     {
         uint32 rnd = urand(0, 100);
         if (e.event.event_chance <= rnd)
             return;
     }
+    e.event.event_flags &= ~SMART_EVENT_FLAG_TEMP_IGNORE_CHANCE_ROLL;
     e.runOnce = true;//used for repeat check
 
     if (unit)
@@ -484,6 +491,8 @@ void SmartScript::ProcessAction(SmartScriptHolder& e, Unit* unit, uint32 var0, u
             if (!targets)
                 break;
 
+            bool failedSpellCast = false, successfulSpellCast = false;
+
             for (ObjectList::const_iterator itr = targets->begin(); itr != targets->end(); ++itr)
             {
                 if (!IsUnit(*itr))
@@ -519,7 +528,13 @@ void SmartScript::ProcessAction(SmartScriptHolder& e, Unit* unit, uint32 var0, u
                         else if (e.action.cast.flags & SMARTCAST_DEST)
                             (*itr)->ToUnit()->CastSpell(e.target.x, e.target.y, e.target.z, e.action.cast.spell, (e.action.cast.flags & SMARTCAST_TRIGGERED));
                         else
-                            me->CastSpell((*itr)->ToUnit(), e.action.cast.spell, (e.action.cast.flags & SMARTCAST_TRIGGERED));
+                        {
+                            SpellCastResult result = me->CastSpell((*itr)->ToUnit(), e.action.cast.spell, (e.action.cast.flags & SMARTCAST_TRIGGERED));
+                            if (result != SPELL_CAST_OK && result != SPELL_FAILED_SPELL_IN_PROGRESS)
+                                failedSpellCast = true;
+                            else
+                                successfulSpellCast = true;
+                        }
                     }
                     else if (go)
                         go->CastSpell((*itr)->ToUnit(), e.action.cast.spell);
@@ -532,6 +547,14 @@ void SmartScript::ProcessAction(SmartScriptHolder& e, Unit* unit, uint32 var0, u
             }
 
             delete targets;
+
+            // AC SmartScript.cpp:801: every cast failed, so the event may run again and its linked events wait for a cast that works
+            if (failedSpellCast && !successfulSpellCast)
+            {
+                RetryLater(e, true);
+                return;
+            }
+
             break;
         }
         case SMART_ACTION_INVOKER_CAST:
@@ -3671,7 +3694,7 @@ void SmartScript::UpdateTimer(SmartScriptHolder& e, uint32 const diff)
             {
                 if (me && me->HasUnitState(UNIT_STATE_CASTING))
                 {
-                    e.timer = 1;
+                    RaisePriority(e);
                     return;
                 }
             }
@@ -3716,6 +3739,13 @@ void SmartScript::UpdateTimer(SmartScriptHolder& e, uint32 const diff)
                 break;
             }
         }
+
+        // The event has run, so it goes back to its place in the database order
+        if (e.priority != SmartScriptHolder::DEFAULT_PRIORITY && e.timer > 1)
+        {
+            e.priority = SmartScriptHolder::DEFAULT_PRIORITY;
+            mEventSortingRequired = true;
+        }
     }
     else
         e.timer -= diff;
@@ -3743,6 +3773,12 @@ void SmartScript::OnUpdate(uint32 const diff)
         return;
 
     InstallEvents();//before UpdateTimers
+
+    if (mEventSortingRequired)
+    {
+        SortEvents(mEvents);
+        mEventSortingRequired = false;
+    }
 
     for (SmartAIEventList::iterator i = mEvents.begin(); i != mEvents.end(); ++i)
         UpdateTimer(*i, diff);
@@ -3796,6 +3832,36 @@ void SmartScript::OnUpdate(uint32 const diff)
             ProcessEventsFor(SMART_EVENT_TEXT_OVER, NULL, textID, entry);
         } else mTextTimer -= diff;
     }
+}
+
+void SmartScript::SortEvents(SmartAIEventList& events)
+{
+    std::sort(events.begin(), events.end());
+}
+
+// AC SmartScript.cpp:5350. An event that comes up during a cast moves ahead of the ones behind it. Without this, a spell the
+// creature casts back to back is always first again when the cast ends, and the waiting one never gets its turn.
+// It looks again after 1200 ms, as in AC.
+void SmartScript::RaisePriority(SmartScriptHolder& e)
+{
+    e.timer = 1200;
+    // Change priority only if it's set to default, otherwise keep the current order of events
+    if (e.priority == SmartScriptHolder::DEFAULT_PRIORITY)
+    {
+        e.priority = mCurrentPriority++;
+        mEventSortingRequired = true;
+    }
+}
+
+void SmartScript::RetryLater(SmartScriptHolder& e, bool ignoreChanceRoll)
+{
+    RaisePriority(e);
+
+    // This allows to retry the action later without rolling again the chance roll (which might fail and end up not executing the action)
+    if (ignoreChanceRoll)
+        e.event.event_flags |= SMART_EVENT_FLAG_TEMP_IGNORE_CHANCE_ROLL;
+
+    e.runOnce = false;
 }
 
 void SmartScript::FillScript(SmartAIEventList e, WorldObject* obj, AreaTriggerEntry const* at)

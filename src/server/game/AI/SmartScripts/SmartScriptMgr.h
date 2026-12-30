@@ -25,6 +25,10 @@
 #include "Spell.h"
 #include "DB2Stores.h"
 
+#include <algorithm>
+#include <limits>
+#include <tuple>
+
 typedef uint32 SAIBool;
 
 struct WayPoint
@@ -1435,6 +1439,9 @@ enum SmartEventFlags
     SMART_EVENT_FLAG_DEBUG_ONLY                     = 0x08000,  // Event only occurs in debug build
     SMART_EVENT_FLAG_DONT_RESET                     = 0x10000,  // Event will not reset in SmartScript::OnReset()
 
+    // Set by the core only, never in the database
+    SMART_EVENT_FLAG_TEMP_IGNORE_CHANCE_ROLL        = 0x40000000, // The next run skips the event_chance roll
+
     SMART_EVENT_FLAG_DIFFICULTY_ALL        = (SMART_EVENT_FLAG_DIFFICULTY_DUNGEON_NORMAL | SMART_EVENT_FLAG_DIFFICULTY_DUNGEON_HEROIC | SMART_EVENT_FLAG_DIFFICULTY_RAID10_NORMAL  | SMART_EVENT_FLAG_DIFFICULTY_RAID25_NORMAL  |
                                               SMART_EVENT_FLAG_DIFFICULTY_RAID10_HEROIC | SMART_EVENT_FLAG_DIFFICULTY_RAID25_HEROIC | SMART_EVENT_FLAG_DIFFICULTY_RAID25_LFR     | SMART_EVENT_FLAG_DIFFICULTY_RAID40 |
                                               SMART_EVENT_FLAG_DIFFICULTY_SCENARIO_NORMAL | SMART_EVENT_FLAG_DIFFICULTY_SCENARIO_HEROIC | SMART_EVENT_FLAG_DIFFICULTY_RAID_FLEX),
@@ -1457,7 +1464,7 @@ enum SmartCastFlags
 struct SmartScriptHolder
 {
     SmartScriptHolder() : entryOrGuid(0), source_type(SMART_SCRIPT_TYPE_CREATURE),
-        event_id(0), link(0), event(), action(), target(), timer(0), active(false), runOnce(false), enableTimed(false) { }
+        event_id(0), link(0), event(), action(), target(), timer(0), priority(DEFAULT_PRIORITY), active(false), runOnce(false), enableTimed(false) { }
 
     int32 entryOrGuid;
     SmartScriptType source_type;
@@ -1475,9 +1482,18 @@ struct SmartScriptHolder
         uint32 GetTargetType() const { return (uint32)target.type; }
 
     uint32 timer;
+    uint32 priority;
     bool active;
     bool runOnce;
     bool enableTimed;
+
+    // Events that had to wait run first, the others in database order
+    bool operator<(SmartScriptHolder const& other) const
+    {
+        return std::tie(priority, entryOrGuid, source_type, event_id, link) < std::tie(other.priority, other.entryOrGuid, other.source_type, other.event_id, other.link);
+    }
+
+    static constexpr uint32 DEFAULT_PRIORITY = std::numeric_limits<uint32>::max();
 };
 
 typedef std::unordered_map<uint32, WayPoint*> WPPath;
