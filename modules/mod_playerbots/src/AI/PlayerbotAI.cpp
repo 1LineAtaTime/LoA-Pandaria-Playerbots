@@ -3943,7 +3943,9 @@ static bool CastableDuringSoothingMist(Player* bot, uint32 spellId, Unit* target
     if (!channel || channel->GetSpellInfo()->Id != 115175)
         return false;
 
-    return spellId == 116680 || ((spellId == 116694 || spellId == 124682) && target && target == channel->GetExplTargetUnit());
+    // 123273 replaces 116694 with Glyph of Surging Mist, and heals the channel's target too (spell_monk_surging_mist_glyphed)
+    return spellId == 116680 ||
+           ((spellId == 116694 || spellId == 123273 || spellId == 124682) && target && target == channel->GetExplTargetUnit());
 }
 
 bool PlayerbotAI::CanCastSpell(std::string const name, Unit* target, Item* itemTarget)
