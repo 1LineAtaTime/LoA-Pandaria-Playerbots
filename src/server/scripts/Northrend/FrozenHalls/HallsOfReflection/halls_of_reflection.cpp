@@ -1628,6 +1628,10 @@ class npc_jaina_and_sylvanas_hor_part2 : public CreatureScript
 
             void MoveInLineOfSight(Unit* /*who*/) override { }
 
+            // The event moves her, she never evades (AC: npc_hor_leader_second is a NullCreatureAI). An evade would restart the intro
+            // through Reset(), or walk her back when the Lich King despawns at the gunship.
+            void JustExitedCombat() override { EngagementOver(); }
+
             void DamageTaken(Unit* /*attacker*/, uint32& damage) override
             {
                 if (!instance)

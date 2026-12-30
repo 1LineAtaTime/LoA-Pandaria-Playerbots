@@ -190,6 +190,16 @@ void npc_escortAI::ReturnToLastPoint()
     me->GetMotionMaster()->MovePoint(POINT_LAST_POINT, x, y, z);
 }
 
+void npc_escortAI::JustExitedCombat()
+{
+    // AC parity (ScriptedEscortAI.cpp, 37b60cd0b): evade as soon as combat ends. CreatureAI::UpdateVictim only evades after dropped
+    // combat while the chase is still on top, and the chase ends when its target is gone: an escort whose last enemy left no body
+    // never evaded, so its waypoint timer stayed 0 and it stood where the fight ended.
+    EngagementOver();
+    if (me->IsAlive() && me->IsInWorld() && !me->IsInEvadeMode())
+        EnterEvadeMode(EVADE_REASON_NO_HOSTILES);
+}
+
 void npc_escortAI::EnterEvadeMode(EvadeReason why)
 {
     me->RemoveAllAuras();
