@@ -86,7 +86,9 @@ void HolyHealPriestStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         new TriggerNode("group heal setting",
                         NextAction::array(0, 
                             new NextAction("prayer of mending on party", ACTION_MEDIUM_HEAL + 9),
-                            new NextAction("circle of healing on party", ACTION_MEDIUM_HEAL + 8), nullptr)));
+                            new NextAction("circle of healing on party", ACTION_MEDIUM_HEAL + 8),
+                            // 5.4.8: the most efficient priest heal with several hurt members, above Greater Heal at medium health
+                            new NextAction("prayer of healing on party", ACTION_LIGHT_HEAL + 5.5f), nullptr)));
 
     triggers.push_back(new TriggerNode(
         "medium group heal setting",
@@ -124,8 +126,9 @@ void HolyHealPriestStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
                           // #812 MoP-only: Holy Word: Serenity (instant, 2% base mana) - AC has no counterpart.
                           new NextAction("holy word: serenity on party", ACTION_CRITICAL_HEAL + 4),
                           new NextAction("prayer of mending on party", ACTION_CRITICAL_HEAL + 3),
-                          new NextAction("greater heal on party", ACTION_MEDIUM_HEAL + 2),
+                          // Flash Heal stands down at 2 stacks of Serendipity, when Greater Heal is as fast
                           new NextAction("flash heal on party", ACTION_CRITICAL_HEAL + 1),
+                          new NextAction("greater heal on party", ACTION_CRITICAL_HEAL + 0.9f),
                           nullptr)));
 
     triggers.push_back(
@@ -145,7 +148,10 @@ void HolyHealPriestStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
                                           new NextAction("holy word: serenity on party", ACTION_MEDIUM_HEAL + 6),
                                           new NextAction("circle of healing on party", ACTION_LIGHT_HEAL + 7),
                                           new NextAction("prayer of mending on party", ACTION_LIGHT_HEAL + 6),
-                                          new NextAction("greater heal on party", ACTION_MEDIUM_HEAL + 5),
+                                          // AC has Greater Heal at ACTION_MEDIUM_HEAL + 5, above both instant heals. In 5.4.8 they are
+                                          // twice as efficient, so it goes below them; "save mana" stops it first, which leaves Heal.
+                                          new NextAction("greater heal on party", ACTION_LIGHT_HEAL + 5),
+                                          new NextAction("heal on party", ACTION_LIGHT_HEAL + 4.5f),
                                           new NextAction("flash heal on party", ACTION_LIGHT_HEAL + 4),
                                           // new NextAction("renew on party", ACTION_LIGHT_HEAL + 8),
                                           nullptr)));
@@ -155,6 +161,8 @@ void HolyHealPriestStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
                         NextAction::array(0,
                                           new NextAction("renew on party", ACTION_LIGHT_HEAL + 2),
                                           new NextAction("prayer of mending on party", ACTION_LIGHT_HEAL + 1),
+                                          // the small, cheap heal of 5.4.8 as the filler
+                                          new NextAction("heal on party", ACTION_LIGHT_HEAL + 0.5f),
                                           nullptr)));
 
     triggers.push_back(new TriggerNode(

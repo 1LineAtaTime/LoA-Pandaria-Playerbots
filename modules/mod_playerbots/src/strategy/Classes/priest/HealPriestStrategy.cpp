@@ -38,6 +38,8 @@ void HealPriestStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         NextAction::array(0,
                           new NextAction("prayer of mending on party", ACTION_MEDIUM_HEAL + 8),
                           new NextAction("power word: shield on not full", ACTION_MEDIUM_HEAL + 7),
+                          // 5.4.8: the most efficient priest heal with several hurt members, above Greater Heal at medium health
+                          new NextAction("prayer of healing on party", ACTION_LIGHT_HEAL + 5.5f),
                           nullptr)));
 
     triggers.push_back(new TriggerNode(
@@ -61,6 +63,11 @@ void HealPriestStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
                         NextAction::array(0, new NextAction("power word: shield on party", ACTION_MEDIUM_HEAL + 4),
                                           new NextAction("prayer of mending on party", ACTION_MEDIUM_HEAL + 3),
                                           new NextAction("penance on party", ACTION_MEDIUM_HEAL + 2),
+                                          // 5.4.8: Greater Heal costs the same as Flash Heal and heals 67% more, so Flash Heal is
+                                          // left for critical health and for priests below level 28 (no Heal, no Greater Heal).
+                                          // Inner Focus (45 sec cooldown) makes the Greater Heal a cheaper, certain crit.
+                                          new NextAction("inner focus", ACTION_MEDIUM_HEAL + 1.5f),
+                                          new NextAction("greater heal on party", ACTION_MEDIUM_HEAL + 1),
                                           new NextAction("flash heal on party", ACTION_MEDIUM_HEAL + 0), nullptr)));
 
     triggers.push_back(
@@ -68,7 +75,10 @@ void HealPriestStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
                         NextAction::array(0, new NextAction("power word: shield on party", ACTION_LIGHT_HEAL + 9),
                                           new NextAction("prayer of mending on party", ACTION_LIGHT_HEAL + 7),
                                           new NextAction("penance on party", ACTION_LIGHT_HEAL + 6),
-                                          new NextAction("flash heal on party", ACTION_LIGHT_HEAL + 5),
+                                          // "save mana" stops Greater Heal here first, which leaves Heal
+                                          new NextAction("greater heal on party", ACTION_LIGHT_HEAL + 5),
+                                          new NextAction("heal on party", ACTION_LIGHT_HEAL + 4.5f),
+                                          new NextAction("flash heal on party", ACTION_LIGHT_HEAL + 4),
                                           // new NextAction("renew on party", ACTION_LIGHT_HEAL + 8),
                                           nullptr)));
 
@@ -80,6 +90,8 @@ void HealPriestStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
                                           // new NextAction("penance on party", ACTION_LIGHT_HEAL + 3),
                                           new NextAction("prayer of mending on party", ACTION_LIGHT_HEAL + 2),
                                           new NextAction("renew on party", ACTION_LIGHT_HEAL + 1),
+                                          // the small, cheap heal of 5.4.8 as the filler
+                                          new NextAction("heal on party", ACTION_LIGHT_HEAL + 0.5f),
                                           nullptr)));
 
     // triggers.push_back(new TriggerNode("almost full health", NextAction::array(0, new NextAction("renew", 43.f),
