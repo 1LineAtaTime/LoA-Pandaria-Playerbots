@@ -240,9 +240,12 @@ UPDATE `creature_template` SET `AIName` = 'SmartAI', `ScriptName` = '' WHERE `en
 -- AC's speeds: the Saplings crawl to Warp Splinter, two of the four seedlings are quick.
 UPDATE `creature_template` SET `speed_walk` = 0.8, `speed_run` = 0.285714 WHERE `entry` = 19949;
 UPDATE `creature_template` SET `speed_walk` = 1.125, `speed_run` = 1.14286 WHERE `entry` IN (19958, 19962);
--- Damage. Freywinn hit two to three times harder than the other bosses on heroic; the lashers and frayers, and all the
--- bosses' summons, for a fraction of what AC gives them.
-UPDATE `creature_template_difficulty` SET `DamageModifier` = 17.5 WHERE `id` = 17975 AND `difficulty` = @HEROIC;
+-- Damage. These hit harder than on AC, up to three times (Freywinn on heroic: 41.4, AC 13): AC's values.
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 13 WHERE `id` IN (17975, 17976, 17980, 17993, 19509) AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 14.5 WHERE `id` = 18405 AND `difficulty` = @HEROIC;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 4.66 WHERE `id` IN (17993, 18405) AND `difficulty` = @NORMAL;
+UPDATE `creature_template_difficulty` SET `DamageModifier` = 2 WHERE `id` IN (19513, 19865) AND `difficulty` = @NORMAL;
+-- The lashers and frayers, and all the bosses' summons, hit for a fraction of what AC gives them.
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 7.8 WHERE `id` = 19598 AND `difficulty` = @HEROIC;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 3.9 WHERE `id` = 18587 AND `difficulty` = @HEROIC;
 UPDATE `creature_template_difficulty` SET `DamageModifier` = 6 WHERE `id` = 19557 AND `difficulty` = @HEROIC;
