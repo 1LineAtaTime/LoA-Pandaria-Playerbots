@@ -15,33 +15,84 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef DEF_MAGISTERS_TERRACE_H
-#define DEF_MAGISTERS_TERRACE_H
+#ifndef MAGISTERS_TERRACE_H_
+#define MAGISTERS_TERRACE_H_
 
-#define ERROR_INST_DATA      "TSCR Error: Instance Data not set properly for Magister's Terrace instance (map 585). Encounters will be buggy."
+#include "CreatureAIImpl.h"
 
-enum Data
+#define MagistersTerraceScriptName "instance_magisters_terrace"
+
+uint32 const EncounterCount = 4;
+
+// Larethor and four Marksmen at the door of Kael'thas' room, everybody else of the Shattered Sun is at the entrance
+float const VictoryGroupMinY = 70.0f;
+
+enum DataTypes
 {
-    DATA_SELIN_EVENT,
-    DATA_VEXALLUS_EVENT,
-    DATA_DELRISSA_EVENT,
-    DATA_KAELTHAS_EVENT,
-
-    DATA_SELIN,
-    DATA_FEL_CRYSTAL,
-    DATA_FEL_CRYSTAL_SIZE,
-
-    DATA_VEXALLUS_DOOR,
-    DATA_DELRISSA,
-    DATA_DELRISSA_DOOR,
-
-    DATA_KAEL_DOOR,
-    DATA_KAEL_STATUE_LEFT,
-    DATA_KAEL_STATUE_RIGHT,
-
-    DATA_DELRISSA_DEATH_COUNT,
-    DATA_KAELTHAS_STATUES,
-    DATA_ESCAPE_ORB
+    // Encounter states and boss GUIDs
+    DATA_SELIN_FIREHEART            = 0,
+    DATA_VEXALLUS                   = 1,
+    DATA_DELRISSA                   = 2,
+    DATA_KAELTHAS                   = 3
 };
 
-#endif
+enum Actions
+{
+    ACTION_KAEL_INTRO               = 1  // the guards in front of Kael'thas are dead
+};
+
+enum CreatureIds
+{
+    NPC_FEL_CRYSTAL                 = 24722,
+    NPC_DELRISSA                    = 24560,
+    NPC_KAELTHAS                    = 24664,
+    NPC_PHOENIX                     = 24674,
+    NPC_PHOENIX_EGG                 = 24675,
+    NPC_ARCANE_SPHERE               = 24708,
+    NPC_KALECGOS_DRAGON             = 24844,
+    NPC_KALECGOS                    = 24848,
+    NPC_EXARCH_LARETHOR             = 55007,
+    NPC_SHATTERED_SUN_MARKSMAN_1    = 55013,
+    NPC_SHATTERED_SUN_MARKSMAN_2    = 55014,
+
+    // Guards of Kael'thas' room
+    NPC_SUNBLADE_MAGE_GUARD         = 24683,
+    NPC_SUNBLADE_BLOOD_KNIGHT       = 24684,
+    NPC_SUNBLADE_MAGISTER           = 24685,
+    NPC_SUNBLADE_WARLOCK            = 24686,
+    NPC_SUNBLADE_PHYSICIAN          = 24687,
+    NPC_COILSKAR_WITCH              = 24696,
+    NPC_SISTER_OF_TORMENT           = 24697,
+    NPC_ETHEREUM_SMUGGLER           = 24698
+};
+
+enum GameObjectIds
+{
+    GO_SELIN_DOOR                   = 187979,
+    GO_SELIN_ENCOUNTER_DOOR         = 188065,
+    GO_VEXALLUS_DOOR                = 187896,
+    GO_DELRISSA_DOOR                = 187770,
+    GO_KAEL_DOOR                    = 188064,
+    GO_ESCAPE_ORB                   = 188173
+};
+
+enum InstanceEventIds
+{
+    EVENT_SPAWN_KALECGOS            = 16547  // Scrying Orb used
+};
+
+enum InstanceMisc
+{
+    PATH_KALECGOS_FLIGHT            = 248440,
+    SAY_KALECGOS_SPAWN              = 0
+};
+
+template <class AI, class T>
+inline AI* GetMagistersTerraceAI(T* obj)
+{
+    return GetInstanceAI<AI>(obj, MagistersTerraceScriptName);
+}
+
+#define RegisterMagistersTerraceCreatureAI(ai_name) RegisterCreatureAIWithFactory(ai_name, GetMagistersTerraceAI)
+
+#endif // MAGISTERS_TERRACE_H_

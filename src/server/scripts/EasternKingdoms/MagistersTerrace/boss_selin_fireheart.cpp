@@ -15,13 +15,6 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_Selin_Fireheart
-SD%Complete: 90
-SDComment: Heroic and Normal Support. Needs further testing.
-SDCategory: Magister's Terrace
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "magisters_terrace.h"
@@ -38,335 +31,202 @@ enum Says
 
 enum Spells
 {
-    //Crystal effect spells
     SPELL_FEL_CRYSTAL_COSMETIC      = 44374,
-    SPELL_FEL_CRYSTAL_DUMMY         = 44329,
-    SPELL_FEL_CRYSTAL_VISUAL        = 44355,
-    SPELL_MANA_RAGE                 = 44320,               // This spell triggers 44321, which changes scale and regens mana Requires an entry in spell_script_target
+    SPELL_MANA_RAGE                 = 44320, // cast by the crystal, gives him 10% mana a second
+    SPELL_MANA_RAGE_TRIGGER         = 44321,
 
-    //Selin's spells
     SPELL_DRAIN_LIFE                = 44294,
-    SPELL_FEL_EXPLOSION             = 44314,
+    SPELL_DRAIN_LIFE_H              = 46155,
+    SPELL_FEL_EXPLOSION             = 44314, // costs mana, so he can only use it after draining a crystal
+    SPELL_DRAIN_MANA_H              = 46153
+};
 
-    SPELL_DRAIN_MANA                = 46153               // Heroic only
+enum Events
+{
+    EVENT_DRAIN_LIFE                = 1,
+    EVENT_FEL_EXPLOSION             = 2,
+    EVENT_DRAIN_CRYSTAL             = 3,
+    EVENT_DRAIN_MANA                = 4
 };
 
 enum Misc
 {
-    CRYSTALS_NUMBER                 = 5,
-    DATA_CRYSTALS                   = 6,
-    CREATURE_FEL_CRYSTAL            = 24722
+    POINT_CRYSTAL                   = 2
 };
 
-class boss_selin_fireheart : public CreatureScript
+Position const CrystalPositions[5] =
 {
-public:
-    boss_selin_fireheart() : CreatureScript("boss_selin_fireheart") { }
+    { 248.053f,  14.592f,   3.74882f, 3.94444f  },
+    { 225.969f, -20.0775f, -2.9731f,  0.942478f },
+    { 226.314f,  20.2183f, -2.98127f, 5.32325f  },
+    { 247.888f, -14.6252f,  3.80777f, 2.33874f  },
+    { 263.149f,  0.309245f, 1.32057f, 3.15905f  }
+};
 
-    CreatureAI* GetAI(Creature* creature) const override
+struct boss_selin_fireheart : public BossAI
+{
+    boss_selin_fireheart(Creature* creature) : BossAI(creature, DATA_SELIN_FIREHEART)
     {
-        return new boss_selin_fireheartAI(creature);
-    };
+        // his mana only comes from the crystals
+        me->setRegeneratingMana(false);
+    }
 
-    struct boss_selin_fireheartAI : public ScriptedAI
+    // not the players who are still outside of his room
+    bool CanAIAttack(Unit const* who) const override
     {
-        boss_selin_fireheartAI(Creature* creature) : ScriptedAI(creature)
-        {
-            instance = creature->GetInstanceScript();
+        return who->GetPositionX() > 216.0f;
+    }
 
-            Crystals.clear();
-            //GUIDs per instance is static, so we only need to load them once.
-            if (instance)
-            {
-                uint32 size = instance->GetData(DATA_FEL_CRYSTAL_SIZE);
-                for (uint8 i = 0; i < size; ++i)
-                {
-                    instance->SetData64(DATA_FEL_CRYSTAL, i);
-                    ObjectGuid guid = instance->GetGuidData(DATA_FEL_CRYSTAL);
-                    TC_LOG_DEBUG("scripts", "Selin: Adding Fel Crystal " UI64FMTD " to list", guid.GetRawValue());
-                    Crystals.push_back(guid);
-                }
-            }
-        }
+    void Reset() override
+    {
+        _Reset();
+        me->SetPower(POWER_MANA, 0);
+        _empowered = false;
 
-        InstanceScript* instance;
+        if (me->IsAlive() && instance->GetBossState(DATA_SELIN_FIREHEART) != DONE)
+            for (Position const& pos : CrystalPositions)
+                me->SummonCreature(NPC_FEL_CRYSTAL, pos, TEMPSUMMON_CORPSE_DESPAWN);
+    }
 
-        std::list<ObjectGuid> Crystals;
+    void JustSummoned(Creature* summon) override
+    {
+        // the crystals only join the fight when he drains them
+        summons.Summon(summon);
+    }
 
-        uint32 DrainLifeTimer;
-        uint32 DrainManaTimer;
-        uint32 FelExplosionTimer;
-        uint32 DrainCrystalTimer;
-        uint32 EmpowerTimer;
+    void SummonedCreatureDies(Creature* summon, Unit* /*killer*/) override
+    {
+        summons.Despawn(summon);
+        ChaseVictim();
+    }
 
-        bool IsDraining;
-        bool DrainingCrystal;
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        _JustEngagedWith();
+        Talk(SAY_AGGRO);
+        events.ScheduleEvent(EVENT_DRAIN_LIFE, 2500);
+        events.ScheduleEvent(EVENT_FEL_EXPLOSION, 2000);
+        events.ScheduleEvent(EVENT_DRAIN_CRYSTAL, 14000);
+        if (IsHeroic())
+            events.ScheduleEvent(EVENT_DRAIN_MANA, 7500);
+    }
 
-        ObjectGuid CrystalGUID;                                     // This will help us create a pointer to the crystal we are draining. We store GUIDs, never units in case unit is deleted/offline (offline if player of course).
-
-        void Reset() override
-        {
-            if (instance)
-            {
-                //for (uint8 i = 0; i < CRYSTALS_NUMBER; ++i)
-                for (std::list<ObjectGuid>::const_iterator itr = Crystals.begin(); itr != Crystals.end(); ++itr)
-                {
-                    //Unit* unit = Unit::GetUnit(*me, FelCrystals[i]);
-                    if (Creature* creature = Unit::GetCreature(*me, *itr))
-                    {
-                        if (!creature->IsAlive())
-                            creature->Respawn();      // Let the core handle setting death state, etc.
-
-                        // Only need to set unselectable flag. You can't attack unselectable units so non_attackable flag is not necessary here.
-                        creature->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-                    }
-                }
-
-                // Set Inst data for encounter
-                instance->SetData(DATA_SELIN_EVENT, NOT_STARTED);
-            } else TC_LOG_ERROR("scripts", ERROR_INST_DATA);
-
-            DrainLifeTimer = urand(3000, 7000);
-            DrainManaTimer = DrainLifeTimer + 5000;
-            FelExplosionTimer = 2100;
-            if (IsHeroic())
-                DrainCrystalTimer = urand(10000, 15000);
-            else
-                DrainCrystalTimer = urand(20000, 25000);
-            EmpowerTimer = 10000;
-
-            IsDraining = false;
-            DrainingCrystal = false;
-            CrystalGUID = ObjectGuid::Empty;
-        }
-
-        void SelectNearestCrystal()
-        {
-            if (Crystals.empty())
-                return;
-
-            //float ShortestDistance = 0;
-            CrystalGUID = ObjectGuid::Empty;
-            Unit* pCrystal = NULL;
-            Unit* CrystalChosen = NULL;
-            //for (uint8 i =  0; i < CRYSTALS_NUMBER; ++i)
-            for (std::list<ObjectGuid>::const_iterator itr = Crystals.begin(); itr != Crystals.end(); ++itr)
-            {
-                pCrystal = NULL;
-                //pCrystal = Unit::GetUnit(*me, FelCrystals[i]);
-                pCrystal = Unit::GetUnit(*me, *itr);
-                if (pCrystal && pCrystal->IsAlive())
-                {
-                    // select nearest
-                    if (!CrystalChosen || me->GetDistanceOrder(pCrystal, CrystalChosen, false))
-                    {
-                        CrystalGUID = pCrystal->GetGUID();
-                        CrystalChosen = pCrystal;               // Store a copy of pCrystal so we don't need to recreate a pointer to closest crystal for the movement and yell.
-                    }
-                }
-            }
-            if (CrystalChosen)
-            {
-                Talk(SAY_ENERGY);
-                Talk(EMOTE_CRYSTAL);
-
-                CrystalChosen->CastSpell(CrystalChosen, SPELL_FEL_CRYSTAL_COSMETIC, true);
-
-                float x, y, z;                                  // coords that we move to, close to the crystal.
-                CrystalChosen->GetClosePoint(x, y, z, me->GetObjectSize(), CONTACT_DISTANCE);
-
-                me->SetWalk(false);
-                me->GetMotionMaster()->MovePoint(1, x, y, z);
-                DrainingCrystal = true;
-            }
-        }
-
-        void ShatterRemainingCrystals()
-        {
-            if (Crystals.empty())
-                return;
-
-            //for (uint8 i = 0; i < CRYSTALS_NUMBER; ++i)
-            for (std::list<ObjectGuid>::const_iterator itr = Crystals.begin(); itr != Crystals.end(); ++itr)
-            {
-                //Creature* pCrystal = (Unit::GetCreature(*me, FelCrystals[i]));
-                Creature* pCrystal = Unit::GetCreature(*me, *itr);
-                if (pCrystal && pCrystal->IsAlive())
-                    pCrystal->Kill(pCrystal);
-            }
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            Talk(SAY_AGGRO);
-            if (instance)
-                instance->SetData(DATA_SELIN_EVENT, IN_PROGRESS);
-         }
-
-        void KilledUnit(Unit* /*victim*/) override
-        {
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
             Talk(SAY_KILL);
-        }
+    }
 
-        void MovementInform(uint32 type, uint32 id) override
-        {
-            if (type == POINT_MOTION_TYPE && id == 1)
-            {
-                Unit* CrystalChosen = Unit::GetUnit(*me, CrystalGUID);
-                if (CrystalChosen && CrystalChosen->IsAlive())
-                {
-                    // Make the crystal attackable
-                    // We also remove NON_ATTACKABLE in case the database has it set.
-                    CrystalChosen->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE + UNIT_FLAG_NOT_SELECTABLE);
-                    CrystalChosen->CastSpell(me, SPELL_MANA_RAGE, true);
-                    IsDraining = true;
-                }
-                else
-                {
-                    // Make an error message in case something weird happened here
-                    TC_LOG_ERROR("scripts", "Selin Fireheart unable to drain crystal as the crystal is either dead or despawned");
-                    DrainingCrystal = false;
-                }
-            }
-        }
-
-        void JustDied(Unit* /*killer*/) override
-        {
-            Talk(SAY_DEATH);
-
-            if (!instance)
-                return;
-
-            instance->SetData(DATA_SELIN_EVENT, DONE);         // Encounter complete!
-            ShatterRemainingCrystals();
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            if (!DrainingCrystal)
-            {
-                uint32 maxPowerMana = me->GetMaxPower(POWER_MANA);
-                if (maxPowerMana && ((me->GetPower(POWER_MANA)*100 / maxPowerMana) < 10))
-                {
-                    if (DrainLifeTimer <= diff)
-                    {
-                        DoCast(SelectTarget(SELECT_TARGET_RANDOM, 0), SPELL_DRAIN_LIFE);
-                        DrainLifeTimer = 10000;
-                    } else DrainLifeTimer -= diff;
-
-                    // Heroic only
-                    if (IsHeroic())
-                    {
-                        if (DrainManaTimer <= diff)
-                        {
-                            DoCast(SelectTarget(SELECT_TARGET_RANDOM, 1), SPELL_DRAIN_MANA);
-                            DrainManaTimer = 10000;
-                        } else DrainManaTimer -= diff;
-                    }
-                }
-
-                if (FelExplosionTimer <= diff)
-                {
-                    if (!me->IsNonMeleeSpellCasted(false))
-                    {
-                        DoCast(me, SPELL_FEL_EXPLOSION);
-                        FelExplosionTimer = 2000;
-                    }
-                } else FelExplosionTimer -= diff;
-
-                // If below 10% mana, start recharging
-                maxPowerMana = me->GetMaxPower(POWER_MANA);
-                if (maxPowerMana && ((me->GetPower(POWER_MANA)*100 / maxPowerMana) < 10))
-                {
-                    if (DrainCrystalTimer <= diff)
-                    {
-                        SelectNearestCrystal();
-                        if (IsHeroic())
-                            DrainCrystalTimer = urand(10000, 15000);
-                        else
-                            DrainCrystalTimer = urand(20000, 25000);
-                    } else DrainCrystalTimer -= diff;
-                }
-            }else
-            {
-                if (IsDraining)
-                {
-                    if (EmpowerTimer <= diff)
-                    {
-                        IsDraining = false;
-                        DrainingCrystal = false;
-
-                        Talk(SAY_EMPOWERED);
-
-                        Unit* CrystalChosen = Unit::GetUnit(*me, CrystalGUID);
-                        if (CrystalChosen && CrystalChosen->IsAlive())
-                            // Use Deal Damage to kill it, not setDeathState.
-                            CrystalChosen->Kill(CrystalChosen);
-
-                        CrystalGUID = ObjectGuid::Empty;
-
-                        me->GetMotionMaster()->Clear();
-                        me->GetMotionMaster()->MoveChase(me->GetVictim());
-                    } else EmpowerTimer -= diff;
-                }
-            }
-
-            DoMeleeAttackIfReady();                             // No need to check if we are draining crystal here, as the spell has a stun.
-        }
-    };
-};
-
-class npc_fel_crystal : public CreatureScript
-{
-public:
-    npc_fel_crystal() : CreatureScript("npc_fel_crystal") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
+    void JustDied(Unit* /*killer*/) override
     {
-        return new npc_fel_crystalAI(creature);
-    };
+        _JustDied();
+        Talk(SAY_DEATH);
+    }
 
-    struct npc_fel_crystalAI : public ScriptedAI
+    void MovementInform(uint32 type, uint32 id) override
     {
-        npc_fel_crystalAI(Creature* creature) : ScriptedAI(creature) { }
+        if (type != POINT_MOTION_TYPE || id != POINT_CRYSTAL)
+            return;
 
-        void Reset() override { }
-        void JustEngagedWith(Unit* /*who*/) override { }
-        void AttackStart(Unit* /*who*/) override { }
-        void MoveInLineOfSight(Unit* /*who*/) override { }
-
-        void UpdateAI(uint32 /*diff*/) override { }
-
-        void JustDied(Unit* /*killer*/) override
+        if (Creature* crystal = SelectNearestCrystal())
         {
-            if (InstanceScript* instance = me->GetInstanceScript())
-            {
-                Creature* Selin = (Unit::GetCreature(*me, instance->GetGuidData(DATA_SELIN)));
-                if (Selin && Selin->IsAlive())
-                {
-                    if (CAST_AI(boss_selin_fireheart::boss_selin_fireheartAI, Selin->AI())->CrystalGUID == me->GetGUID())
-                    {
-                        // Set this to false if we are the Creature that Selin is draining so his AI flows properly
-                        CAST_AI(boss_selin_fireheart::boss_selin_fireheartAI, Selin->AI())->DrainingCrystal = false;
-                        CAST_AI(boss_selin_fireheart::boss_selin_fireheartAI, Selin->AI())->IsDraining = false;
-                        CAST_AI(boss_selin_fireheart::boss_selin_fireheartAI, Selin->AI())->EmpowerTimer = 10000;
-                        if (Selin->GetVictim())
-                        {
-                            Selin->AI()->AttackStart(Selin->GetVictim());
-                            Selin->GetMotionMaster()->MoveChase(Selin->GetVictim());
-                        }
-                    }
-                }
-            } else TC_LOG_ERROR("scripts", ERROR_INST_DATA);
+            Talk(EMOTE_CRYSTAL);
+            crystal->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+            DoZoneInCombat(crystal);
+            crystal->CastSpell(me, SPELL_MANA_RAGE, true);
+            DoCast(crystal, SPELL_FEL_CRYSTAL_COSMETIC, true);
         }
-    };
+        else
+            ChaseVictim();
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_DRAIN_LIFE:
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
+                    DoCast(target, DUNGEON_MODE<uint32>(SPELL_DRAIN_LIFE, SPELL_DRAIN_LIFE_H));
+                events.ScheduleEvent(EVENT_DRAIN_LIFE, 10000);
+                break;
+            case EVENT_FEL_EXPLOSION:
+                me->RemoveAuraFromStack(SPELL_MANA_RAGE_TRIGGER);
+                DoCastAOE(SPELL_FEL_EXPLOSION);
+                events.ScheduleEvent(EVENT_FEL_EXPLOSION, 2000);
+                break;
+            case EVENT_DRAIN_CRYSTAL:
+                events.DelayEvents(10000);
+                if (Creature* crystal = SelectNearestCrystal())
+                {
+                    Talk(SAY_ENERGY);
+                    float x, y, z;
+                    crystal->GetClosePoint(x, y, z, me->GetObjectSize(), CONTACT_DISTANCE);
+                    me->GetMotionMaster()->MovePoint(POINT_CRYSTAL, x, y, z);
+                }
+                events.ScheduleEvent(EVENT_DRAIN_CRYSTAL, 30000);
+                break;
+            case EVENT_DRAIN_MANA:
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, [this](Unit const* unit)
+                {
+                    return unit->GetTypeId() == TYPEID_PLAYER && unit->GetPowerType() == POWER_MANA && me->IsWithinCombatRange(unit, 40.0f);
+                }))
+                    DoCast(target, SPELL_DRAIN_MANA_H);
+                events.ScheduleEvent(EVENT_DRAIN_MANA, 10000);
+                break;
+            default:
+                break;
+        }
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (me->IsInCombat())
+            CheckMana();
+
+        BossAI::UpdateAI(diff);
+    }
+
+private:
+    // Full of mana: the crystal is used up and he returns to the players
+    void CheckMana()
+    {
+        bool const full = me->GetPower(POWER_MANA) >= me->GetMaxPower(POWER_MANA);
+        if (full && !_empowered)
+        {
+            Talk(SAY_EMPOWERED);
+            if (Creature* crystal = SelectNearestCrystal())
+                crystal->Kill(crystal);
+            events.DelayEvents(10000);
+            ChaseVictim();
+        }
+
+        _empowered = full;
+    }
+
+    void ChaseVictim()
+    {
+        if (me->IsAlive() && me->IsInCombat())
+            if (Unit* victim = me->GetVictim())
+                me->GetMotionMaster()->MoveChase(victim);
+    }
+
+    Creature* SelectNearestCrystal()
+    {
+        Creature* nearest = nullptr;
+        for (ObjectGuid const& guid : summons)
+        {
+            Creature* crystal = ObjectAccessor::GetCreature(*me, guid);
+            if (crystal && crystal->IsAlive() && (!nearest || me->GetDistance2d(crystal) < me->GetDistance2d(nearest)))
+                nearest = crystal;
+        }
+
+        return nearest;
+    }
+
+    bool _empowered = false;
 };
 
 void AddSC_boss_selin_fireheart()
 {
-    new boss_selin_fireheart();
-    new npc_fel_crystal();
+    RegisterMagistersTerraceCreatureAI(boss_selin_fireheart);
 }

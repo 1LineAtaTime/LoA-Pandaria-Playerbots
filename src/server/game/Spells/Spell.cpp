@@ -8311,6 +8311,10 @@ bool Spell::CheckEffectTarget(Unit const* target, uint32 eff) const
                 caster = m_caster;
             if (m_targets.HasDst())
             {
+                // A teleport to a spell_target_position: that point can be far away or on another map, there is nothing to see from here
+                if (target == m_caster && m_spellInfo->Effects[eff].Effect == SPELL_EFFECT_TELEPORT_UNITS && m_spellInfo->Effects[eff].TargetA.GetTarget() == TARGET_DEST_DB)
+                    return true;
+
                 // Skip LOS check for self-targeting effects of a spell, that was dest-targeted via spell_target_position
                 // Fixes cases with self-targeted effects following a TARGET_DEST_DB teleport
                 if (m_spellInfo->Effects[eff].TargetA.GetTarget() == TARGET_UNIT_CASTER || m_spellInfo->Effects[eff].TargetB.GetTarget() == TARGET_UNIT_CASTER)

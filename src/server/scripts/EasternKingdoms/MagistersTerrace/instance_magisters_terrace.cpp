@@ -15,301 +15,208 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Instance_Magisters_Terrace
-SD%Complete: 60
-SDComment:  Designed only for Selin Fireheart
-SDCategory: Magister's Terrace
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "InstanceScript.h"
 #include "magisters_terrace.h"
 
-#define MAX_ENCOUNTER      4
-
-/*
-0  - Selin Fireheart
-1  - Vexallus
-2  - Priestess Delrissa
-3  - Kael'thas Sunstrider
-*/
-
-enum Creatures
+static std::vector<DoorData> const doorData =
 {
-    NPC_SELIN       = 24723,
-    NPC_DELRISSA    = 24560,
-    NPC_FELCRYSTALS = 24722
+    { GO_SELIN_DOOR,            DATA_SELIN_FIREHEART,   DOOR_TYPE_PASSAGE,  BOUNDARY_NONE },
+    { GO_SELIN_ENCOUNTER_DOOR,  DATA_SELIN_FIREHEART,   DOOR_TYPE_ROOM,     BOUNDARY_NONE },
+    { GO_VEXALLUS_DOOR,         DATA_VEXALLUS,          DOOR_TYPE_PASSAGE,  BOUNDARY_NONE },
+    { GO_DELRISSA_DOOR,         DATA_DELRISSA,          DOOR_TYPE_PASSAGE,  BOUNDARY_NONE },
+    { GO_KAEL_DOOR,             DATA_KAELTHAS,          DOOR_TYPE_ROOM,     BOUNDARY_NONE },
 };
 
-enum GameObjects
-{
-    GO_VEXALLUS_DOOR        = 187896,
-    GO_SELIN_DOOR           = 187979,
-    GO_SELIN_ENCOUNTER_DOOR = 188065,
-    GO_DELRISSA_DOOR        = 187770,
-    GO_KAEL_DOOR            = 188064,
-    GO_KAEL_STATUE_1        = 188165,
-    GO_KAEL_STATUE_2        = 188166,
-    GO_ESCAPE_ORB           = 188173
-};
+Position const KalecgosSpawnPos = { 164.3747f, -397.1197f, 2.151798f, 1.66219f };
+
+// The room of Kael'thas starts at his door
+float const KaelthasRoomMinY = 125.69f;
 
 class instance_magisters_terrace : public InstanceMapScript
 {
-public:
-    instance_magisters_terrace() : InstanceMapScript("instance_magisters_terrace", 585) { }
+    public:
+        instance_magisters_terrace() : InstanceMapScript(MagistersTerraceScriptName, 585) { }
 
-    struct instance_magisters_terrace_InstanceMapScript : public InstanceScript
-    {
-        instance_magisters_terrace_InstanceMapScript(Map* map) : InstanceScript(map) { }
-
-        uint32 Encounter[MAX_ENCOUNTER];
-        uint32 DelrissaDeathCount;
-
-        std::vector<ObjectGuid> FelCrystals;
-
-        ObjectGuid SelinGUID;
-        ObjectGuid DelrissaGUID;
-        ObjectGuid VexallusDoorGUID;
-        ObjectGuid SelinDoorGUID;
-        ObjectGuid SelinEncounterDoorGUID;
-        ObjectGuid DelrissaDoorGUID;
-        ObjectGuid KaelDoorGUID;
-        ObjectGuid KaelStatue[2];
-        ObjectGuid EscapeOrbGUID;
-        uint32 StatuesState;
-        uint8 felCristalIndex;
-
-        void Initialize() override
+        struct instance_magisters_terrace_InstanceMapScript : public InstanceScript
         {
-            memset(&Encounter, 0, sizeof(Encounter));
-
-            FelCrystals.clear();
-
-            DelrissaDeathCount = 0;
-
-            SelinGUID = ObjectGuid::Empty;
-            DelrissaGUID = ObjectGuid::Empty;
-            VexallusDoorGUID = ObjectGuid::Empty;
-            SelinDoorGUID = ObjectGuid::Empty;
-            SelinEncounterDoorGUID = ObjectGuid::Empty;
-            DelrissaDoorGUID = ObjectGuid::Empty;
-            KaelDoorGUID = ObjectGuid::Empty;
-            KaelStatue[0] = ObjectGuid::Empty;
-            KaelStatue[1] = ObjectGuid::Empty;
-            EscapeOrbGUID = ObjectGuid::Empty;
-            StatuesState = 0;
-            felCristalIndex = 0;
-        }
-
-        bool IsEncounterInProgress() const override
-        {
-            for (uint8 i = 0; i < MAX_ENCOUNTER; ++i)
-                if (Encounter[i] == IN_PROGRESS)
-                    return true;
-            return false;
-        }
-
-        uint32 GetData(uint32 identifier) const override
-        {
-            switch (identifier)
+            instance_magisters_terrace_InstanceMapScript(Map* map) : InstanceScript(map)
             {
-                case DATA_SELIN_EVENT:
-                    return Encounter[0];
-                case DATA_VEXALLUS_EVENT:
-                    return Encounter[1];
-                case DATA_DELRISSA_EVENT:
-                    return Encounter[2];
-                case DATA_KAELTHAS_EVENT:
-                    return Encounter[3];
-                case DATA_DELRISSA_DEATH_COUNT:
-                    return DelrissaDeathCount;
-                case DATA_FEL_CRYSTAL_SIZE:
-                    return FelCrystals.size();
-            }
-            return 0;
-        }
-
-        void SetData(uint32 identifier, uint32 data) override
-        {
-            switch (identifier)
-            {
-                case DATA_SELIN_EVENT:
-                    if (data == DONE)
-                    {
-                        HandleGameObject(SelinEncounterDoorGUID, true);
-                        HandleGameObject(SelinDoorGUID, true);
-                    }
-                    else if (data == IN_PROGRESS)
-                        HandleGameObject(SelinEncounterDoorGUID, false);
-                    else if (data == NOT_STARTED)
-                        HandleGameObject(SelinEncounterDoorGUID, true);
-
-                    Encounter[0] = data;
-                    break;
-                case DATA_VEXALLUS_EVENT:
-                    if (data == DONE)
-                        HandleGameObject(VexallusDoorGUID, true);
-                    Encounter[1] = data;
-                    break;
-                case DATA_DELRISSA_EVENT:
-                    if (data == DONE)
-                        HandleGameObject(DelrissaDoorGUID, true);
-                    if (data == IN_PROGRESS)
-                        DelrissaDeathCount = 0;
-                    Encounter[2] = data;
-                    break;
-                case DATA_KAELTHAS_EVENT:
-                    if (data == NOT_STARTED || data == DONE)
-                        HandleGameObject(KaelDoorGUID, true);
-                    else if (data == IN_PROGRESS)
-                        HandleGameObject(KaelDoorGUID, false);
-                    Encounter[3] = data;
-                    break;
-                case DATA_DELRISSA_DEATH_COUNT:
-                    if (data == SPECIAL)
-                        ++DelrissaDeathCount;
-                    else
-                        DelrissaDeathCount = 0;
-                    break;
-                case DATA_KAELTHAS_STATUES:
-                    HandleGameObject(KaelStatue[0], data);
-                    HandleGameObject(KaelStatue[1], data);
-                    StatuesState = data;
-                    break;
+                SetBossNumber(EncounterCount);
+                LoadDoorData(doorData);
             }
 
-            SaveToDB();
-        }
-
-        void OnCreatureCreate(Creature* creature) override
-        {
-            switch (creature->GetEntry())
+            void OnCreatureCreate(Creature* creature) override
             {
-                case NPC_SELIN:
-                    SelinGUID = creature->GetGUID();
-                    break;
-                case NPC_DELRISSA:
-                    DelrissaGUID = creature->GetGUID();
-                    break;
-                case NPC_FELCRYSTALS:
-                    FelCrystals.push_back(creature->GetGUID());
-                    break;
-            }
-        }
-
-        void OnGameObjectCreate(GameObject* go) override
-        {
-            switch (go->GetEntry())
-            {
-                case GO_VEXALLUS_DOOR:
-                    VexallusDoorGUID = go->GetGUID();
-                    break;
-                case GO_SELIN_DOOR:
-                    SelinDoorGUID = go->GetGUID();
-                    break;
-                case GO_SELIN_ENCOUNTER_DOOR:
-                    SelinEncounterDoorGUID = go->GetGUID();
-                    break;
-                case GO_DELRISSA_DOOR:
-                    DelrissaDoorGUID = go->GetGUID();
-                    break;
-                case GO_KAEL_DOOR:
-                    KaelDoorGUID = go->GetGUID();
-                    break;
-                case GO_KAEL_STATUE_1:
-                    KaelStatue[0] = go->GetGUID();
-                    break;
-                case GO_KAEL_STATUE_2:
-                    KaelStatue[1] = go->GetGUID();
-                    break;
-                case GO_ESCAPE_ORB:
-                    EscapeOrbGUID = go->GetGUID();
-                    break;
-            }
-        }
-
-        std::string GetSaveData() override
-        {
-            OUT_SAVE_INST_DATA;
-
-            std::ostringstream saveStream;
-            saveStream << Encounter[0] << ' ' << Encounter[1] << ' ' << Encounter[2] << ' ' << Encounter[3] << ' ' << StatuesState;
-
-            OUT_SAVE_INST_DATA_COMPLETE;
-            return saveStream.str();
-        }
-
-        void Load(const char* str) override
-        {
-            if (!str)
-            {
-                OUT_LOAD_INST_DATA_FAIL;
-                return;
+                switch (creature->GetEntry())
+                {
+                    case NPC_DELRISSA:
+                        _delrissaGUID = creature->GetGUID();
+                        break;
+                    case NPC_KAELTHAS:
+                        _kaelthasGUID = creature->GetGUID();
+                        break;
+                    case NPC_KALECGOS_DRAGON:
+                        _kalecgosGUID = creature->GetGUID();
+                        break;
+                    case NPC_SUNBLADE_MAGE_GUARD:
+                    case NPC_SUNBLADE_BLOOD_KNIGHT:
+                    case NPC_SUNBLADE_MAGISTER:
+                    case NPC_SUNBLADE_WARLOCK:
+                    case NPC_SUNBLADE_PHYSICIAN:
+                    case NPC_COILSKAR_WITCH:
+                    case NPC_SISTER_OF_TORMENT:
+                    case NPC_ETHEREUM_SMUGGLER:
+                        if (creature->GetPositionY() > KaelthasRoomMinY && creature->IsAlive())
+                            _kaelthasGuards.insert(creature->GetGUID());
+                        break;
+                    case NPC_EXARCH_LARETHOR:
+                    case NPC_SHATTERED_SUN_MARKSMAN_1:
+                    case NPC_SHATTERED_SUN_MARKSMAN_2:
+                        // they arrive when Kael'thas is dead: Wowhead, quest 29686 and Larethor's own words. AC doesn't have them
+                        if (creature->GetPositionY() > VictoryGroupMinY && GetBossState(DATA_KAELTHAS) != DONE)
+                        {
+                            creature->SetVisible(false);
+                            creature->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_QUESTGIVER | UNIT_NPC_FLAG_GOSSIP);
+                            creature->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC);
+                            _victoryGroup.push_back(creature->GetGUID());
+                        }
+                        break;
+                    default:
+                        break;
+                }
             }
 
-            OUT_LOAD_INST_DATA(str);
-
-            std::istringstream loadStream(str);
-
-            for (uint32 i = 0; i < MAX_ENCOUNTER; ++i)
+            void OnGameObjectCreate(GameObject* go) override
             {
-                uint32 tmpState;
-                loadStream >> tmpState;
-                if (tmpState == IN_PROGRESS || tmpState > SPECIAL)
-                    tmpState = NOT_STARTED;
-                SetData(i, tmpState);
+                switch (go->GetEntry())
+                {
+                    case GO_SELIN_DOOR:
+                    case GO_SELIN_ENCOUNTER_DOOR:
+                    case GO_VEXALLUS_DOOR:
+                    case GO_DELRISSA_DOOR:
+                    case GO_KAEL_DOOR:
+                        AddDoor(go, true);
+                        break;
+                    case GO_ESCAPE_ORB:
+                        _escapeOrbGUID = go->GetGUID();
+                        if (GetBossState(DATA_KAELTHAS) == DONE)
+                            go->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
+                        else
+                            go->SetFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
+                        break;
+                    default:
+                        break;
+                }
             }
 
-            loadStream >> StatuesState;
-            SetData(DATA_KAELTHAS_STATUES, StatuesState);
-
-            OUT_LOAD_INST_DATA_COMPLETE;
-        }
-
-        ObjectGuid GetGuidData(uint32 identifier) const override
-        {
-            switch (identifier)
+            void OnGameObjectRemove(GameObject* go) override
             {
-                case DATA_SELIN:
-                    return SelinGUID;
-                case DATA_DELRISSA:
-                    return DelrissaGUID;
-                case DATA_VEXALLUS_DOOR:
-                    return VexallusDoorGUID;
-                case DATA_DELRISSA_DOOR:
-                    return DelrissaDoorGUID;
-                case DATA_KAEL_DOOR:
-                    return KaelDoorGUID;
-                case DATA_KAEL_STATUE_LEFT:
-                    return KaelStatue[0];
-                case DATA_KAEL_STATUE_RIGHT:
-                    return KaelStatue[1];
-                case DATA_ESCAPE_ORB:
-                    return EscapeOrbGUID;
-                case DATA_FEL_CRYSTAL:
-                    if (FelCrystals.size() < felCristalIndex)
-                    {
-                        TC_LOG_ERROR("scripts", "Magisters Terrace: No Fel Crystals loaded in Inst Data");
-                        return ObjectGuid::Empty;
-                    }
-
-                    return FelCrystals.at(felCristalIndex);
+                switch (go->GetEntry())
+                {
+                    case GO_SELIN_DOOR:
+                    case GO_SELIN_ENCOUNTER_DOOR:
+                    case GO_VEXALLUS_DOOR:
+                    case GO_DELRISSA_DOOR:
+                    case GO_KAEL_DOOR:
+                        AddDoor(go, false);
+                        break;
+                    default:
+                        break;
+                }
             }
-            return ObjectGuid::Empty;
-        }
 
-        void SetData64(uint32 identifier, uint64 value) override
+            // Kael'thas starts to talk once nobody is left between him and the door
+            void OnUnitDeath(Unit* unit) override
+            {
+                if (!_kaelthasGuards.erase(unit->GetGUID()) || !_kaelthasGuards.empty())
+                    return;
+
+                if (Creature* kaelthas = instance->GetCreature(_kaelthasGUID))
+                    if (kaelthas->IsAlive() && kaelthas->AI())
+                        kaelthas->AI()->DoAction(ACTION_KAEL_INTRO);
+            }
+
+            bool SetBossState(uint32 type, EncounterState state) override
+            {
+                if (!InstanceScript::SetBossState(type, state))
+                    return false;
+
+                if (type == DATA_KAELTHAS && state == DONE)
+                {
+                    if (GameObject* orb = instance->GetGameObject(_escapeOrbGUID))
+                        orb->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
+
+                    for (ObjectGuid const& guid : _victoryGroup)
+                        if (Creature* creature = instance->GetCreature(guid))
+                        {
+                            creature->SetVisible(true);
+                            creature->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC);
+                            creature->SetFlag(UNIT_FIELD_NPC_FLAGS, creature->GetCreatureTemplate()->npcflag);
+                        }
+                    _victoryGroup.clear();
+                }
+
+                return true;
+            }
+
+            ObjectGuid GetGuidData(uint32 type) const override
+            {
+                switch (type)
+                {
+                    case DATA_DELRISSA:
+                        return _delrissaGUID;
+                    case DATA_KAELTHAS:
+                        return _kaelthasGUID;
+                    default:
+                        break;
+                }
+
+                return ObjectGuid::Empty;
+            }
+
+            // The Scrying Orb calls Kalecgos, once
+            void ProcessEvent(WorldObject* /*obj*/, uint32 eventId) override
+            {
+                if (eventId == EVENT_SPAWN_KALECGOS && !_kalecgosTimer && _kalecgosGUID.IsEmpty())
+                    _kalecgosTimer = 60000;
+            }
+
+            void Update(uint32 diff) override
+            {
+                if (!_kalecgosTimer)
+                    return;
+
+                if (_kalecgosTimer > diff)
+                {
+                    _kalecgosTimer -= diff;
+                    return;
+                }
+
+                _kalecgosTimer = 0;
+                if (Creature* kalecgos = instance->SummonCreature(NPC_KALECGOS_DRAGON, KalecgosSpawnPos))
+                {
+                    _kalecgosGUID = kalecgos->GetGUID();
+                    kalecgos->setActive(true, ActiveFlags::Script);
+                    kalecgos->GetMotionMaster()->MovePath(PATH_KALECGOS_FLIGHT, false);
+                    kalecgos->AI()->Talk(SAY_KALECGOS_SPAWN);
+                }
+            }
+
+        private:
+            ObjectGuid _delrissaGUID;
+            ObjectGuid _kaelthasGUID;
+            ObjectGuid _kalecgosGUID;
+            ObjectGuid _escapeOrbGUID;
+            std::set<ObjectGuid> _kaelthasGuards;
+            std::vector<ObjectGuid> _victoryGroup;
+            uint32 _kalecgosTimer = 0;
+        };
+
+        InstanceScript* GetInstanceScript(InstanceMap* map) const override
         {
-            if (identifier == DATA_FEL_CRYSTAL)
-                felCristalIndex = value;
+            return new instance_magisters_terrace_InstanceMapScript(map);
         }
-    };
-
-    InstanceScript* GetInstanceScript(InstanceMap* map) const override
-    {
-        return new instance_magisters_terrace_InstanceMapScript(map);
-    }
 };
 
 void AddSC_instance_magisters_terrace()

@@ -1,5 +1,5 @@
 /*
-* This file is part of the Legends of Azeroth Pandaria Project. See THANKS file for Copyright information
+* This file is part of the Pandaria 5.4.8 Project. See THANKS file for Copyright information
 *
 * This program is free software; you can redistribute it and/or modify it
 * under the terms of the GNU General Public License as published by the
@@ -15,13 +15,6 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_Vexallus
-SD%Complete: 90
-SDComment: Heroic and Normal support. Needs further testing.
-SDCategory: Magister's Terrace
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "magisters_terrace.h"
@@ -32,215 +25,165 @@ enum Yells
     SAY_ENERGY                      = 1,
     SAY_OVERLOAD                    = 2,
     SAY_KILL                        = 3,
-    EMOTE_DISCHARGE_ENERGY          = 4
-
-    //is this text for real?
-    //#define SAY_DEATH             "What...happen...ed."
+    EMOTE_DISCHARGE_ENERGY          = 4,
+    EMOTE_OVERLOAD                  = 5
 };
 
 enum Spells
 {
-    // Pure energy spell info
-    SPELL_ENERGY_BOLT               = 46156,
-    SPELL_ENERGY_FEEDBACK           = 44335,
-
-    // Vexallus spell info
+    SPELL_ENERGY_FEEDBACK_CHANNEL   = 44328, // Pure Energy, on the player it follows
+    SPELL_ENERGY_FEEDBACK           = 44335, // on whoever kills a Pure Energy
     SPELL_CHAIN_LIGHTNING           = 44318,
-    SPELL_H_CHAIN_LIGHTNING         = 46380, // heroic spell
-    SPELL_OVERLOAD                  = 44353,
+    SPELL_CHAIN_LIGHTNING_H         = 46380,
     SPELL_ARCANE_SHOCK              = 44319,
-    SPELL_H_ARCANE_SHOCK            = 46381, // heroic spell
-
-    SPELL_SUMMON_PURE_ENERGY        = 44322, // mod scale -10
-    H_SPELL_SUMMON_PURE_ENERGY1     = 46154, // mod scale -5
-    H_SPELL_SUMMON_PURE_ENERGY2     = 46159  // mod scale -5
-
+    SPELL_ARCANE_SHOCK_H            = 46381,
+    SPELL_OVERLOAD                  = 44352,
+    SPELL_SUMMON_PURE_ENERGY        = 44322,
+    SPELL_SUMMON_PURE_ENERGY_H1     = 46154,
+    SPELL_SUMMON_PURE_ENERGY_H2     = 46159
 };
 
-enum Creatures
+enum Events
 {
-    NPC_PURE_ENERGY                 = 24745,
+    EVENT_CHAIN_LIGHTNING           = 1,
+    EVENT_ARCANE_SHOCK              = 2,
+    EVENT_PURE_ENERGY               = 3,
+    EVENT_OVERLOAD                  = 4,
+    EVENT_ENERGY_COOLDOWN           = 5
 };
 
-enum Misc
-{
-    INTERVAL_MODIFIER               = 15,
-    INTERVAL_SWITCH                 = 6
-};
+uint8 const MaxPureEnergyWaves = 5;
+uint32 const PureEnergyHealthPct[MaxPureEnergyWaves] = { 85, 70, 55, 40, 25 };
+uint32 const OverloadHealthPct = 20;
 
-class boss_vexallus : public CreatureScript
+struct boss_vexallus : public BossAI
 {
-public:
-    boss_vexallus() : CreatureScript("boss_vexallus") { }
+    boss_vexallus(Creature* creature) : BossAI(creature, DATA_VEXALLUS) { }
 
-    CreatureAI* GetAI(Creature* creature) const override
+    void Reset() override
     {
-        return new boss_vexallusAI(creature);
-    };
+        _Reset();
+        _wavesReached = 0;
+        _wavesDone = 0;
+        _energyCooldown = false;
+        _overload = false;
+    }
 
-    struct boss_vexallusAI : public BossAI
+    void JustEngagedWith(Unit* /*who*/) override
     {
-        boss_vexallusAI(Creature* creature) : BossAI(creature, DATA_VEXALLUS_EVENT)
-        {
-            instance = creature->GetInstanceScript();
-        }
+        _JustEngagedWith();
+        Talk(SAY_AGGRO);
+        events.ScheduleEvent(EVENT_CHAIN_LIGHTNING, 5000);
+        events.ScheduleEvent(EVENT_ARCANE_SHOCK, 5000);
+    }
 
-        InstanceScript* instance;
-
-        uint32 ChainLightningTimer;
-        uint32 ArcaneShockTimer;
-        uint32 OverloadTimer;
-        uint32 IntervalHealthAmount;
-        bool Enraged;
-
-        void Reset() override
-        {
-            summons.DespawnAll();
-            ChainLightningTimer = 8000;
-            ArcaneShockTimer = 5000;
-            OverloadTimer = 1200;
-            IntervalHealthAmount = 1;
-            Enraged = false;
-
-            if (instance)
-                instance->SetData(DATA_VEXALLUS_EVENT, NOT_STARTED);
-        }
-
-        void KilledUnit(Unit* /*victim*/) override
-        {
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
             Talk(SAY_KILL);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _JustDied();
+        instance->DoRemoveAurasDueToSpellOnPlayers(SPELL_ENERGY_FEEDBACK);
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        while (_wavesReached < MaxPureEnergyWaves && me->HealthBelowPctDamaged(PureEnergyHealthPct[_wavesReached], damage))
+        {
+            events.ScheduleEvent(EVENT_PURE_ENERGY, 1000);
+            ++_wavesReached;
         }
 
-        void JustDied(Unit* /*killer*/) override
+        if (!_overload && me->HealthBelowPctDamaged(OverloadHealthPct, damage))
         {
-            summons.DespawnAll();
-            if (instance)
-                instance->SetData(DATA_VEXALLUS_EVENT, DONE);
+            _overload = true;
+            events.ScheduleEvent(EVENT_OVERLOAD, 1000);
         }
+    }
 
-        void JustEngagedWith(Unit* /*who*/) override
+    void JustSummoned(Creature* summon) override
+    {
+        summons.Summon(summon);
+        summon->SetReactState(REACT_PASSIVE);
+        if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
         {
-            Talk(SAY_AGGRO);
-
-            if (instance)
-                instance->SetData(DATA_VEXALLUS_EVENT, IN_PROGRESS);
+            summon->GetMotionMaster()->MoveFollow(target, 0.0f, 0.0f);
+            summon->CastSpell(target, SPELL_ENERGY_FEEDBACK_CHANNEL, false);
         }
+    }
 
-        void JustSummoned(Creature* summoned) override
+    void SummonedCreatureDies(Creature* summon, Unit* killer) override
+    {
+        summons.Despawn(summon);
+        if (killer && killer != summon)
+            killer->CastSpell(killer, SPELL_ENERGY_FEEDBACK, true, nullptr, nullptr, summon->GetGUID());
+        summon->DespawnOrUnsummon(1);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
         {
-            if (Unit* temp = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                summoned->GetMotionMaster()->MoveFollow(temp, 0, 0);
-
-            //spells are SUMMON_TYPE_GUARDIAN, so using setOwner should be ok
-            summoned->CastSpell(summoned, SPELL_ENERGY_BOLT, false, 0, 0, me->GetGUID());
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            if (!Enraged)
-            {
-                //used for check, when Vexallus cast adds 85%, 70%, 55%, 40%, 25%
-                if (!HealthAbovePct(100 - INTERVAL_MODIFIER * IntervalHealthAmount))
+            case EVENT_CHAIN_LIGHTNING:
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
+                    DoCast(target, DUNGEON_MODE<uint32>(SPELL_CHAIN_LIGHTNING, SPELL_CHAIN_LIGHTNING_H));
+                events.ScheduleEvent(EVENT_CHAIN_LIGHTNING, 8000);
+                break;
+            case EVENT_ARCANE_SHOCK:
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
+                    DoCast(target, DUNGEON_MODE<uint32>(SPELL_ARCANE_SHOCK, SPELL_ARCANE_SHOCK_H));
+                events.ScheduleEvent(EVENT_ARCANE_SHOCK, 5000);
+                break;
+            case EVENT_PURE_ENERGY:
+                // a big hit can pass several marks at once: the waves still come 5 seconds apart
+                if (_energyCooldown)
                 {
-                    //increase amount, unless we're at 10%, then we switch and return
-                    if (IntervalHealthAmount == INTERVAL_SWITCH)
-                    {
-                        Enraged = true;
-                        return;
-                    }
-                    else
-                        ++IntervalHealthAmount;
-
-                    Talk(SAY_ENERGY);
-                    Talk(EMOTE_DISCHARGE_ENERGY);
-
-                    if (IsHeroic())
-                    {
-                        DoCast(me, H_SPELL_SUMMON_PURE_ENERGY1, false);
-                        DoCast(me, H_SPELL_SUMMON_PURE_ENERGY2, false);
-                    }
-                    else
-                        DoCast(me, SPELL_SUMMON_PURE_ENERGY, false);
-
-                    //below are workaround summons, remove when summoning spells w/implicitTarget 73 implemented in the core
-                    me->SummonCreature(NPC_PURE_ENERGY, 0.0f, 0.0f, 0.0f, 0.0f, TEMPSUMMON_CORPSE_DESPAWN, 0ms);
-
-                    if (IsHeroic())
-                        me->SummonCreature(NPC_PURE_ENERGY, 0.0f, 0.0f, 0.0f, 0.0f, TEMPSUMMON_CORPSE_DESPAWN, 0ms);
+                    events.ScheduleEvent(EVENT_PURE_ENERGY, 5000);
+                    break;
                 }
-
-                if (ChainLightningTimer <= diff)
+                Talk(SAY_ENERGY);
+                Talk(EMOTE_DISCHARGE_ENERGY);
+                if (IsHeroic())
                 {
-                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                        DoCast(target, SPELL_CHAIN_LIGHTNING);
-
-                    ChainLightningTimer = 8000;
-                } else ChainLightningTimer -= diff;
-
-                if (ArcaneShockTimer <= diff)
+                    DoCast(me, SPELL_SUMMON_PURE_ENERGY_H1, true);
+                    DoCast(me, SPELL_SUMMON_PURE_ENERGY_H2, true);
+                }
+                else
+                    DoCast(me, SPELL_SUMMON_PURE_ENERGY, true);
+                ++_wavesDone;
+                _energyCooldown = true;
+                events.ScheduleEvent(EVENT_ENERGY_COOLDOWN, 5000);
+                break;
+            case EVENT_ENERGY_COOLDOWN:
+                _energyCooldown = false;
+                break;
+            case EVENT_OVERLOAD:
+                if (_wavesDone < MaxPureEnergyWaves || _energyCooldown)
                 {
-                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                    if (target)
-                        DoCast(target, SPELL_ARCANE_SHOCK);
-
-                    ArcaneShockTimer = 8000;
-                } else ArcaneShockTimer -= diff;
-            }
-            else
-            {
-                if (OverloadTimer <= diff)
-                {
-                    DoCastVictim(SPELL_OVERLOAD);
-
-                    OverloadTimer = 2000;
-                } else OverloadTimer -= diff;
-            }
-
-            DoMeleeAttackIfReady();
+                    events.ScheduleEvent(EVENT_OVERLOAD, 5000);
+                    break;
+                }
+                events.Reset();
+                Talk(SAY_OVERLOAD);
+                Talk(EMOTE_OVERLOAD);
+                DoCast(me, SPELL_OVERLOAD, true);
+                break;
+            default:
+                break;
         }
-    };
-};
+    }
 
-class npc_pure_energy : public CreatureScript
-{
-public:
-    npc_pure_energy() : CreatureScript("npc_pure_energy") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new npc_pure_energyAI(creature);
-    };
-
-    struct npc_pure_energyAI : public ScriptedAI
-    {
-        npc_pure_energyAI(Creature* creature) : ScriptedAI(creature)
-        {
-            me->SetDisplayFromModel(1);
-        }
-
-        void Reset() override { }
-
-        void JustDied(Unit* slayer) override
-        {
-            if (Unit* temp = me->GetOwner())
-            {
-                if (temp && temp->IsAlive())
-                    slayer->CastSpell(slayer, SPELL_ENERGY_FEEDBACK, true, 0, 0, temp->GetGUID());
-            }
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override { }
-        void MoveInLineOfSight(Unit* /*who*/) override { }
-
-        void AttackStart(Unit* /*who*/) override { }
-    };
+private:
+    uint8 _wavesReached = 0;
+    uint8 _wavesDone = 0;
+    bool _energyCooldown = false;
+    bool _overload = false;
 };
 
 void AddSC_boss_vexallus()
 {
-    new boss_vexallus();
-    new npc_pure_energy();
+    RegisterMagistersTerraceCreatureAI(boss_vexallus);
 }

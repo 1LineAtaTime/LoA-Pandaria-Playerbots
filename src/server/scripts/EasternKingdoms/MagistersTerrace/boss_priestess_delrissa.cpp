@@ -15,1309 +15,1050 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-/* ScriptData
-SDName: Boss_Priestess_Delrissa
-SD%Complete: 65
-SDComment: No Heroic support yet. Needs further testing. Several scripts for pets disabled, not seem to require any special script.
-SDCategory: Magister's Terrace
-EndScriptData */
-
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "Containers.h"
 #include "magisters_terrace.h"
-
-struct Speech
-{
-    int32 id;
-};
-
-static Speech LackeyDeath[]=
-{
-    {1},
-    {2},
-    {3},
-    {4},
-};
-
-static Speech PlayerDeath[]=
-{
-    {5},
-    {6},
-    {7},
-    {8},
-    {9},
-};
 
 enum Yells
 {
-    SAY_AGGRO               = 0,
-    SAY_DEATH               = 10,
+    SAY_AGGRO                       = 0,
+    SAY_HELPER_DIED                 = 1,  // 1-4, one for each dead helper
+    SAY_PLAYER_KILLED               = 5,  // 5-9
+    SAY_DEATH                       = 10
 };
 
 enum Spells
 {
-    SPELL_DISPEL_MAGIC          = 27609,
-    SPELL_FLASH_HEAL            = 17843,
-    SPELL_SW_PAIN_NORMAL        = 14032,
-    SPELL_SW_PAIN_HEROIC        = 15654,
-    SPELL_SHIELD                = 44291,
-    SPELL_RENEW_NORMAL          = 44174,
-    SPELL_RENEW_HEROIC          = 46192,
-
-    // Apoko
-    SPELL_WINDFURY_TOTEM        = 27621,
-    SPELL_WAR_STOMP             = 46026,
-    SPELL_PURGE                 = 27626,
-    SPELL_LESSER_HEALING_WAVE   = 44256,
-    SPELL_FROST_SHOCK           = 21401,
-    SPELL_FIRE_NOVA_TOTEM       = 44257,
-    SPELL_EARTHBIND_TOTEM       = 15786
+    SPELL_MEDALLION_OF_IMMUNITY     = 46227, // heroic, also used by her helpers
+    SPELL_DISPEL_MAGIC              = 27609,
+    SPELL_FLASH_HEAL                = 17843,
+    SPELL_SHADOW_WORD_PAIN          = 14032,
+    SPELL_SHADOW_WORD_PAIN_H        = 15654,
+    SPELL_POWER_WORD_SHIELD         = 44291,
+    SPELL_POWER_WORD_SHIELD_H       = 46193,
+    SPELL_RENEW                     = 44174,
+    SPELL_RENEW_H                   = 46192
 };
 
-enum Misc
+enum Events
 {
-    MAX_ACTIVE_LACKEY       = 4
+    EVENT_FLASH_HEAL                = 1,
+    EVENT_RENEW                     = 2,
+    EVENT_POWER_WORD_SHIELD         = 3,
+    EVENT_SHADOW_WORD_PAIN          = 4,
+    EVENT_DISPEL_MAGIC              = 5,
+    EVENT_CHECK_ROOM                = 6
 };
 
-const float fOrientation = 4.98f;
-const float fZLocation = -19.921f;
+uint8 const MaxActiveHelpers = 4;
 
-float LackeyLocations[4][2]=
+Position const HelperPositions[MaxActiveHelpers] =
 {
-    {123.77f, 17.6007f},
-    {131.731f, 15.0827f},
-    {121.563f, 15.6213f},
-    {129.988f, 17.2355f},
+    { 123.77f,  17.6007f, -19.921f, 4.98f },
+    { 131.731f, 15.0827f, -19.921f, 4.98f },
+    { 121.563f, 15.6213f, -19.921f, 4.98f },
+    { 129.988f, 17.2355f, -19.921f, 4.98f }
 };
 
-const uint32 m_auiAddEntries[] =
+std::vector<uint32> const HelperEntries =
 {
-    24557,                                                  //Kagani Nightstrike
-    24558,                                                  //Elris Duskhallow
-    24554,                                                  //Eramas Brightblaze
-    24561,                                                  //Yazzaj
-    24559,                                                  //Warlord Salaris
-    24555,                                                  //Garaxxas
-    24553,                                                  //Apoko
-    24556,                                                  //Zelfan
+    24557, // Kagani Nightstrike
+    24558, // Ellrys Duskhallow
+    24554, // Eramas Brightblaze
+    24561, // Yazzai
+    24559, // Warlord Salaris
+    24555, // Garaxxas
+    24553, // Apoko
+    24556  // Zelfan
 };
 
-class boss_priestess_delrissa : public CreatureScript
+// The medallion frees its bearer from crowd control, once a minute. This can't wait in an EventMap that
+// stands still while the bearer casts.
+struct MedallionTimer
 {
-public:
-    boss_priestess_delrissa() : CreatureScript("boss_priestess_delrissa") { }
+    void Reset(uint32 firstCheck) { _timer = firstCheck; }
 
-    CreatureAI* GetAI(Creature* creature) const override
+    void Update(Creature* me, uint32 diff)
     {
-        return new boss_priestess_delrissaAI(creature);
+        if (_timer > diff)
+        {
+            _timer -= diff;
+            return;
+        }
+
+        if (me->HasUnitState(UNIT_STATE_LOST_CONTROL))
+        {
+            me->CastSpell(me, SPELL_MEDALLION_OF_IMMUNITY, false);
+            _timer = 60000;
+        }
+        else
+            _timer = 1000;
     }
 
-    struct boss_priestess_delrissaAI : public ScriptedAI
-    {
-        boss_priestess_delrissaAI(Creature* creature) : ScriptedAI(creature)
-        {
-            instance = creature->GetInstanceScript();
-            memset(&m_auiLackeyGUID, 0, sizeof(m_auiLackeyGUID));
-            LackeyEntryList.clear();
-        }
-
-        InstanceScript* instance;
-
-        std::vector<uint32> LackeyEntryList;
-        ObjectGuid m_auiLackeyGUID[MAX_ACTIVE_LACKEY];
-
-        uint8 PlayersKilled;
-
-        uint32 HealTimer;
-        uint32 RenewTimer;
-        uint32 ShieldTimer;
-        uint32 SWPainTimer;
-        uint32 DispelTimer;
-        uint32 ResetTimer;
-
-        void Reset() override
-        {
-            PlayersKilled = 0;
-
-            HealTimer   = 15000;
-            RenewTimer  = 10000;
-            ShieldTimer = 2000;
-            SWPainTimer = 5000;
-            DispelTimer = 7500;
-            ResetTimer = 5000;
-
-            InitializeLackeys();
-        }
-
-        //this mean she at some point evaded
-        void JustReachedHome() override
-        {
-            if (instance)
-                 instance->SetData(DATA_DELRISSA_EVENT, FAIL);
-        }
-
-        void JustEngagedWith(Unit* who) override
-        {
-            Talk(SAY_AGGRO);
-
-            for (uint8 i = 0; i < MAX_ACTIVE_LACKEY; ++i)
-            {
-                if (Unit* pAdd = Unit::GetUnit(*me, m_auiLackeyGUID[i]))
-                {
-                    if (!pAdd->GetVictim())
-                    {
-                        who->SetInCombatWith(pAdd);
-                        pAdd->GetThreatManager().AddThreat(who, 0.0f);
-                    }
-                }
-            }
-
-            if (instance)
-                instance->SetData(DATA_DELRISSA_EVENT, IN_PROGRESS);
-        }
-
-        void InitializeLackeys()
-        {
-            //can be called if Creature are dead, so avoid
-            if (!me->IsAlive())
-                return;
-
-            uint8 j = 0;
-
-            //it's empty, so first time
-            if (LackeyEntryList.empty())
-            {
-                //pre-allocate size for speed
-                LackeyEntryList.resize((sizeof(m_auiAddEntries) / sizeof(uint32)));
-
-                //fill vector array with entries from Creature array
-                for (uint8 i = 0; i < LackeyEntryList.size(); ++i)
-                    LackeyEntryList[i] = m_auiAddEntries[i];
-
-                //remove random entries
-                while (LackeyEntryList.size() > MAX_ACTIVE_LACKEY)
-                    LackeyEntryList.erase(LackeyEntryList.begin() + rand()%LackeyEntryList.size());
-
-                //summon all the remaining in vector
-                for (std::vector<uint32>::const_iterator itr = LackeyEntryList.begin(); itr != LackeyEntryList.end(); ++itr)
-                {
-                    if (Creature* pAdd = me->SummonCreature((*itr), LackeyLocations[j][0], LackeyLocations[j][1], fZLocation, fOrientation, TEMPSUMMON_CORPSE_DESPAWN, 0ms))
-                        m_auiLackeyGUID[j] = pAdd->GetGUID();
-
-                    ++j;
-                }
-            }
-            else
-            {
-                for (std::vector<uint32>::const_iterator itr = LackeyEntryList.begin(); itr != LackeyEntryList.end(); ++itr)
-                {
-                    Unit* pAdd = Unit::GetUnit(*me, m_auiLackeyGUID[j]);
-
-                    //object already removed, not exist
-                    if (!pAdd)
-                    {
-                        pAdd = me->SummonCreature((*itr), LackeyLocations[j][0], LackeyLocations[j][1], fZLocation, fOrientation, TEMPSUMMON_CORPSE_DESPAWN, 0ms);
-                        if (pAdd)
-                            m_auiLackeyGUID[j] = pAdd->GetGUID();
-                    }
-                    ++j;
-                }
-            }
-        }
-
-        void KilledUnit(Unit* victim) override
-        {
-            if (victim->GetTypeId() != TYPEID_PLAYER)
-                return;
-
-            Talk(PlayerDeath[PlayersKilled].id);
-
-            if (PlayersKilled < 4)
-                ++PlayersKilled;
-        }
-
-        void JustDied(Unit* /*killer*/) override
-        {
-            Talk(SAY_DEATH);
-
-            if (!instance)
-                return;
-
-            if (instance->GetData(DATA_DELRISSA_DEATH_COUNT) == MAX_ACTIVE_LACKEY)
-                instance->SetData(DATA_DELRISSA_EVENT, DONE);
-            else
-            {
-                if (me->HasFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_LOOTABLE))
-                    me->RemoveFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_LOOTABLE);
-            }
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            if (ResetTimer <= diff)
-            {
-                float x, y, z, o;
-                me->GetHomePosition(x, y, z, o);
-                if (me->GetPositionZ() >= z+10)
-                {
-                    EnterEvadeMode();
-                    return;
-                }
-                ResetTimer = 5000;
-            } else ResetTimer -= diff;
-
-            if (HealTimer <= diff)
-            {
-                uint32 health = me->GetHealth();
-                Unit* target = me;
-                for (uint8 i = 0; i < MAX_ACTIVE_LACKEY; ++i)
-                {
-                    if (Unit* pAdd = Unit::GetUnit(*me, m_auiLackeyGUID[i]))
-                    {
-                        if (pAdd->IsAlive() && pAdd->GetHealth() < health)
-                            target = pAdd;
-                    }
-                }
-
-                DoCast(target, SPELL_FLASH_HEAL);
-                HealTimer = 15000;
-            } else HealTimer -= diff;
-
-            if (RenewTimer <= diff)
-            {
-                Unit* target = me;
-
-                if (urand(0, 1))
-                    if (Unit* pAdd = Unit::GetUnit(*me, m_auiLackeyGUID[rand()%MAX_ACTIVE_LACKEY]))
-                        if (pAdd->IsAlive())
-                            target = pAdd;
-
-                DoCast(target, SPELL_RENEW_NORMAL);
-                RenewTimer = 5000;
-            } else RenewTimer -= diff;
-
-            if (ShieldTimer <= diff)
-            {
-                Unit* target = me;
-
-                if (urand(0, 1))
-                    if (Unit* pAdd = Unit::GetUnit(*me, m_auiLackeyGUID[rand()%MAX_ACTIVE_LACKEY]))
-                        if (pAdd->IsAlive() && !pAdd->HasAura(SPELL_SHIELD))
-                            target = pAdd;
-
-                DoCast(target, SPELL_SHIELD);
-                ShieldTimer = 7500;
-            } else ShieldTimer -= diff;
-
-            if (DispelTimer <= diff)
-            {
-                Unit* target = NULL;
-
-                if (urand(0, 1))
-                    target = SelectTarget(SELECT_TARGET_RANDOM, 0, 100, true);
-                else
-                {
-                    if (urand(0, 1))
-                        target = me;
-                    else
-                        if (Unit* pAdd = Unit::GetUnit(*me, m_auiLackeyGUID[rand()%MAX_ACTIVE_LACKEY]))
-                            if (pAdd->IsAlive())
-                                target = pAdd;
-                }
-
-                if (target)
-                    DoCast(target, SPELL_DISPEL_MAGIC);
-
-                DispelTimer = 12000;
-            } else DispelTimer -= diff;
-
-            if (SWPainTimer <= diff)
-            {
-                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 100, true))
-                    DoCast(target, SPELL_SW_PAIN_NORMAL);
-
-                SWPainTimer = 10000;
-            } else SWPainTimer -= diff;
-
-            DoMeleeAttackIfReady();
-        }
-    };
+private:
+    uint32 _timer = 0;
 };
 
-enum HealingPotion
+struct boss_priestess_delrissa : public BossAI
 {
-    SPELL_HEALING_POTION    = 15503
-};
-
-//all 8 possible lackey use this common
-struct boss_priestess_lackey_commonAI : public ScriptedAI
-{
-    boss_priestess_lackey_commonAI(Creature* creature) : ScriptedAI(creature)
+    boss_priestess_delrissa(Creature* creature) : BossAI(creature, DATA_DELRISSA)
     {
-        instance = creature->GetInstanceScript();
-        memset(&m_auiLackeyGUIDs, 0, sizeof(m_auiLackeyGUIDs));
-        AcquireGUIDs();
+        // four of the eight helpers, the same ones after a wipe
+        _helperEntries = HelperEntries;
+        while (_helperEntries.size() > MaxActiveHelpers)
+            _helperEntries.erase(_helperEntries.begin() + urand(0, _helperEntries.size() - 1));
     }
-
-    InstanceScript* instance;
-
-    ObjectGuid m_auiLackeyGUIDs[MAX_ACTIVE_LACKEY];
-    uint32 ResetThreatTimer;
-
-    bool UsedPotion;
 
     void Reset() override
     {
-        UsedPotion = false;
+        // no _Reset(), it would send the helpers away
+        events.Reset();
+        _playersKilled = 0;
+        _helpersKilled = 0;
 
-        // These guys does not follow normal threat system rules
-        // For later development, some alternative threat system should be made
-        // We do not know what this system is based upon, but one theory is class (healers=high threat, dps=medium, etc)
-        // We reset their threat frequently as an alternative until such a system exist
-        ResetThreatTimer = urand(5000, 20000);
+        if (!me->IsAlive() || instance->GetBossState(DATA_DELRISSA) == DONE)
+            return;
 
-        // in case she is not alive and Reset was for some reason called, respawn her (most likely party wipe after killing her)
-        if (Creature* pDelrissa = Unit::GetCreature(*me, instance ? instance->GetGuidData(DATA_DELRISSA) : ObjectGuid::Empty))
+        instance->SetBossState(DATA_DELRISSA, NOT_STARTED);
+        SummonHelpers();
+    }
+
+    void JustSummoned(Creature* summon) override
+    {
+        summons.Summon(summon);
+    }
+
+    // The fight is over when she and all four helpers are dead, whoever dies last. Nothing to loot before that.
+    void SummonedCreatureDies(Creature* /*summon*/, Unit* /*killer*/) override
+    {
+        if (_helpersKilled >= MaxActiveHelpers)
+            return;
+
+        ++_helpersKilled;
+        if (me->IsAlive())
+            Talk(SAY_HELPER_DIED + _helpersKilled - 1);
+        else if (_helpersKilled == MaxActiveHelpers)
         {
-            if (!pDelrissa->IsAlive())
-                pDelrissa->Respawn();
+            me->SetFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_LOOTABLE);
+            instance->SetBossState(DATA_DELRISSA, DONE);
         }
     }
 
-    void JustEngagedWith(Unit* who) override
+    void JustEngagedWith(Unit* /*who*/) override
     {
-        if (!who)
+        if (!_JustEngagedWith())
             return;
 
-        if (instance)
-        {
-            for (uint8 i = 0; i < MAX_ACTIVE_LACKEY; ++i)
-            {
-                if (Unit* pAdd = Unit::GetUnit(*me, m_auiLackeyGUIDs[i]))
-                {
-                    if (!pAdd->GetVictim() && pAdd != me)
-                    {
-                        who->SetInCombatWith(pAdd);
-                        pAdd->GetThreatManager().AddThreat(who, 0.0f);
-                    }
-                }
-            }
+        Talk(SAY_AGGRO);
+        summons.DoZoneInCombat();
 
-            if (Creature* pDelrissa = Unit::GetCreature(*me, instance->GetGuidData(DATA_DELRISSA)))
-            {
-                if (pDelrissa->IsAlive() && !pDelrissa->GetVictim())
-                {
-                    who->SetInCombatWith(pDelrissa);
-                    pDelrissa->GetThreatManager().AddThreat(who, 0.0f);
-                }
-            }
-        }
-    }
-
-    void JustDied(Unit* /*killer*/) override
-    {
-        if (!instance)
-            return;
-
-        Creature* pDelrissa = Unit::GetCreature(*me, instance->GetGuidData(DATA_DELRISSA));
-        uint32 uiLackeyDeathCount = instance->GetData(DATA_DELRISSA_DEATH_COUNT);
-
-        if (!pDelrissa)
-            return;
-
-        //should delrissa really yell if dead?
-        pDelrissa->AI()->Talk(LackeyDeath[uiLackeyDeathCount].id);
-
-        instance->SetData(DATA_DELRISSA_DEATH_COUNT, SPECIAL);
-
-        //increase local var, since we now may have four dead
-        ++uiLackeyDeathCount;
-
-        if (uiLackeyDeathCount == MAX_ACTIVE_LACKEY)
-        {
-            //time to make her lootable and complete event if she died before lackeys
-            if (!pDelrissa->IsAlive())
-            {
-                if (!pDelrissa->HasFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_LOOTABLE))
-                    pDelrissa->SetFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_LOOTABLE);
-
-                instance->SetData(DATA_DELRISSA_EVENT, DONE);
-            }
-        }
+        events.ScheduleEvent(EVENT_FLASH_HEAL, 15000);
+        events.ScheduleEvent(EVENT_RENEW, 10000);
+        events.ScheduleEvent(EVENT_POWER_WORD_SHIELD, 2000);
+        events.ScheduleEvent(EVENT_SHADOW_WORD_PAIN, 5000);
+        events.ScheduleEvent(EVENT_DISPEL_MAGIC, 7500);
+        events.ScheduleEvent(EVENT_CHECK_ROOM, 1000);
+        _medallion.Reset(4000);
     }
 
     void KilledUnit(Unit* victim) override
     {
-        if (!instance)
+        if (victim->GetTypeId() != TYPEID_PLAYER || SAY_PLAYER_KILLED + _playersKilled >= SAY_DEATH)
             return;
 
-        if (Creature* Delrissa = Unit::GetCreature(*me, instance->GetGuidData(DATA_DELRISSA)))
-            Delrissa->AI()->KilledUnit(victim);
+        Talk(SAY_PLAYER_KILLED + _playersKilled);
+        ++_playersKilled;
     }
 
-    void AcquireGUIDs()
+    void JustDied(Unit* /*killer*/) override
     {
-        if (!instance)
-            return;
+        // no _JustDied(), the helpers fight on
+        events.Reset();
+        Talk(SAY_DEATH);
 
-        if (Creature* Delrissa = (Unit::GetCreature(*me, instance->GetGuidData(DATA_DELRISSA))))
-        {
-            for (uint8 i = 0; i < MAX_ACTIVE_LACKEY; ++i)
-                m_auiLackeyGUIDs[i] = CAST_AI(boss_priestess_delrissa::boss_priestess_delrissaAI, Delrissa->AI())->m_auiLackeyGUID[i];
-        }
+        if (_helpersKilled >= MaxActiveHelpers)
+            instance->SetBossState(DATA_DELRISSA, DONE);
+        else
+            me->RemoveFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_LOOTABLE);
     }
 
     void UpdateAI(uint32 diff) override
     {
-        if (!UsedPotion && HealthBelowPct(25))
-        {
-            DoCast(me, SPELL_HEALING_POTION);
-            UsedPotion = true;
-        }
+        if (IsHeroic() && me->IsInCombat())
+            _medallion.Update(me, diff);
 
-        if (ResetThreatTimer <= diff)
-        {
-            DoResetThreat();
-            ResetThreatTimer = urand(5000, 20000);
-        } else ResetThreatTimer -= diff;
-    }
-};
-
-enum RogueSpells
-{
-    SPELL_KIDNEY_SHOT       = 27615,
-    SPELL_GOUGE             = 12540,
-    SPELL_KICK              = 27613,
-    SPELL_VANISH            = 44290,
-    SPELL_BACKSTAB          = 15657,
-    SPELL_EVISCERATE        = 27611
-};
-
-class boss_kagani_nightstrike : public CreatureScript
-{
-public:
-    boss_kagani_nightstrike() : CreatureScript("boss_kagani_nightstrike") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new boss_kagani_nightstrikeAI(creature);
+        BossAI::UpdateAI(diff);
     }
 
-    struct boss_kagani_nightstrikeAI : public boss_priestess_lackey_commonAI
+    void ExecuteEvent(uint32 eventId) override
     {
-        //Rogue
-        boss_kagani_nightstrikeAI(Creature* creature) : boss_priestess_lackey_commonAI(creature) { }
-
-        uint32 Gouge_Timer;
-        uint32 Kick_Timer;
-        uint32 Vanish_Timer;
-        uint32 Eviscerate_Timer;
-        uint32 Wait_Timer;
-        bool InVanish;
-
-        void Reset() override
+        switch (eventId)
         {
-            Gouge_Timer = 5500;
-            Kick_Timer = 7000;
-            Vanish_Timer = 2000;
-            Eviscerate_Timer = 6000;
-            Wait_Timer = 5000;
-            InVanish = false;
-            me->SetVisible(true);
-
-            boss_priestess_lackey_commonAI::Reset();
+            case EVENT_FLASH_HEAL:
+                if (Unit* target = DoSelectLowestHpFriendly(40.0f, 1000))
+                    DoCast(target, SPELL_FLASH_HEAL);
+                events.ScheduleEvent(EVENT_FLASH_HEAL, 15000);
+                break;
+            case EVENT_RENEW:
+                if (Unit* target = DoSelectLowestHpFriendly(40.0f, 1000))
+                    DoCast(target, DUNGEON_MODE<uint32>(SPELL_RENEW, SPELL_RENEW_H));
+                events.ScheduleEvent(EVENT_RENEW, 7000);
+                break;
+            case EVENT_POWER_WORD_SHIELD:
+            {
+                uint32 const shield = DUNGEON_MODE<uint32>(SPELL_POWER_WORD_SHIELD, SPELL_POWER_WORD_SHIELD_H);
+                std::list<Creature*> targets = DoFindFriendlyMissingBuff(40.0f, shield);
+                if (!targets.empty())
+                    DoCast(Trinity::Containers::SelectRandomContainerElement(targets), shield);
+                events.ScheduleEvent(EVENT_POWER_WORD_SHIELD, 10000);
+                break;
+            }
+            case EVENT_SHADOW_WORD_PAIN:
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 30.0f, true))
+                    DoCast(target, DUNGEON_MODE<uint32>(SPELL_SHADOW_WORD_PAIN, SPELL_SHADOW_WORD_PAIN_H));
+                events.ScheduleEvent(EVENT_SHADOW_WORD_PAIN, 10000);
+                break;
+            case EVENT_DISPEL_MAGIC:
+                if (Unit* target = SelectDispelTarget())
+                    DoCast(target, SPELL_DISPEL_MAGIC);
+                events.ScheduleEvent(EVENT_DISPEL_MAGIC, 12000);
+                break;
+            case EVENT_CHECK_ROOM:
+                if (me->GetDistance(me->GetHomePosition()) >= 75.0f)
+                    EnterEvadeMode(EVADE_REASON_OTHER);
+                else
+                    events.ScheduleEvent(EVENT_CHECK_ROOM, 1000);
+                break;
+            default:
+                break;
         }
+    }
 
-        void UpdateAI(uint32 diff) override
+private:
+    // Helpers that are still alive walk home, the dead ones are replaced
+    void SummonHelpers()
+    {
+        for (uint8 i = 0; i < MaxActiveHelpers; ++i)
         {
-            if (!UpdateVictim())
-                return;
-
-            boss_priestess_lackey_commonAI::UpdateAI(diff);
-
-            if (Vanish_Timer <= diff)
+            if (Creature* helper = ObjectAccessor::GetCreature(*me, _helperGUIDs[i]))
             {
-                DoCast(me, SPELL_VANISH);
-
-                Unit* unit = SelectTarget(SELECT_TARGET_RANDOM, 0);
-
-                DoResetThreat();
-
-                if (unit)
-                    me->GetThreatManager().AddThreat(unit, 1000.0f);
-
-                InVanish = true;
-                Vanish_Timer = 30000;
-                Wait_Timer = 10000;
-            } else Vanish_Timer -= diff;
-
-            if (InVanish)
-            {
-                if (Wait_Timer <= diff)
+                if (helper->IsAlive())
                 {
-                    DoCastVictim(SPELL_BACKSTAB, true);
-                    DoCastVictim(SPELL_KIDNEY_SHOT, true);
-                    me->SetVisible(true);       // ...? Hacklike
-                    InVanish = false;
-                } else Wait_Timer -= diff;
+                    if (helper->IsInCombat())
+                        helper->AI()->EnterEvadeMode(EVADE_REASON_OTHER);
+                    continue;
+                }
+
+                summons.Despawn(helper);
+                helper->DespawnOrUnsummon();
             }
 
-            if (Gouge_Timer <= diff)
-            {
-                DoCastVictim(SPELL_GOUGE);
-                Gouge_Timer = 5500;
-            } else Gouge_Timer -= diff;
-
-            if (Kick_Timer <= diff)
-            {
-                DoCastVictim(SPELL_KICK);
-                Kick_Timer = 7000;
-            } else Kick_Timer -= diff;
-
-            if (Eviscerate_Timer <= diff)
-            {
-                DoCastVictim(SPELL_EVISCERATE);
-                Eviscerate_Timer = 4000;
-            } else Eviscerate_Timer -= diff;
-
-            if (!InVanish)
-                DoMeleeAttackIfReady();
+            if (Creature* helper = me->SummonCreature(_helperEntries[i], HelperPositions[i], TEMPSUMMON_CORPSE_TIMED_DESPAWN, 300000ms))
+                _helperGUIDs[i] = helper->GetGUID();
         }
-    };
-};
-
-enum WarlockSpells
-{
-    SPELL_IMMOLATE              = 44267,
-    SPELL_SHADOW_BOLT           = 12471,
-    SPELL_SEED_OF_CORRUPTION    = 44141,
-    SPELL_CURSE_OF_AGONY        = 14875,
-    SPELL_FEAR                  = 38595,
-    SPELL_IMP_FIREBALL          = 44164,
-    SPELL_SUMMON_IMP            = 44163
-};
-
-class boss_ellris_duskhallow : public CreatureScript
-{
-public:
-    boss_ellris_duskhallow() : CreatureScript("boss_ellris_duskhallow") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new boss_ellris_duskhallowAI(creature);
     }
 
-    struct boss_ellris_duskhallowAI : public boss_priestess_lackey_commonAI
+    Unit* SelectDispelTarget()
     {
-        //Warlock
-        boss_ellris_duskhallowAI(Creature* creature) : boss_priestess_lackey_commonAI(creature) { }
-
-        uint32 Immolate_Timer;
-        uint32 Shadow_Bolt_Timer;
-        uint32 Seed_of_Corruption_Timer;
-        uint32 Curse_of_Agony_Timer;
-        uint32 Fear_Timer;
-
-        void Reset() override
+        switch (urand(0, 2))
         {
-            Immolate_Timer = 6000;
-            Shadow_Bolt_Timer = 3000;
-            Seed_of_Corruption_Timer = 2000;
-            Curse_of_Agony_Timer = 1000;
-            Fear_Timer = 10000;
-
-            boss_priestess_lackey_commonAI::Reset();
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            DoCast(me, SPELL_SUMMON_IMP);
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            boss_priestess_lackey_commonAI::UpdateAI(diff);
-
-            if (Immolate_Timer <= diff)
+            case 0:
+                return SelectTarget(SELECT_TARGET_RANDOM, 0, 30.0f, true);
+            case 1:
+                return me;
+            default:
             {
-                DoCastVictim(SPELL_IMMOLATE);
-                Immolate_Timer = 6000;
-            } else Immolate_Timer -= diff;
-
-            if (Shadow_Bolt_Timer <= diff)
-            {
-                DoCastVictim(SPELL_SHADOW_BOLT);
-                Shadow_Bolt_Timer = 5000;
-            } else Shadow_Bolt_Timer -= diff;
-
-            if (Seed_of_Corruption_Timer <= diff)
-            {
-                if (Unit* unit = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                    DoCast(unit, SPELL_SEED_OF_CORRUPTION);
-
-                Seed_of_Corruption_Timer = 10000;
-            } else Seed_of_Corruption_Timer -= diff;
-
-            if (Curse_of_Agony_Timer <= diff)
-            {
-                if (Unit* unit = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                    DoCast(unit, SPELL_CURSE_OF_AGONY);
-
-                Curse_of_Agony_Timer = 13000;
-            } else Curse_of_Agony_Timer -= diff;
-
-            if (Fear_Timer <= diff)
-            {
-                if (Unit* unit = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                    DoCast(unit, SPELL_FEAR);
-
-                Fear_Timer = 10000;
-            } else Fear_Timer -= diff;
-
-            DoMeleeAttackIfReady();
-        }
-    };
-};
-
-enum KickDown
-{
-    SPELL_KNOCKDOWN     = 11428,
-    SPELL_SNAP_KICK     = 46182
-};
-
-class boss_eramas_brightblaze : public CreatureScript
-{
-public:
-    boss_eramas_brightblaze() : CreatureScript("boss_eramas_brightblaze") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new boss_eramas_brightblazeAI(creature);
-    }
-
-    struct boss_eramas_brightblazeAI : public boss_priestess_lackey_commonAI
-    {
-        //Monk
-        boss_eramas_brightblazeAI(Creature* creature) : boss_priestess_lackey_commonAI(creature) { }
-
-        uint32 Knockdown_Timer;
-        uint32 Snap_Kick_Timer;
-
-        void Reset() override
-        {
-            Knockdown_Timer = 6000;
-            Snap_Kick_Timer = 4500;
-
-            boss_priestess_lackey_commonAI::Reset();
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            boss_priestess_lackey_commonAI::UpdateAI(diff);
-
-            if (Knockdown_Timer <= diff)
-            {
-                DoCastVictim(SPELL_KNOCKDOWN);
-                Knockdown_Timer = 6000;
-            } else Knockdown_Timer -= diff;
-
-            if (Snap_Kick_Timer <= diff)
-            {
-                DoCastVictim(SPELL_SNAP_KICK);
-                Snap_Kick_Timer  = 4500;
-            } else Snap_Kick_Timer -= diff;
-
-            DoMeleeAttackIfReady();
-        }
-    };
-};
-
-enum MageSpells
-{
-    SPELL_POLYMORPH         = 13323,
-    SPELL_ICE_BLOCK         = 27619,
-    SPELL_BLIZZARD          = 44178,
-    SPELL_ICE_LANCE         = 46194,
-    SPELL_CONE_OF_COLD      = 38384,
-    SPELL_FROSTBOLT         = 15043,
-    SPELL_BLINK             = 14514
-};
-
-class boss_yazzai : public CreatureScript
-{
-public:
-    boss_yazzai() : CreatureScript("boss_yazzai") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new boss_yazzaiAI(creature);
-    }
-
-    struct boss_yazzaiAI : public boss_priestess_lackey_commonAI
-    {
-        //Mage
-        boss_yazzaiAI(Creature* creature) : boss_priestess_lackey_commonAI(creature) { }
-
-        bool HasIceBlocked;
-
-        uint32 Polymorph_Timer;
-        uint32 Ice_Block_Timer;
-        uint32 Wait_Timer;
-        uint32 Blizzard_Timer;
-        uint32 Ice_Lance_Timer;
-        uint32 Cone_of_Cold_Timer;
-        uint32 Frostbolt_Timer;
-        uint32 Blink_Timer;
-
-        void Reset() override
-        {
-            HasIceBlocked = false;
-
-            Polymorph_Timer = 1000;
-            Ice_Block_Timer = 20000;
-            Wait_Timer = 10000;
-            Blizzard_Timer = 8000;
-            Ice_Lance_Timer = 12000;
-            Cone_of_Cold_Timer = 10000;
-            Frostbolt_Timer = 3000;
-            Blink_Timer = 8000;
-
-            boss_priestess_lackey_commonAI::Reset();
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            boss_priestess_lackey_commonAI::UpdateAI(diff);
-
-            if (Polymorph_Timer <= diff)
-            {
-                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                {
-                    DoCast(target, SPELL_POLYMORPH);
-                    Polymorph_Timer = 20000;
-                }
-            } else Polymorph_Timer -= diff;
-
-            if (HealthBelowPct(35) && !HasIceBlocked)
-            {
-                DoCast(me, SPELL_ICE_BLOCK);
-                HasIceBlocked = true;
+                Creature* helper = ObjectAccessor::GetCreature(*me, _helperGUIDs[urand(0, MaxActiveHelpers - 1)]);
+                return helper && helper->IsAlive() ? helper : nullptr;
             }
-
-            if (Blizzard_Timer <= diff)
-            {
-                if (Unit* unit = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                    DoCast(unit, SPELL_BLIZZARD);
-
-                Blizzard_Timer = 8000;
-            } else Blizzard_Timer -= diff;
-
-            if (Ice_Lance_Timer <= diff)
-            {
-                DoCastVictim(SPELL_ICE_LANCE);
-                Ice_Lance_Timer = 12000;
-            } else Ice_Lance_Timer -= diff;
-
-            if (Cone_of_Cold_Timer <= diff)
-            {
-                DoCastVictim(SPELL_CONE_OF_COLD);
-                Cone_of_Cold_Timer = 10000;
-            } else Cone_of_Cold_Timer -= diff;
-
-            if (Frostbolt_Timer <= diff)
-            {
-                DoCastVictim(SPELL_FROSTBOLT);
-                Frostbolt_Timer = 8000;
-            } else Frostbolt_Timer -= diff;
-
-            if (Blink_Timer <= diff)
-            {
-                bool InMeleeRange = false;
-                auto t_list = me->GetThreatManager().GetUnsortedThreatList();
-                for (ThreatReference const* ref : t_list)
-                {
-                    if (Unit* target = Unit::GetUnit(*me, ref->GetVictim()->GetGUID()))
-                    {
-                        //if in melee range
-                        if (target->IsWithinDistInMap(me, 5))
-                        {
-                            InMeleeRange = true;
-                            break;
-                        }
-                    }
-                }
-
-                //if anybody is in melee range than escape by blink
-                if (InMeleeRange)
-                    DoCast(me, SPELL_BLINK);
-
-                Blink_Timer = 8000;
-            } else Blink_Timer -= diff;
-
-            DoMeleeAttackIfReady();
         }
-    };
-};
-
-enum WarriorSpells
-{
-    SPELL_INTERCEPT_STUN        = 27577,
-    SPELL_DISARM                = 27581,
-    SPELL_PIERCING_HOWL         = 23600,
-    SPELL_FRIGHTENING_SHOUT     = 19134,
-    SPELL_HAMSTRING             = 27584,
-    SPELL_BATTLE_SHOUT          = 27578,
-    SPELL_MORTAL_STRIKE         = 44268
-};
-
-class boss_warlord_salaris : public CreatureScript
-{
-public:
-    boss_warlord_salaris() : CreatureScript("boss_warlord_salaris") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new boss_warlord_salarisAI(creature);
     }
 
-    struct boss_warlord_salarisAI : public boss_priestess_lackey_commonAI
-    {
-        //Warrior
-        boss_warlord_salarisAI(Creature* creature) : boss_priestess_lackey_commonAI(creature) { }
-
-        uint32 Intercept_Stun_Timer;
-        uint32 Disarm_Timer;
-        uint32 Piercing_Howl_Timer;
-        uint32 Frightening_Shout_Timer;
-        uint32 Hamstring_Timer;
-        uint32 Mortal_Strike_Timer;
-
-        void Reset() override
-        {
-            Intercept_Stun_Timer = 500;
-            Disarm_Timer = 6000;
-            Piercing_Howl_Timer = 10000;
-            Frightening_Shout_Timer = 18000;
-            Hamstring_Timer = 4500;
-            Mortal_Strike_Timer = 8000;
-
-            boss_priestess_lackey_commonAI::Reset();
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            DoCast(me, SPELL_BATTLE_SHOUT);
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            boss_priestess_lackey_commonAI::UpdateAI(diff);
-
-            if (Intercept_Stun_Timer <= diff)
-            {
-                bool InMeleeRange = false;
-                auto t_list = me->GetThreatManager().GetUnsortedThreatList();
-                for (ThreatReference const* ref : t_list)
-                {
-                    if (Unit* target = Unit::GetUnit(*me, ref->GetVictim()->GetGUID()))
-                    {
-                        //if in melee range
-                        if (target->IsWithinDistInMap(me, ATTACK_DISTANCE))
-                        {
-                            InMeleeRange = true;
-                            break;
-                        }
-                    }
-                }
-
-                //if nobody is in melee range than try to use Intercept
-                if (!InMeleeRange)
-                {
-                    if (Unit* unit = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                        DoCast(unit, SPELL_INTERCEPT_STUN);
-                }
-
-                Intercept_Stun_Timer = 10000;
-            } else Intercept_Stun_Timer -= diff;
-
-            if (Disarm_Timer <= diff)
-            {
-                DoCastVictim(SPELL_DISARM);
-                Disarm_Timer = 6000;
-            } else Disarm_Timer -= diff;
-
-            if (Hamstring_Timer <= diff)
-            {
-                DoCastVictim(SPELL_HAMSTRING);
-                Hamstring_Timer = 4500;
-            } else Hamstring_Timer -= diff;
-
-            if (Mortal_Strike_Timer <= diff)
-            {
-                DoCastVictim(SPELL_MORTAL_STRIKE);
-                Mortal_Strike_Timer = 4500;
-            } else Mortal_Strike_Timer -= diff;
-
-            if (Piercing_Howl_Timer <= diff)
-            {
-                DoCastVictim(SPELL_PIERCING_HOWL);
-                Piercing_Howl_Timer = 10000;
-            } else Piercing_Howl_Timer -= diff;
-
-            if (Frightening_Shout_Timer <= diff)
-            {
-                DoCastVictim(SPELL_FRIGHTENING_SHOUT);
-                Frightening_Shout_Timer = 18000;
-            } else Frightening_Shout_Timer -= diff;
-
-            DoMeleeAttackIfReady();
-        }
-    };
+    std::vector<uint32> _helperEntries;
+    ObjectGuid _helperGUIDs[MaxActiveHelpers];
+    MedallionTimer _medallion;
+    uint8 _playersKilled = 0;
+    uint8 _helpersKilled = 0;
 };
 
-enum HunterSpells
+enum HelperShared
 {
-    SPELL_AIMED_SHOT            = 44271,
-    SPELL_SHOOT                 = 15620,
-    SPELL_CONCUSSIVE_SHOT       = 27634,
-    SPELL_MULTI_SHOT            = 31942,
-    SPELL_WING_CLIP             = 44286,
-    SPELL_FREEZING_TRAP         = 44136,
+    SPELL_HEALING_POTION            = 15503,
 
-    NPC_SLIVER                  = 24552
+    EVENT_HEALING_POTION            = 100,
+    EVENT_RECALCULATE_THREAT        = 101
 };
 
-class boss_garaxxas : public CreatureScript
+enum HelperType
 {
-public:
-    boss_garaxxas() : CreatureScript("boss_garaxxas") { }
+    HELPER_MELEE,
+    HELPER_RANGED
+};
 
-    CreatureAI* GetAI(Creature* creature) const override
+// They fight like players do: they pick their target themselves, tanks can't hold them.
+struct boss_priestess_lackey_commonAI : public ScriptedAI
+{
+    boss_priestess_lackey_commonAI(Creature* creature, HelperType type) : ScriptedAI(creature),
+        instance(creature->GetInstanceScript()), summons(creature), _type(type) { }
+
+    void Reset() override
     {
-        return new boss_garaxxasAI(creature);
+        events.Reset();
+        summons.DespawnAll();
     }
 
-    struct boss_garaxxasAI : public boss_priestess_lackey_commonAI
+    void JustSummoned(Creature* summon) override
     {
-        //Hunter
-        boss_garaxxasAI(Creature* creature) : boss_priestess_lackey_commonAI(creature)
+        summons.Summon(summon);
+        if (me->IsInCombat())
+            DoZoneInCombat(summon);
+    }
+
+    void SummonedCreatureDespawn(Creature* summon) override
+    {
+        summons.Despawn(summon);
+    }
+
+    // The last helpers win after Delrissa's death: she comes back, and with her the other helpers
+    void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
+    {
+        if (me->IsAlive() && instance->GetBossState(DATA_DELRISSA) != DONE)
+            if (Creature* delrissa = GetDelrissa())
+                if (!delrissa->IsAlive())
+                    delrissa->Respawn();
+
+        ScriptedAI::EnterEvadeMode(why);
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        if (Creature* delrissa = GetDelrissa())
+            if (delrissa->IsAlive() && !delrissa->IsInCombat())
+                delrissa->AI()->AttackStart(who);
+
+        events.ScheduleEvent(EVENT_HEALING_POTION, 5000);
+        events.ScheduleEvent(EVENT_RECALCULATE_THREAT, urand(8000, 10000));
+        _medallion.Reset(2000);
+
+        ScheduleAbilities();
+        RecalculateThreat();
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        events.Reset();
+        summons.DespawnAll();
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (Creature* delrissa = GetDelrissa())
+            if (delrissa->IsAlive())
+                delrissa->AI()->KilledUnit(victim);
+    }
+
+    void AttackStart(Unit* victim) override
+    {
+        if (victim && me->Attack(victim, true))
+            me->GetMotionMaster()->MoveChase(victim, _type == HELPER_MELEE ? 0.0f : 20.0f);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        if (IsHeroic())
+            _medallion.Update(me, diff);
+
+        events.Update(diff);
+
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        while (uint32 eventId = events.ExecuteEvent())
         {
-            m_uiPetGUID = ObjectGuid::Empty;
-        }
-
-        ObjectGuid m_uiPetGUID;
-
-        uint32 Aimed_Shot_Timer;
-        uint32 Shoot_Timer;
-        uint32 Concussive_Shot_Timer;
-        uint32 Multi_Shot_Timer;
-        uint32 Wing_Clip_Timer;
-        uint32 Freezing_Trap_Timer;
-
-        void Reset() override
-        {
-            Aimed_Shot_Timer = 6000;
-            Shoot_Timer = 2500;
-            Concussive_Shot_Timer = 8000;
-            Multi_Shot_Timer = 10000;
-            Wing_Clip_Timer = 4000;
-            Freezing_Trap_Timer = 15000;
-
-            Unit* pPet = Unit::GetUnit(*me, m_uiPetGUID);
-            if (!pPet)
-                me->SummonCreature(NPC_SLIVER, 0.0f, 0.0f, 0.0f, 0.0f, TEMPSUMMON_CORPSE_DESPAWN, 0ms);
-
-            boss_priestess_lackey_commonAI::Reset();
-        }
-
-        void JustSummoned(Creature* summoned) override
-        {
-            m_uiPetGUID = summoned->GetGUID();
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            boss_priestess_lackey_commonAI::UpdateAI(diff);
-
-            if (me->IsWithinDistInMap(me->GetVictim(), ATTACK_DISTANCE))
+            switch (eventId)
             {
-                if (Wing_Clip_Timer <= diff)
-                {
-                    DoCastVictim(SPELL_WING_CLIP);
-                    Wing_Clip_Timer = 4000;
-                } else Wing_Clip_Timer -= diff;
-
-                if (Freezing_Trap_Timer <= diff)
-                {
-                    //attempt find go summoned from spell (casted by me)
-                    GameObject* go = me->GetGameObject(SPELL_FREEZING_TRAP);
-
-                    //if we have a go, we need to wait (only one trap at a time)
-                    if (go)
-                        Freezing_Trap_Timer = 2500;
+                case EVENT_HEALING_POTION:
+                    if (me->HealthBelowPct(25))
+                        DoCast(me, SPELL_HEALING_POTION, true);
                     else
-                    {
-                        //if go does not exist, then we can cast
-                        DoCastVictim(SPELL_FREEZING_TRAP);
-                        Freezing_Trap_Timer = 15000;
-                    }
-                } else Freezing_Trap_Timer -= diff;
-
-                DoMeleeAttackIfReady();
+                        events.ScheduleEvent(EVENT_HEALING_POTION, 1000);
+                    break;
+                case EVENT_RECALCULATE_THREAT:
+                    RecalculateThreat();
+                    events.ScheduleEvent(EVENT_RECALCULATE_THREAT, urand(8000, 10000));
+                    break;
+                default:
+                    ExecuteEvent(eventId);
+                    break;
             }
-            else
-            {
-                if (Concussive_Shot_Timer <= diff)
-                {
-                    DoCastVictim(SPELL_CONCUSSIVE_SHOT);
-                    Concussive_Shot_Timer = 8000;
-                } else Concussive_Shot_Timer -= diff;
 
-                if (Multi_Shot_Timer <= diff)
-                {
-                    DoCastVictim(SPELL_MULTI_SHOT);
-                    Multi_Shot_Timer = 10000;
-                } else Multi_Shot_Timer -= diff;
-
-                if (Aimed_Shot_Timer <= diff)
-                {
-                    DoCastVictim(SPELL_AIMED_SHOT);
-                    Aimed_Shot_Timer = 6000;
-                } else Aimed_Shot_Timer -= diff;
-
-                if (Shoot_Timer <= diff)
-                {
-                    DoCastVictim(SPELL_SHOOT);
-                    Shoot_Timer = 2500;
-                } else Shoot_Timer -= diff;
-            }
+            if (me->HasUnitState(UNIT_STATE_CASTING))
+                return;
         }
-    };
-};
 
-class boss_apoko : public CreatureScript
-{
-public:
-    boss_apoko() : CreatureScript("boss_apoko") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new boss_apokoAI(creature);
+        DoMeleeAttackIfReady();
     }
 
-    struct boss_apokoAI : public boss_priestess_lackey_commonAI
+protected:
+    virtual void ScheduleAbilities() = 0;
+    virtual void ExecuteEvent(uint32 eventId) = 0;
+
+    void CastRandom(uint32 spellId, float range = 0.0f)
     {
-        //Shaman
-        boss_apokoAI(Creature* creature) : boss_priestess_lackey_commonAI(creature) { }
-
-        uint32 Totem_Timer;
-        uint8  Totem_Amount;
-        uint32 War_Stomp_Timer;
-        uint32 Purge_Timer;
-        uint32 Healing_Wave_Timer;
-        uint32 Frost_Shock_Timer;
-
-        void Reset() override
-        {
-            Totem_Timer = 2000;
-            Totem_Amount = 1;
-            War_Stomp_Timer = 10000;
-            Purge_Timer = 8000;
-            Healing_Wave_Timer = 5000;
-            Frost_Shock_Timer = 7000;
-
-            boss_priestess_lackey_commonAI::Reset();
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (!UpdateVictim())
-                return;
-
-            boss_priestess_lackey_commonAI::UpdateAI(diff);
-
-            if (Totem_Timer <= diff)
-            {
-                DoCast(me, RAND(SPELL_WINDFURY_TOTEM, SPELL_FIRE_NOVA_TOTEM, SPELL_EARTHBIND_TOTEM));
-                ++Totem_Amount;
-                Totem_Timer = Totem_Amount*2000;
-            } else Totem_Timer -= diff;
-
-            if (War_Stomp_Timer <= diff)
-            {
-                DoCast(me, SPELL_WAR_STOMP);
-                War_Stomp_Timer = 10000;
-            } else War_Stomp_Timer -= diff;
-
-            if (Purge_Timer <= diff)
-            {
-                if (Unit* unit = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                    DoCast(unit, SPELL_PURGE);
-
-                Purge_Timer = 15000;
-            } else Purge_Timer -= diff;
-
-            if (Frost_Shock_Timer <= diff)
-            {
-                DoCastVictim(SPELL_FROST_SHOCK);
-                Frost_Shock_Timer = 7000;
-            } else Frost_Shock_Timer -= diff;
-
-            if (Healing_Wave_Timer <= diff)
-            {
-                // std::vector<Add*>::const_iterator itr = Group.begin() + rand()%Group.size();
-                // uint64 guid = (*itr)->guid;
-                // if (guid)
-                // {
-                //   Unit* pAdd = Unit::GetUnit(*me, (*itr)->guid);
-                //   if (pAdd && pAdd->IsAlive())
-                //   {
-                DoCast(me, SPELL_LESSER_HEALING_WAVE);
-                Healing_Wave_Timer = 5000;
-                //    }
-                // }
-            } else Healing_Wave_Timer -= diff;
-
-            DoMeleeAttackIfReady();
-        }
-    };
-};
-
-enum EngineerSpells
-{
-    SPELL_GOBLIN_DRAGON_GUN     = 44272,
-    SPELL_ROCKET_LAUNCH         = 44137,
-    SPELL_RECOMBOBULATE         = 44274,
-    SPELL_HIGH_EXPLOSIVE_SHEEP  = 44276,
-    SPELL_FEL_IRON_BOMB         = 46024,
-    SPELL_SHEEP_EXPLOSION       = 44279
-};
-
-class boss_zelfan : public CreatureScript
-{
-public:
-    boss_zelfan() : CreatureScript("boss_zelfan") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new boss_zelfanAI(creature);
+        if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, range, true))
+            DoCast(target, spellId);
     }
 
-    struct boss_zelfanAI : public boss_priestess_lackey_commonAI
+    InstanceScript* const instance;
+    EventMap events;
+    SummonList summons;
+
+private:
+    Creature* GetDelrissa() const
     {
-        //Engineer
-        boss_zelfanAI(Creature* creature) : boss_priestess_lackey_commonAI(creature) { }
+        return ObjectAccessor::GetCreature(*me, instance->GetGuidData(DATA_DELRISSA));
+    }
 
-        uint32 Goblin_Dragon_Gun_Timer;
-        uint32 Rocket_Launch_Timer;
-        uint32 Recombobulate_Timer;
-        uint32 High_Explosive_Sheep_Timer;
-        uint32 Fel_Iron_Bomb_Timer;
+    // Close, wounded and lightly armored players first
+    float GetThreatMod(Unit* target) const
+    {
+        bool const melee = _type == HELPER_MELEE;
+        float const distance = std::max(me->GetDistance2d(target) - (melee ? 5.0f : 25.0f), 0.0f);
+        float const distanceFactor = melee ? 15.0f : 25.0f;
+        float const modDistance = distanceFactor / (distanceFactor + distance);
+        uint32 const health = target->GetHealth();
+        float const modHealth = health > 20000 ? 2.0f : (40000 - health) / 10000.0f;
+        float const modArmor = melee ? me->CalcArmorReducedDamage(target, 10000, nullptr) / 10000.0f : 1.0f;
+        return modDistance * modHealth * modArmor;
+    }
 
-        void Reset() override
+    void RecalculateThreat()
+    {
+        std::vector<Unit*> players;
+        for (ThreatReference const* ref : me->GetThreatManager().GetUnsortedThreatList())
+            if (Unit* target = ref->GetVictim())
+                if (target->GetTypeId() == TYPEID_PLAYER)
+                    players.push_back(target);
+
+        for (Unit* player : players)
         {
-            Goblin_Dragon_Gun_Timer = 20000;
-            Rocket_Launch_Timer = 7000;
-            Recombobulate_Timer = 4000;
-            High_Explosive_Sheep_Timer = 10000;
-            Fel_Iron_Bomb_Timer = 15000;
-
-            boss_priestess_lackey_commonAI::Reset();
+            me->GetThreatManager().ResetThreat(player);
+            me->GetThreatManager().AddThreat(player, 10000000.0f * GetThreatMod(player), nullptr, true, true);
         }
+    }
 
-        void UpdateAI(uint32 diff) override
+    HelperType const _type;
+    MedallionTimer _medallion;
+};
+
+enum RogueEnum
+{
+    SPELL_KIDNEY_SHOT               = 27615,
+    SPELL_VANISH                    = 44290,
+    SPELL_VANISH_STEALTH            = 11327, // the stealth that 44290 triggered is not in 5.4.8
+    SPELL_GOUGE                     = 12540,
+    SPELL_KICK                      = 27613,
+    SPELL_BACKSTAB                  = 15657,
+    SPELL_BACKSTAB_H                = 15582,
+    SPELL_EVISCERATE                = 27611,
+    SPELL_EVISCERATE_H              = 46189,
+
+    EVENT_GOUGE                     = 1,
+    EVENT_EVISCERATE                = 2,
+    EVENT_VANISH                    = 3,
+    EVENT_KICK                      = 4,
+    EVENT_BACKSTAB                  = 5
+};
+
+struct boss_kagani_nightstrike : public boss_priestess_lackey_commonAI
+{
+    boss_kagani_nightstrike(Creature* creature) : boss_priestess_lackey_commonAI(creature, HELPER_MELEE) { }
+
+    void ScheduleAbilities() override
+    {
+        events.ScheduleEvent(EVENT_GOUGE, 5500);
+        events.ScheduleEvent(EVENT_EVISCERATE, 6000);
+        events.ScheduleEvent(EVENT_VANISH, 1000);
+        events.ScheduleEvent(EVENT_KICK, 9000);
+        events.ScheduleEvent(EVENT_BACKSTAB, 9000);
+    }
+
+    void MovementInform(uint32 type, uint32 /*id*/) override
+    {
+        if (type == CHASE_MOTION_TYPE && me->HasAura(SPELL_VANISH_STEALTH) && me->GetVictim())
         {
-            if (!UpdateVictim())
-                return;
+            me->RemoveAurasDueToSpell(SPELL_VANISH_STEALTH);
+            DoCastVictim(SPELL_KIDNEY_SHOT);
+        }
+    }
 
-            boss_priestess_lackey_commonAI::UpdateAI(diff);
-
-            if (Goblin_Dragon_Gun_Timer <= diff)
-            {
-                DoCastVictim(SPELL_GOBLIN_DRAGON_GUN);
-                Goblin_Dragon_Gun_Timer = 10000;
-            } else Goblin_Dragon_Gun_Timer -= diff;
-
-            if (Rocket_Launch_Timer <= diff)
-            {
-                DoCastVictim(SPELL_ROCKET_LAUNCH);
-                Rocket_Launch_Timer = 9000;
-            } else Rocket_Launch_Timer -= diff;
-
-            if (Fel_Iron_Bomb_Timer <= diff)
-            {
-                DoCastVictim(SPELL_FEL_IRON_BOMB);
-                Fel_Iron_Bomb_Timer = 15000;
-            } else Fel_Iron_Bomb_Timer -= diff;
-
-            if (Recombobulate_Timer <= diff)
-            {
-                for (uint8 i = 0; i < MAX_ACTIVE_LACKEY; ++i)
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_GOUGE:
+                DoCastVictim(SPELL_GOUGE);
+                events.ScheduleEvent(EVENT_GOUGE, 15000);
+                break;
+            case EVENT_EVISCERATE:
+                DoCastVictim(DUNGEON_MODE<uint32>(SPELL_EVISCERATE, SPELL_EVISCERATE_H));
+                events.ScheduleEvent(EVENT_EVISCERATE, 10000);
+                break;
+            case EVENT_VANISH:
+                DoCast(me, SPELL_VANISH);
+                DoCast(me, SPELL_VANISH_STEALTH, true);
+                DoResetThreat();
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
+                    me->GetThreatManager().AddThreat(target, 1000.0f, nullptr, true, true);
+                events.ScheduleEvent(EVENT_VANISH, 30000);
+                break;
+            case EVENT_KICK:
+                if (me->GetVictim() && me->GetVictim()->HasUnitState(UNIT_STATE_CASTING))
                 {
-                    if (Unit* pAdd = Unit::GetUnit(*me, m_auiLackeyGUIDs[i]))
-                    {
-                        if (pAdd->IsPolymorphed())
-                        {
-                            DoCast(pAdd, SPELL_RECOMBOBULATE);
-                            break;
-                        }
-                    }
+                    DoCastVictim(SPELL_KICK);
+                    events.ScheduleEvent(EVENT_KICK, 15000);
                 }
-                Recombobulate_Timer = 2000;
-            } else Recombobulate_Timer -= diff;
-
-            if (High_Explosive_Sheep_Timer <= diff)
-            {
-                DoCast(me, SPELL_HIGH_EXPLOSIVE_SHEEP);
-                High_Explosive_Sheep_Timer = 65000;
-            } else High_Explosive_Sheep_Timer -= diff;
-
-            DoMeleeAttackIfReady();
+                else
+                    events.ScheduleEvent(EVENT_KICK, 1000);
+                break;
+            case EVENT_BACKSTAB:
+                if (me->GetVictim() && !me->GetVictim()->HasInArc(static_cast<float>(M_PI), me))
+                {
+                    DoCastVictim(DUNGEON_MODE<uint32>(SPELL_BACKSTAB, SPELL_BACKSTAB_H));
+                    events.ScheduleEvent(EVENT_BACKSTAB, 5000);
+                }
+                else
+                    events.ScheduleEvent(EVENT_BACKSTAB, 1000);
+                break;
+            default:
+                break;
         }
-    };
+    }
 };
 
-/*
-class npc_high_explosive_sheep : public CreatureScript
+enum WarlockEnum
 {
-public:
-    npc_high_explosive_sheep() : CreatureScript("npc_high_explosive_sheep") { }
+    SPELL_IMMOLATE                  = 44267,
+    SPELL_IMMOLATE_H                = 46191,
+    SPELL_SHADOW_BOLT               = 12471,
+    SPELL_SHADOW_BOLT_H             = 15232,
+    SPELL_CURSE_OF_AGONY            = 14875,
+    SPELL_CURSE_OF_AGONY_H          = 46190,
+    SPELL_SEED_OF_CORRUPTION        = 44141,
+    SPELL_FEAR                      = 38595,
+    SPELL_SUMMON_IMP                = 44163, // Fizzle
 
-    //CreatureAI* GetAI(Creature* creature) const override
-    //{
-    //    return new npc_high_explosive_sheepAI(creature);
-    //};
+    EVENT_IMMOLATE                  = 1,
+    EVENT_SHADOW_BOLT               = 2,
+    EVENT_SEED_OF_CORRUPTION        = 3,
+    EVENT_CURSE_OF_AGONY            = 4,
+    EVENT_FEAR                      = 5
 };
-*/
+
+struct boss_ellris_duskhallow : public boss_priestess_lackey_commonAI
+{
+    boss_ellris_duskhallow(Creature* creature) : boss_priestess_lackey_commonAI(creature, HELPER_RANGED) { }
+
+    void ScheduleAbilities() override
+    {
+        DoCastAOE(SPELL_SUMMON_IMP, true); // not castable in combat, takes 5 seconds
+        events.ScheduleEvent(EVENT_IMMOLATE, 3000);
+        events.ScheduleEvent(EVENT_SHADOW_BOLT, 1000);
+        events.ScheduleEvent(EVENT_SEED_OF_CORRUPTION, 10000);
+        events.ScheduleEvent(EVENT_CURSE_OF_AGONY, 6000);
+        events.ScheduleEvent(EVENT_FEAR, 15000);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_IMMOLATE:
+                CastRandom(DUNGEON_MODE<uint32>(SPELL_IMMOLATE, SPELL_IMMOLATE_H), 20.0f);
+                events.ScheduleEvent(EVENT_IMMOLATE, 12000);
+                break;
+            case EVENT_SHADOW_BOLT:
+                DoCastVictim(DUNGEON_MODE<uint32>(SPELL_SHADOW_BOLT, SPELL_SHADOW_BOLT_H));
+                events.ScheduleEvent(EVENT_SHADOW_BOLT, 5000);
+                break;
+            case EVENT_SEED_OF_CORRUPTION:
+                CastRandom(SPELL_SEED_OF_CORRUPTION, 30.0f);
+                events.ScheduleEvent(EVENT_SEED_OF_CORRUPTION, 18000);
+                break;
+            case EVENT_CURSE_OF_AGONY:
+                CastRandom(DUNGEON_MODE<uint32>(SPELL_CURSE_OF_AGONY, SPELL_CURSE_OF_AGONY_H), 30.0f);
+                events.ScheduleEvent(EVENT_CURSE_OF_AGONY, 13000);
+                break;
+            case EVENT_FEAR:
+                CastRandom(SPELL_FEAR, 20.0f);
+                events.ScheduleEvent(EVENT_FEAR, 15000);
+                break;
+            default:
+                break;
+        }
+    }
+};
+
+enum MonkEnum
+{
+    SPELL_KNOCKDOWN                 = 11428,
+    SPELL_KNOCKDOWN_H               = 46183,
+    SPELL_SNAP_KICK                 = 46182,
+    SPELL_FISTS_OF_ARCANE_FURY      = 44120,
+
+    EVENT_KNOCKDOWN                 = 1,
+    EVENT_SNAP_KICK                 = 2,
+    EVENT_FISTS_OF_ARCANE_FURY      = 3
+};
+
+struct boss_eramas_brightblaze : public boss_priestess_lackey_commonAI
+{
+    boss_eramas_brightblaze(Creature* creature) : boss_priestess_lackey_commonAI(creature, HELPER_MELEE) { }
+
+    void ScheduleAbilities() override
+    {
+        events.ScheduleEvent(EVENT_KNOCKDOWN, 6000);
+        events.ScheduleEvent(EVENT_SNAP_KICK, 3000);
+        events.ScheduleEvent(EVENT_FISTS_OF_ARCANE_FURY, 3000);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_KNOCKDOWN:
+                DoCastVictim(DUNGEON_MODE<uint32>(SPELL_KNOCKDOWN, SPELL_KNOCKDOWN_H));
+                break;
+            case EVENT_SNAP_KICK:
+                DoCastVictim(SPELL_SNAP_KICK);
+                break;
+            case EVENT_FISTS_OF_ARCANE_FURY:
+                DoCastVictim(SPELL_FISTS_OF_ARCANE_FURY);
+                break;
+            default:
+                return;
+        }
+
+        events.ScheduleEvent(eventId, 10000);
+    }
+};
+
+enum MageEnum
+{
+    SPELL_POLYMORPH                 = 13323,
+    SPELL_ICE_BLOCK                 = 27619,
+    SPELL_BLIZZARD                  = 44178,
+    SPELL_BLIZZARD_H                = 46195,
+    SPELL_ICE_LANCE                 = 44176,
+    SPELL_ICE_LANCE_H               = 46194,
+    SPELL_CONE_OF_COLD              = 12611,
+    SPELL_CONE_OF_COLD_H            = 38384,
+    SPELL_FROSTBOLT                 = 15043,
+    SPELL_FROSTBOLT_H               = 15530,
+    SPELL_BLINK                     = 14514,
+
+    EVENT_POLYMORPH                 = 1,
+    EVENT_BLIZZARD                  = 2,
+    EVENT_ICE_LANCE                 = 3,
+    EVENT_CONE_OF_COLD              = 4,
+    EVENT_FROSTBOLT                 = 5,
+    EVENT_BLINK                     = 6,
+    EVENT_ICE_BLOCK                 = 7
+};
+
+struct boss_yazzai : public boss_priestess_lackey_commonAI
+{
+    boss_yazzai(Creature* creature) : boss_priestess_lackey_commonAI(creature, HELPER_RANGED) { }
+
+    void ScheduleAbilities() override
+    {
+        events.ScheduleEvent(EVENT_POLYMORPH, 1000);
+        events.ScheduleEvent(EVENT_BLIZZARD, 8000);
+        events.ScheduleEvent(EVENT_ICE_LANCE, 12000);
+        events.ScheduleEvent(EVENT_CONE_OF_COLD, 10000);
+        events.ScheduleEvent(EVENT_FROSTBOLT, 3000);
+        events.ScheduleEvent(EVENT_BLINK, 5000);
+        events.ScheduleEvent(EVENT_ICE_BLOCK, 1000);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_POLYMORPH:
+                CastRandom(SPELL_POLYMORPH);
+                events.ScheduleEvent(EVENT_POLYMORPH, 20000);
+                break;
+            case EVENT_BLIZZARD:
+                CastRandom(DUNGEON_MODE<uint32>(SPELL_BLIZZARD, SPELL_BLIZZARD_H));
+                events.ScheduleEvent(EVENT_BLIZZARD, 20000);
+                break;
+            case EVENT_ICE_LANCE:
+                DoCastVictim(DUNGEON_MODE<uint32>(SPELL_ICE_LANCE, SPELL_ICE_LANCE_H));
+                events.ScheduleEvent(EVENT_ICE_LANCE, 12000);
+                break;
+            case EVENT_CONE_OF_COLD:
+                DoCastVictim(DUNGEON_MODE<uint32>(SPELL_CONE_OF_COLD, SPELL_CONE_OF_COLD_H));
+                events.ScheduleEvent(EVENT_CONE_OF_COLD, 10000);
+                break;
+            case EVENT_FROSTBOLT:
+                DoCastVictim(DUNGEON_MODE<uint32>(SPELL_FROSTBOLT, SPELL_FROSTBOLT_H));
+                events.ScheduleEvent(EVENT_FROSTBOLT, 8000);
+                break;
+            case EVENT_BLINK:
+                // only away from somebody in melee range
+                if (me->SelectNearbyTarget())
+                    DoCastAOE(SPELL_BLINK);
+                events.ScheduleEvent(EVENT_BLINK, 15000);
+                break;
+            case EVENT_ICE_BLOCK:
+                if (me->HealthBelowPct(35))
+                    DoCast(me, SPELL_ICE_BLOCK, true);
+                else
+                    events.ScheduleEvent(EVENT_ICE_BLOCK, 1000);
+                break;
+            default:
+                break;
+        }
+    }
+};
+
+enum WarriorEnum
+{
+    SPELL_INTERCEPT                 = 27577,
+    SPELL_DISARM                    = 27581,
+    SPELL_PIERCING_HOWL             = 23600,
+    SPELL_FRIGHTENING_SHOUT         = 19134,
+    SPELL_HAMSTRING                 = 27584,
+    SPELL_BATTLE_SHOUT              = 27578,
+    SPELL_MORTAL_STRIKE             = 44268,
+
+    EVENT_INTERCEPT                 = 1,
+    EVENT_DISARM                    = 2,
+    EVENT_HAMSTRING                 = 3,
+    EVENT_MORTAL_STRIKE             = 4,
+    EVENT_PIERCING_HOWL             = 5,
+    EVENT_FRIGHTENING_SHOUT         = 6
+};
+
+struct boss_warlord_salaris : public boss_priestess_lackey_commonAI
+{
+    boss_warlord_salaris(Creature* creature) : boss_priestess_lackey_commonAI(creature, HELPER_MELEE) { }
+
+    void ScheduleAbilities() override
+    {
+        DoCastAOE(SPELL_BATTLE_SHOUT);
+        events.ScheduleEvent(EVENT_INTERCEPT, 6000);
+        events.ScheduleEvent(EVENT_DISARM, 10000);
+        events.ScheduleEvent(EVENT_HAMSTRING, 18000);
+        events.ScheduleEvent(EVENT_MORTAL_STRIKE, 4000);
+        events.ScheduleEvent(EVENT_PIERCING_HOWL, 8000);
+        events.ScheduleEvent(EVENT_FRIGHTENING_SHOUT, 1000);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_INTERCEPT:
+                DoCastVictim(SPELL_INTERCEPT);
+                events.ScheduleEvent(EVENT_INTERCEPT, 10000);
+                break;
+            case EVENT_DISARM:
+                DoCastVictim(SPELL_DISARM);
+                events.ScheduleEvent(EVENT_DISARM, 16000);
+                break;
+            case EVENT_HAMSTRING:
+                DoCastVictim(SPELL_HAMSTRING);
+                events.ScheduleEvent(EVENT_HAMSTRING, 15000);
+                break;
+            case EVENT_MORTAL_STRIKE:
+                DoCastVictim(SPELL_MORTAL_STRIKE);
+                events.ScheduleEvent(EVENT_MORTAL_STRIKE, 10000);
+                break;
+            case EVENT_PIERCING_HOWL:
+                DoCastAOE(SPELL_PIERCING_HOWL);
+                events.ScheduleEvent(EVENT_PIERCING_HOWL, 15000);
+                break;
+            case EVENT_FRIGHTENING_SHOUT:
+                DoCastAOE(SPELL_FRIGHTENING_SHOUT);
+                events.ScheduleEvent(EVENT_FRIGHTENING_SHOUT, 18000);
+                break;
+            default:
+                break;
+        }
+    }
+};
+
+enum HunterEnum
+{
+    SPELL_AIMED_SHOT                = 44271,
+    SPELL_SHOOT                     = 15620,
+    SPELL_SHOOT_H                   = 22907,
+    SPELL_CONCUSSIVE_SHOT           = 27634,
+    SPELL_MULTI_SHOT                = 31942,
+    SPELL_WING_CLIP                 = 44286,
+    SPELL_FREEZING_TRAP             = 44136,
+
+    NPC_SLIVER                      = 24552,
+
+    EVENT_AIMED_SHOT                = 1,
+    EVENT_CONCUSSIVE_SHOT           = 2,
+    EVENT_MULTI_SHOT                = 3,
+    EVENT_SHOOT                     = 4,
+    EVENT_WING_CLIP                 = 5
+};
+
+struct boss_garaxxas : public boss_priestess_lackey_commonAI
+{
+    boss_garaxxas(Creature* creature) : boss_priestess_lackey_commonAI(creature, HELPER_RANGED) { }
+
+    void Reset() override
+    {
+        boss_priestess_lackey_commonAI::Reset();
+        if (me->IsAlive())
+            me->SummonCreature(NPC_SLIVER, me->GetHomePosition(), TEMPSUMMON_CORPSE_DESPAWN);
+    }
+
+    void ScheduleAbilities() override
+    {
+        summons.DoZoneInCombat();
+        DoCastAOE(SPELL_FREEZING_TRAP, true);
+        events.ScheduleEvent(EVENT_AIMED_SHOT, 8000);
+        events.ScheduleEvent(EVENT_CONCUSSIVE_SHOT, 6000);
+        events.ScheduleEvent(EVENT_MULTI_SHOT, 10000);
+        events.ScheduleEvent(EVENT_SHOOT, 1000);
+        events.ScheduleEvent(EVENT_WING_CLIP, 4000);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_AIMED_SHOT:
+                DoCastVictim(SPELL_AIMED_SHOT);
+                events.ScheduleEvent(EVENT_AIMED_SHOT, 15000);
+                break;
+            case EVENT_CONCUSSIVE_SHOT:
+                DoCastVictim(SPELL_CONCUSSIVE_SHOT);
+                events.ScheduleEvent(EVENT_CONCUSSIVE_SHOT, 15000);
+                break;
+            case EVENT_MULTI_SHOT:
+                DoCastVictim(SPELL_MULTI_SHOT);
+                events.ScheduleEvent(EVENT_MULTI_SHOT, 10000);
+                break;
+            case EVENT_SHOOT:
+                DoCastVictim(DUNGEON_MODE<uint32>(SPELL_SHOOT, SPELL_SHOOT_H));
+                events.ScheduleEvent(EVENT_SHOOT, 2500);
+                break;
+            case EVENT_WING_CLIP:
+                DoCastVictim(SPELL_WING_CLIP);
+                events.ScheduleEvent(EVENT_WING_CLIP, 4000);
+                break;
+            default:
+                break;
+        }
+    }
+};
+
+enum ShamanEnum
+{
+    SPELL_WINDFURY_TOTEM            = 27621,
+    SPELL_FIRE_NOVA_TOTEM           = 44257,
+    SPELL_EARTHBIND_TOTEM           = 15786,
+    SPELL_WAR_STOMP                 = 46026,
+    SPELL_PURGE                     = 27626,
+    SPELL_LESSER_HEALING_WAVE       = 44256,
+    SPELL_LESSER_HEALING_WAVE_H     = 46181,
+    SPELL_FROST_SHOCK               = 21401,
+    SPELL_FROST_SHOCK_H             = 46180,
+
+    EVENT_WINDFURY_TOTEM            = 1,
+    EVENT_FIRE_NOVA_TOTEM           = 2,
+    EVENT_EARTHBIND_TOTEM           = 3,
+    EVENT_WAR_STOMP                 = 4,
+    EVENT_PURGE                     = 5,
+    EVENT_LESSER_HEALING_WAVE       = 6,
+    EVENT_FROST_SHOCK               = 7
+};
+
+struct boss_apoko : public boss_priestess_lackey_commonAI
+{
+    boss_apoko(Creature* creature) : boss_priestess_lackey_commonAI(creature, HELPER_MELEE) { }
+
+    void ScheduleAbilities() override
+    {
+        events.ScheduleEvent(EVENT_WINDFURY_TOTEM, 2000);
+        events.ScheduleEvent(EVENT_FIRE_NOVA_TOTEM, 4000);
+        events.ScheduleEvent(EVENT_EARTHBIND_TOTEM, 6000);
+        events.ScheduleEvent(EVENT_WAR_STOMP, 10000);
+        events.ScheduleEvent(EVENT_PURGE, 14000);
+        events.ScheduleEvent(EVENT_LESSER_HEALING_WAVE, 12000);
+        events.ScheduleEvent(EVENT_FROST_SHOCK, 8000);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_WINDFURY_TOTEM:
+                DoCastAOE(SPELL_WINDFURY_TOTEM);
+                events.ScheduleEvent(EVENT_WINDFURY_TOTEM, 20000);
+                break;
+            case EVENT_FIRE_NOVA_TOTEM:
+                DoCastAOE(SPELL_FIRE_NOVA_TOTEM);
+                events.ScheduleEvent(EVENT_FIRE_NOVA_TOTEM, 20000);
+                break;
+            case EVENT_EARTHBIND_TOTEM:
+                DoCastAOE(SPELL_EARTHBIND_TOTEM);
+                events.ScheduleEvent(EVENT_EARTHBIND_TOTEM, 20000);
+                break;
+            case EVENT_WAR_STOMP:
+                DoCastAOE(SPELL_WAR_STOMP);
+                events.ScheduleEvent(EVENT_WAR_STOMP, 120000);
+                break;
+            case EVENT_PURGE:
+                CastRandom(SPELL_PURGE, 30.0f);
+                events.ScheduleEvent(EVENT_PURGE, 15000);
+                break;
+            case EVENT_LESSER_HEALING_WAVE:
+                if (Unit* target = DoSelectLowestHpFriendly(40.0f, 1000))
+                    DoCast(target, DUNGEON_MODE<uint32>(SPELL_LESSER_HEALING_WAVE, SPELL_LESSER_HEALING_WAVE_H));
+                events.ScheduleEvent(EVENT_LESSER_HEALING_WAVE, 15000);
+                break;
+            case EVENT_FROST_SHOCK:
+                DoCastVictim(DUNGEON_MODE<uint32>(SPELL_FROST_SHOCK, SPELL_FROST_SHOCK_H));
+                events.ScheduleEvent(EVENT_FROST_SHOCK, 12000);
+                break;
+            default:
+                break;
+        }
+    }
+};
+
+enum EngineerEnum
+{
+    SPELL_GOBLIN_DRAGON_GUN         = 44272,
+    SPELL_GOBLIN_DRAGON_GUN_H       = 46186,
+    SPELL_ROCKET_LAUNCH             = 44137,
+    SPELL_ROCKET_LAUNCH_H           = 46187,
+    SPELL_FEL_IRON_BOMB             = 46024,
+    SPELL_FEL_IRON_BOMB_H           = 46184,
+    SPELL_RECOMBOBULATE             = 44274,
+    SPELL_HIGH_EXPLOSIVE_SHEEP      = 44276,
+    SPELL_SHEEP_EXPLOSION           = 44279,
+
+    EVENT_GOBLIN_DRAGON_GUN         = 1,
+    EVENT_ROCKET_LAUNCH             = 2,
+    EVENT_RECOMBOBULATE             = 3,
+    EVENT_HIGH_EXPLOSIVE_SHEEP      = 4,
+    EVENT_FEL_IRON_BOMB             = 5
+};
+
+struct boss_zelfan : public boss_priestess_lackey_commonAI
+{
+    boss_zelfan(Creature* creature) : boss_priestess_lackey_commonAI(creature, HELPER_RANGED) { }
+
+    void ScheduleAbilities() override
+    {
+        events.ScheduleEvent(EVENT_GOBLIN_DRAGON_GUN, 20000);
+        events.ScheduleEvent(EVENT_ROCKET_LAUNCH, 7000);
+        events.ScheduleEvent(EVENT_RECOMBOBULATE, 14000);
+        events.ScheduleEvent(EVENT_HIGH_EXPLOSIVE_SHEEP, 10000);
+        events.ScheduleEvent(EVENT_FEL_IRON_BOMB, 5000);
+    }
+
+    void ExecuteEvent(uint32 eventId) override
+    {
+        switch (eventId)
+        {
+            case EVENT_GOBLIN_DRAGON_GUN:
+                DoCastVictim(DUNGEON_MODE<uint32>(SPELL_GOBLIN_DRAGON_GUN, SPELL_GOBLIN_DRAGON_GUN_H));
+                events.ScheduleEvent(EVENT_GOBLIN_DRAGON_GUN, 20000);
+                break;
+            case EVENT_ROCKET_LAUNCH:
+                DoCastVictim(DUNGEON_MODE<uint32>(SPELL_ROCKET_LAUNCH, SPELL_ROCKET_LAUNCH_H));
+                events.ScheduleEvent(EVENT_ROCKET_LAUNCH, 20000);
+                break;
+            case EVENT_RECOMBOBULATE:
+                for (Creature* ally : DoFindFriendlyMissingBuff(30.0f, SPELL_RECOMBOBULATE))
+                    if (ally->IsPolymorphed())
+                    {
+                        DoCast(ally, SPELL_RECOMBOBULATE);
+                        break;
+                    }
+                events.ScheduleEvent(EVENT_RECOMBOBULATE, 10000);
+                break;
+            case EVENT_HIGH_EXPLOSIVE_SHEEP:
+                // His own Rocket Launch knocks him down for 2 seconds just before this (13360)
+                if (me->HasUnitState(UNIT_STATE_STUNNED))
+                {
+                    events.ScheduleEvent(EVENT_HIGH_EXPLOSIVE_SHEEP, 1000);
+                    break;
+                }
+                DoCastAOE(SPELL_HIGH_EXPLOSIVE_SHEEP);
+                events.ScheduleEvent(EVENT_HIGH_EXPLOSIVE_SHEEP, 60000);
+                break;
+            case EVENT_FEL_IRON_BOMB:
+                CastRandom(DUNGEON_MODE<uint32>(SPELL_FEL_IRON_BOMB, SPELL_FEL_IRON_BOMB_H), 15.0f);
+                events.ScheduleEvent(EVENT_FEL_IRON_BOMB, 20000);
+                break;
+            default:
+                break;
+        }
+    }
+};
+
+// Runs to the nearest player and blows up
+struct npc_high_explosive_sheep : public ScriptedAI
+{
+    npc_high_explosive_sheep(Creature* creature) : ScriptedAI(creature) { }
+
+    void AttackStart(Unit* /*who*/) override { }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_exploded)
+            return;
+
+        if (_checkTimer > diff)
+        {
+            _checkTimer -= diff;
+            return;
+        }
+
+        _checkTimer = 1000;
+        if (Unit* target = me->SelectNearestTarget(30.0f))
+        {
+            me->GetMotionMaster()->MoveFollow(target, 0.0f, 0.0f);
+            if (me->GetDistance(target) < 3.0f)
+            {
+                _exploded = true;
+                DoCast(me, SPELL_SHEEP_EXPLOSION);
+                me->DespawnOrUnsummon(500);
+            }
+        }
+    }
+
+private:
+    uint32 _checkTimer = 1000;
+    bool _exploded = false;
+};
 
 void AddSC_boss_priestess_delrissa()
 {
-    new boss_priestess_delrissa();
-    new boss_kagani_nightstrike();
-    new boss_ellris_duskhallow();
-    new boss_eramas_brightblaze();
-    new boss_yazzai();
-    new boss_warlord_salaris();
-    new boss_garaxxas();
-    new boss_apoko();
-    new boss_zelfan();
-    // new npc_high_explosive_sheep();
+    RegisterMagistersTerraceCreatureAI(boss_priestess_delrissa);
+    RegisterMagistersTerraceCreatureAI(boss_kagani_nightstrike);
+    RegisterMagistersTerraceCreatureAI(boss_ellris_duskhallow);
+    RegisterMagistersTerraceCreatureAI(boss_eramas_brightblaze);
+    RegisterMagistersTerraceCreatureAI(boss_yazzai);
+    RegisterMagistersTerraceCreatureAI(boss_warlord_salaris);
+    RegisterMagistersTerraceCreatureAI(boss_garaxxas);
+    RegisterMagistersTerraceCreatureAI(boss_apoko);
+    RegisterMagistersTerraceCreatureAI(boss_zelfan);
+    RegisterMagistersTerraceCreatureAI(npc_high_explosive_sheep);
 }
