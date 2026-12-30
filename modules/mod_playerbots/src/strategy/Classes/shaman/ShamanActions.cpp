@@ -54,7 +54,8 @@ bool CastManaTideTotemAction::isUseful()
 
 bool CastSpiritLinkTotemAction::isUseful()
 {
-    constexpr float RADIUS = 10.0f;
+    // The totem reaches 10 yd, but it lands about 3 yd from the shaman, who also counts: 13 to 18 yd away nobody got the aura
+    constexpr float RADIUS = 8.0f;
     constexpr uint32 MIN_MEMBERS = 3;
     constexpr float MIN_GAIN = 15.0f;            // the lowest member gains at least this much of its health
     constexpr float MIN_AVERAGE = 35.0f;         // everybody ends up here, so not where the next hit kills them all
@@ -72,7 +73,7 @@ bool CastSpiritLinkTotemAction::isUseful()
     {
         Player* member = ref->GetSource();
         if (!member || !member->IsInWorld() || !member->IsAlive() || !member->IsInMap(bot) ||
-            bot->GetDistance(member) > RADIUS)
+            bot->GetExactDist(member) > RADIUS)
             continue;
 
         float const health = member->GetHealthPct();
