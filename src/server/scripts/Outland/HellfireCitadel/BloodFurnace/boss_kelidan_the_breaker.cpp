@@ -219,7 +219,7 @@ class boss_kelidan_the_breaker : public CreatureScript
                 {
                     if (Firenova_Timer <= diff)
                     {
-                        DoCast(me, SPELL_FIRE_NOVA, true);
+                        DoCast(me, DUNGEON_MODE<uint32>(SPELL_FIRE_NOVA, H_SPELL_FIRE_NOVA), true);
                         Firenova = false;
                         ShadowVolley_Timer = 2000;
                     }
@@ -231,7 +231,7 @@ class boss_kelidan_the_breaker : public CreatureScript
 
                 if (ShadowVolley_Timer <= diff)
                 {
-                    DoCast(me, SPELL_SHADOW_BOLT_VOLLEY);
+                    DoCast(me, DUNGEON_MODE<uint32>(SPELL_SHADOW_BOLT_VOLLEY, H_SPELL_SHADOW_BOLT_VOLLEY));
                     ShadowVolley_Timer = 5000+rand()%8000;
                 }
                 else
@@ -360,7 +360,7 @@ class npc_shadowmoon_channeler : public CreatureScript
 
                 if (ShadowBolt_Timer <= diff)
                 {
-                    DoCastVictim(SPELL_SHADOW_BOLT);
+                    DoCastVictim(DUNGEON_MODE<uint32>(SPELL_SHADOW_BOLT, H_SPELL_SHADOW_BOLT));
                     ShadowBolt_Timer = 5000+rand()%1000;
                 }
                 else
