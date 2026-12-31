@@ -92,7 +92,13 @@ class boss_broggok : public CreatureScript
             void UpdateAI(uint32 diff) override
             {
                 if (!UpdateVictim())
+                {
+                    // While the cells are being cleared he is immune and never counts as engaged, so he does not evade when the
+                    // group dies. Reset the event here, or the front door stays shut and the lever is gone for the next try.
+                    if (!canAttack && !me->IsInCombat() && instance->GetData(TYPE_BROGGOK_EVENT) == IN_PROGRESS)
+                        Reset();
                     return;
+                }
                 if (!canAttack)
                     return;
                 if (AcidSpray_Timer <= diff)
