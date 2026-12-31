@@ -851,6 +851,9 @@ bool FollowAction::Execute(Event event)
     }
     // end transport handling
 
+    if (sPlayerbotAIConfig->dropIntoWaterAfterMaster && master && DropIntoWaterAfter(master))
+        return true;
+
     bool moved = false;
     if (!target.empty())
     {
@@ -994,6 +997,114 @@ bool FollowAction::Execute(Event event)
     }
 
     return moved;
+}
+
+// The master jumped off a ledge into water. The way there is a long walk round or none at all, and MoveTo refuses the
+// straight line through the air (PathTypeIsWalkable), so the bot stayed on the ledge. AC has no code for this yet: its bots
+// glide down that line, and the open mod-playerbots PR 3014 drops them only where no path exists.
+// Hence the option AiPlayerbot.DropIntoWaterAfterMaster, off by default.
+// The bot walks to the edge on the master's side and drops from there. Only into water it can swim in, never onto ground.
+bool FollowAction::DropIntoWaterAfter(Player* master)
+{
+    constexpr float MIN_DROP = 4.0f;          // less is a step or a bank that the paths take
+    constexpr float MAX_DISTANCE_2D = 60.0f;
+    constexpr float MAX_WALK_TO_EDGE = 20.0f;
+    constexpr float MIN_DEPTH = 2.0f;
+
+    if (!master->IsInWorld() || master->GetMap() != bot->GetMap() || !master->IsAlive() || !bot->IsAlive() ||
+        !master->IsInWater() || master->GetTransport() || bot->GetTransport() || bot->IsInWater() || bot->IsFlying() ||
+        bot->IsFalling() || bot->InBattleground() || bot->GetPositionZ() - master->GetPositionZ() < MIN_DROP)
+        return false;
+
+    float const distance = bot->GetExactDist2d(master);
+    if (distance < 1.0f || distance > MAX_DISTANCE_2D || !IsMovingAllowed())
+        return false;
+
+    MovementPriority const priority = botAI->GetState() == BOT_STATE_COMBAT ? MovementPriority::MOVEMENT_COMBAT : MovementPriority::MOVEMENT_NORMAL;
+    if (IsWaitingForLastMove(priority))
+        return false;
+
+    // A walk of reasonable length gets there as well
+    PathGenerator path(bot);
+    path.CalculatePath(master->GetPositionX(), master->GetPositionY(), master->GetPositionZ(), false);
+    if (PathTypeIsWalkable(path, bot) && path.getPathLength() <= bot->GetExactDist(master) * 2.0f + 20.0f)
+        return false;
+
+    Map const* map = bot->GetMap();
+    uint32 const phaseMask = bot->GetPhaseMask();
+    float const dirX = (master->GetPositionX() - bot->GetPositionX()) / distance;
+    float const dirY = (master->GetPositionY() - bot->GetPositionY()) / distance;
+    auto const isClear = [&](float x1, float y1, float z1, float x2, float y2, float z2)
+    {
+        return map->isInLineOfSight(x1, y1, z1, x2, y2, z2, phaseMask, VMAP::ModelIgnoreFlags::Nothing);
+    };
+
+    // The edge: the last floor on the way to the master before it falls away
+    float edge = 0.0f;
+    float edgeX = bot->GetPositionX();
+    float edgeY = bot->GetPositionY();
+    float edgeZ = bot->GetPositionZ();
+    bool foundEdge = false;
+    for (float step = 1.0f; step <= std::min(distance, MAX_WALK_TO_EDGE); step += 1.0f)
+    {
+        float const x = bot->GetPositionX() + dirX * step;
+        float const y = bot->GetPositionY() + dirY * step;
+        if (!isClear(edgeX, edgeY, edgeZ + 2.0f, x, y, edgeZ + 2.0f))
+            return false;
+
+        float const floor = map->GetHeight(phaseMask, x, y, edgeZ + 2.0f, true, 6.0f);
+        if (floor <= INVALID_HEIGHT || floor < edgeZ - 3.0f)
+        {
+            foundEdge = true;
+            break;
+        }
+
+        edge = step;
+        edgeX = x;
+        edgeY = y;
+        edgeZ = floor;
+    }
+
+    if (!foundEdge)
+        return false;
+
+    // Where to land: the first water deep enough beyond the edge, at the latest where the master is
+    for (float beyond = 3.0f; ; beyond += 3.0f)
+    {
+        float const step = std::min(edge + beyond, distance);
+        float const x = bot->GetPositionX() + dirX * step;
+        float const y = bot->GetPositionY() + dirY * step;
+
+        LiquidData liquid;
+        ZLiquidStatus const status = map->GetLiquidStatus(phaseMask, x, y, master->GetPositionZ() - 0.5f, MAP_ALL_LIQUIDS, &liquid,
+            bot->GetCollisionHeight());
+        bool const deepWater = (status & MAP_LIQUID_STATUS_SWIMMING) && liquid.level - liquid.depth_level >= MIN_DEPTH &&
+            !(liquid.type_flags & (MAP_LIQUID_TYPE_MAGMA | MAP_LIQUID_TYPE_SLIME));
+
+        if (deepWater && edgeZ - liquid.level >= MIN_DROP &&
+            isClear(edgeX, edgeY, edgeZ + 2.0f, edgeX + dirX * 1.5f, edgeY + dirY * 1.5f, edgeZ + 2.0f) &&
+            isClear(edgeX + dirX * 1.5f, edgeY + dirY * 1.5f, edgeZ + 2.0f, x, y, liquid.level + 0.5f))
+        {
+            if (edge > 2.0f)
+                return MoveTo(bot->GetMapId(), edgeX, edgeY, edgeZ, false, false, false, true, priority, true);
+
+            // The spline has one speed: take the one that lasts as long as a real fall
+            float const drop = bot->GetPositionZ() - liquid.level;
+            float const fallTime = std::sqrt(2.0f * drop / float(Movement::gravity));
+            float const length = bot->GetExactDist(x, y, liquid.level);
+            float const speed = std::max(bot->GetSpeed(MOVE_RUN), length / fallTime);
+
+            MotionMaster& motion = *bot->GetMotionMaster();
+            motion.Clear();
+            motion.MoveJump(x, y, liquid.level, speed, 3.0f, 1);
+            AI_VALUE(LastMovement&, "last movement").Set(bot->GetMapId(), x, y, liquid.level, bot->GetOrientation(),
+                length / speed * IN_MILLISECONDS + 500.0f, priority);
+            return true;
+        }
+
+        if (step >= distance)
+            return false;
+    }
 }
 
 bool FollowAction::isUseful()
