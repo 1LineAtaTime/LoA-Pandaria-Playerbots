@@ -437,6 +437,26 @@ class spell_lady_vashj_remove_tainted_cores : public SpellScript
     }
 };
 
+// 38132 - Paralyze. The Tainted Core roots whoever carries it and is lost when they die.
+class spell_lady_vashj_tainted_core_paralyze : public AuraScript
+{
+    PrepareAuraScript(spell_lady_vashj_tainted_core_paralyze);
+
+    void HandleEffectRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (GetTargetApplication()->GetRemoveMode() != AURA_REMOVE_BY_DEATH)
+            return;
+
+        if (Player* player = GetTarget()->ToPlayer())
+            player->DestroyItemCount(ITEM_TAINTED_CORE, -1, true);
+    }
+
+    void Register() override
+    {
+        AfterEffectRemove += AuraEffectRemoveFn(spell_lady_vashj_tainted_core_paralyze::HandleEffectRemove, EFFECT_0, SPELL_AURA_MOD_ROOT, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
 // 38573 - Spore Drop Effect
 class spell_lady_vashj_spore_drop_effect : public SpellScript
 {
@@ -470,4 +490,5 @@ void AddSC_boss_lady_vashj()
     RegisterSpellScript(spell_lady_vashj_magic_barrier);
     RegisterSpellScript(spell_lady_vashj_remove_tainted_cores);
     RegisterSpellScript(spell_lady_vashj_spore_drop_effect);
+    RegisterSpellScript(spell_lady_vashj_tainted_core_paralyze);
 }

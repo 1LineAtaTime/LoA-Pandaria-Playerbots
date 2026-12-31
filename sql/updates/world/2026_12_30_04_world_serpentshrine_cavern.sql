@@ -1598,7 +1598,7 @@ INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Lan
 -- Spells
 -- ------------------------------------------------------------
 DELETE FROM `spell_script_names` WHERE `spell_id` IN (
-    38633, 38650, 37429, 37430, 37433, 37641, 37674, 37676, 37716, 37750, 37935, 38028, 38112, 38215, 38216, 38217, 38218, 38219, 38220, 38221,
+    38633, 38650, 37429, 37430, 37433, 37641, 37674, 37676, 37716, 37750, 37935, 38028, 38112, 38132, 38215, 38216, 38217, 38218, 38219, 38220, 38221,
     38222, 38230, 38231, 38451, 38452, 38573, 38652, 39032, 39042, 39044, 39053, 39495, 39848, 40583, 40584);
 INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (38633, 'spell_serpentshrine_cavern_arcane_volley'),
@@ -1614,6 +1614,7 @@ INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (37935, 'spell_hydross_cleansing_field_aura'),
 (38028, 'spell_morogrim_tidewalker_watery_grave'),
 (38112, 'spell_lady_vashj_magic_barrier'),
+(38132, 'spell_lady_vashj_tainted_core_paralyze'),
 (38215, 'spell_hydross_mark_of_hydross'),
 (38216, 'spell_hydross_mark_of_hydross'),
 (38217, 'spell_hydross_mark_of_hydross'),
@@ -1636,6 +1637,9 @@ INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (39848, 'spell_morogrim_tidewalker_water_globule_new_target'),
 (40583, 'spell_hydross_mark_of_hydross'),
 (40584, 'spell_hydross_mark_of_hydross');
+
+-- Whoever carries a Tainted Core cannot walk (Paralyze, trigger 5 = while it is in the bags). AC's item has this spell, ours had lost it.
+UPDATE item_template SET spellid_3 = 38132, spelltrigger_3 = 5 WHERE entry = 31088;
 
 -- Who the spells may hit. The three powers of the Fathom-Guards asked for two NPCs at once and hit nobody, the green beam also had 15689 (Karazhan).
 DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 13 AND `SourceEntry` IN (37626, 37750, 38371, 38451, 38452, 38455, 39495);
