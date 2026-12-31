@@ -76,7 +76,6 @@ class instance_blood_furnace : public InstanceMapScript
             ObjectGuid BroggokLeverGUID;
 
             uint32 m_auiEncounter[MAX_ENCOUNTER];
-            std::string str_data;
 
             void Initialize() override
             {
@@ -203,6 +202,26 @@ class instance_blood_furnace : public InstanceMapScript
 
                  if (go->GetEntry() == 181982)
                      BroggokLeverGUID = go->GetGUID();       //Broggok lever
+
+                 // A door far from the boss may not be loaded when he dies (the exit door 181766 is 330 yards from
+                 // Keli'dan, and its grid unloads after five minutes), so set the open doors when they are created too,
+                 // as AC's door data does.
+                 switch (go->GetEntry())
+                 {
+                     case 181812:               //The Maker Rear door
+                         if (m_auiEncounter[0] == DONE)
+                             go->SetGoState(GO_STATE_ACTIVE);
+                         break;
+                     case 181819:               //Broggok Rear door
+                         if (m_auiEncounter[1] == DONE)
+                             go->SetGoState(GO_STATE_ACTIVE);
+                         break;
+                     case 181766:               //Final exit door
+                     case 181823:               //Kelidan exit door
+                         if (m_auiEncounter[2] == DONE)
+                             go->SetGoState(GO_STATE_ACTIVE);
+                         break;
+                 }
             }
 
             ObjectGuid GetGuidData(uint32 data) const override
@@ -233,6 +252,10 @@ class instance_blood_furnace : public InstanceMapScript
 
             void SetData(uint32 type, uint32 data) override
             {
+                 // A dead boss who is loaded again runs Reset() and reports NOT_STARTED: a finished encounter stays finished.
+                 if (data != DONE && GetData(type) == DONE)
+                     return;
+
                  switch (type)
                  {
                      case TYPE_THE_MAKER_EVENT:
@@ -251,11 +274,6 @@ class instance_blood_furnace : public InstanceMapScript
                 {
                     OUT_SAVE_INST_DATA;
 
-                    std::ostringstream saveStream;
-                    saveStream << m_auiEncounter[0] << ' ' << m_auiEncounter[1] << ' ' << m_auiEncounter[2];
-
-                    str_data = saveStream.str();
-
                     SaveToDB();
                     OUT_SAVE_INST_DATA_COMPLETE;
                 }
@@ -272,9 +290,12 @@ class instance_blood_furnace : public InstanceMapScript
                 return 0;
             }
 
-            const char* Save()
+            // Was a plain Save() that nothing called, so no kill was ever stored and a reloaded instance forgot its bosses.
+            std::string GetSaveData() override
             {
-                return str_data.c_str();
+                std::ostringstream saveStream;
+                saveStream << m_auiEncounter[0] << ' ' << m_auiEncounter[1] << ' ' << m_auiEncounter[2];
+                return saveStream.str();
             }
 
             void Load(const char* in) override
