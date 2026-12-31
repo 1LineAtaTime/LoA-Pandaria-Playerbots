@@ -1,4 +1,4 @@
--- The Blood Furnace (map 542), second pass: NPCs nobody could target, a missing patrol, melee damage, heroic boss health.
+-- The Blood Furnace (map 542), second pass: NPCs nobody could target, two missing patrols, melee damage, heroic boss health.
 
 -- Fel Orc Neophyte (17429), six spawns: unit_flags 0x2008240 held NOT_SELECTABLE (0x2000000) and IMMUNE_TO_NPC (0x200),
 -- so they stood in the halls and nobody could target or fight them. AC has unit_flags 0. Wowhead mop-classic has
@@ -43,6 +43,23 @@ DELETE FROM `creature_formations` WHERE `memberGUID` IN (5420012, 5420013);
 INSERT INTO `creature_formations` (`leaderGUID`,`memberGUID`,`dist`,`angle`,`groupAI`,`point_1`,`point_2`) VALUES
 (5420012, 5420012, 0,   0,   3, 0, 0),
 (5420012, 5420013, 3, 290, 515, 0, 0);
+
+-- The patrol in the hall before The Maker: a Shadowmoon Warlock who walks between the three Adept groups (AC guid 138169, path
+-- 1381690, also in TrinityCore 4.3.4). Spawn and path are AC's.
+DELETE FROM `creature` WHERE `guid` = 5420014;
+INSERT INTO `creature` (`guid`,`id`,`map`,`zoneId`,`areaId`,`spawnMask`,`phaseMask`,`position_x`,`position_y`,`position_z`,`orientation`,`spawntimesecs`,`wander_distance`,`MovementType`) VALUES
+(5420014, 17371, 542, 3713, 3713, 6, 1, 246.377, -85.311, 9.61661, 3.04947, 7200, 0, 2); -- Shadowmoon Warlock (AC 138169)
+
+DELETE FROM `creature_addon` WHERE `guid` = 5420014;
+INSERT INTO `creature_addon` (`guid`, `path_id`) VALUES
+(5420014, 5420014);
+
+DELETE FROM `waypoint_data` WHERE `id` = 5420014;
+INSERT INTO `waypoint_data` (`id`,`point`,`position_x`,`position_y`,`position_z`) VALUES
+(5420014, 1, 247.229, -66.59,   9.62258),
+(5420014, 2, 246.245, -85.1909, 9.61548),
+(5420014, 3, 219.765, -84.577,  9.58612),
+(5420014, 4, 246.377, -85.311,  9.61661);
 
 -- Damage of every enemy of the dungeon, both modes: AC's own DamageModifier (normal from the entry, heroic from its
 -- difficulty_entry_1). Here the bosses hit for about half of AC on normal, and heroic trash for up to three times AC.
