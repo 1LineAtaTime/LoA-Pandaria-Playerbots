@@ -10,6 +10,7 @@
 #include "PlayerbotSpec.h"
 #include "Playerbots.h"
 #include "SpellInfo.h"
+#include "Timer.h"
 
 #include <unordered_map>
 
@@ -21,6 +22,9 @@ enum class CooldownScope
     Ally,   // one group member
     Group   // the whole party or raid
 };
+
+// Shorter than every cooldown below.
+constexpr uint32 GROUP_REPEAT_DELAY = 30 * IN_MILLISECONDS;
 
 // Defensive, healing and resurrection cooldowns of one minute or more (5.4.8 Spell.dbc / SpellCooldowns.dbc).
 std::unordered_map<uint32, CooldownScope> const announcedCooldowns = {
@@ -124,6 +128,13 @@ void AnnounceCooldown(PlayerbotAI* botAI, SpellInfo const* spellInfo, Unit* targ
     switch (itr->second)
     {
         case CooldownScope::Group:
+            // Said once: an interrupted cast (Lightwell has a cast time) that starts again is the same cooldown.
+            if (botAI->lastGroupCooldownId == spellInfo->Id &&
+                GetMSTimeDiffToNow(botAI->lastGroupCooldownTime) < GROUP_REPEAT_DELAY)
+                return;
+
+            botAI->lastGroupCooldownId = spellInfo->Id;
+            botAI->lastGroupCooldownTime = getMSTime();
             botAI->SayToGroup(text);
             return;
         case CooldownScope::Ally:

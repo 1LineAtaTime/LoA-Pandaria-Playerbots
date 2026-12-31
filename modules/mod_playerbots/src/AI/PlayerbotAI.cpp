@@ -3348,6 +3348,10 @@ bool PlayerbotAI::SayToRaid(const std::string& msg)
 
 bool PlayerbotAI::SayToGroup(const std::string& msg)
 {
+    // A raid group in a 5-man dungeon uses party chat, a party in an old raid has no raid chat.
+    if (bot->IsInWorld() && bot->GetMap()->IsNonRaidDungeon())
+        return SayToParty(msg);
+
     return SayToRaid(msg) || SayToParty(msg);
 }
 
