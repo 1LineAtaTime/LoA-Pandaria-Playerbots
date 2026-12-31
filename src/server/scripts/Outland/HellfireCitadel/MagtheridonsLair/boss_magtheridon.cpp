@@ -1,5 +1,5 @@
 /*
-* This file is part of the Legends of Azeroth Pandaria Project. See THANKS file for Copyright information
+* This file is part of the Pandaria 5.4.8 Project. See THANKS file for Copyright information
 *
 * This program is free software; you can redistribute it and/or modify it
 * under the terms of the GNU General Public License as published by the
@@ -15,612 +15,575 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
+
 /* ScriptData
 SDName: Boss_Magtheridon
-SD%Complete: 60
-SDComment: In Development
+SD%Complete: 100
+SDComment: Ported from AzerothCore. The spells that pick the spot of the falling debris (30629, 30630) are not in 5.4.8, the script does that part.
 SDCategory: Hellfire Citadel, Magtheridon's lair
 EndScriptData */
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
-#include "magtheridons_lair.h"
+#include "SpellScript.h"
+#include "SpellAuraEffects.h"
+#include "Containers.h"
 #include "Player.h"
-#include "SpellInfo.h"
+#include "magtheridons_lair.h"
 
 enum Yells
 {
-    SAY_TAUNT                  = 0,
-    SAY_FREED                  = 1,
-    SAY_AGGRO                  = 2,
-    SAY_BANISH                 = 3,
-    SAY_CHAMBER_DESTROY        = 4,
-    SAY_PLAYER_KILLED          = 5,
-    SAY_DEATH                  = 6,
-    EMOTE_WEAKEN               = 7,
-    EMOTE_NEARLY_FREE          = 8,
-    EMOTE_BREAKS_FREE          = 9,
-    EMOTE_BLAST_NOVA           = 10    
-};
+    SAY_TAUNT                   = 0,
+    SAY_FREE                    = 1,
+    SAY_SLAY                    = 2,
+    SAY_BANISH                  = 3,
+    SAY_PHASE3                  = 4,
+    SAY_DEATH                   = 5,
 
-enum Emotes
-{
-    EMOTE_BERSERK              = 7,
-    EMOTE_BLASTNOVA            = 8,
-    EMOTE_BEGIN                = 9
-};
-
-enum Creatures
-{
-    NPC_MAGTHERIDON    = 17257,
-    NPC_ROOM           = 17516,
-    NPC_CHANNELLER     = 17256,
-    NPC_ABYSSAL        = 17454,
+    EMOTE_BEGIN                 = 6,
+    EMOTE_NEARLY                = 7,
+    EMOTE_FREE                  = 8,
+    EMOTE_NOVA                  = 9
 };
 
 enum Spells
 {
-    SPELL_BLASTNOVA            = 30616,
-    SPELL_CLEAVE               = 30619,
-    SPELL_QUAKE_TRIGGER        = 30657, //must be cast with 30561 as the proc spell
-    SPELL_QUAKE_KNOCKBACK      = 30571,
-    SPELL_BLAZE_TARGET         = 30541,
-    SPELL_BLAZE_TRAP           = 30542,
-    SPELL_DEBRIS_KNOCKDOWN     = 36449,
-    SPELL_DEBRIS_VISUAL        = 30632,
-    SPELL_DEBRIS_DAMAGE        = 30631, //core bug, does not support target 8
-    SPELL_CAMERA_SHAKE         = 36455,
-    SPELL_BERSERK              = 27680,
-    SPELL_SHADOW_CAGE          = 30168,
-    SPELL_SHADOW_GRASP         = 30410,
-    SPELL_SHADOW_GRASP_VISUAL  = 30166,
-    SPELL_MIND_EXHAUSTION      = 44032, //Casted by the cubes when channeling ends
-    SPELL_SHADOW_CAGE_C        = 30205,
-    SPELL_SHADOW_GRASP_C       = 30207,
-    SPELL_SHADOW_BOLT_VOLLEY   = 30510,
-    SPELL_DARK_MENDING         = 30528,
-    SPELL_FEAR                 = 30530, //39176
-    SPELL_BURNING_ABYSSAL      = 30511,
-    SPELL_SOUL_TRANSFER        = 30531, //core bug, does not support target 7
-    SPELL_FIRE_BLAST           = 37110,
+    // Magtheridon
+    SPELL_SHADOW_CAGE           = 30205,
+    SPELL_BLAST_NOVA            = 30616,
+    SPELL_CLEAVE                = 30619,
+    SPELL_BLAZE                 = 30541,
+    SPELL_BLAZE_SUMMON          = 30542,
+    SPELL_BERSERK               = 27680,
+    SPELL_QUAKE                 = 30657,
+    SPELL_QUAKE_KNOCKBACK       = 30571,
+    SPELL_COLLAPSE_DAMAGE       = 36449,
+    SPELL_CAMERA_SHAKE          = 36455,
+
+    // Falling debris
+    SPELL_DEBRIS_DAMAGE         = 30631,
+    SPELL_DEBRIS_VISUAL         = 30632,
+
+    // Manticron Cube
+    SPELL_SHADOW_GRASP          = 30410,
+    SPELL_SHADOW_GRASP_VISUAL   = 30166,
+    SPELL_SHADOW_CAGE_STUN      = 30168,
+    SPELL_MIND_EXHAUSTION       = 44032,
+
+    // Hellfire Channeler
+    SPELL_SHADOW_GRASP_CHANNEL  = 30207,
+    SPELL_SHADOW_BOLT_VOLLEY    = 30510,
+    SPELL_DARK_MENDING          = 30528,
+    SPELL_FEAR                  = 30530,
+    SPELL_BURNING_ABYSSAL       = 30511,
+    SPELL_SOUL_TRANSFER         = 30531
 };
 
-//count of clickers needed to interrupt blast nova
-#define CLICKERS_COUNT              5
-
-typedef std::map<ObjectGuid, ObjectGuid> CubeMap;
-
-class npc_abyssal : public CreatureScript
+enum Misc
 {
-    public:
+    GROUP_QUAKE                 = 1,
 
-        npc_abyssal()
-            : CreatureScript("npc_abyssal")
-        {
-        }
-
-        struct npc_abyssalAI : public ScriptedAI
-        {
-            npc_abyssalAI(Creature* creature) : ScriptedAI(creature)
-            {
-                trigger = 0;
-                Despawn_Timer = 60000;
-            }
-
-            uint32 FireBlast_Timer;
-            uint32 Despawn_Timer;
-            uint32 trigger;
-
-            void Reset() override
-            {
-                FireBlast_Timer = 6000;
-            }
-
-            void SpellHit(Unit*, const SpellInfo* spell) override
-            {
-                if (trigger == 2 && spell->Id == SPELL_BLAZE_TARGET)
-                {
-                    DoCast(me, SPELL_BLAZE_TRAP, true);
-                    me->SetVisible(false);
-                    Despawn_Timer = 130000;
-                }
-            }
-
-            void SetTrigger(uint32 _trigger)
-            {
-                trigger = _trigger;
-                me->SetDisplayId(11686);
-                if (trigger == 1) //debris
-                {
-                    me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-                    DoCast(me, SPELL_DEBRIS_VISUAL, true);
-                    FireBlast_Timer = 5000;
-                    Despawn_Timer = 10000;
-                }
-            }
-
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                DoZoneInCombat();
-            }
-            void AttackStart(Unit* who) override
-            {
-                if (!trigger)
-                    ScriptedAI::AttackStart(who);
-            }
-            void MoveInLineOfSight(Unit* who) override
-
-            {
-                if (!trigger)
-                    ScriptedAI::MoveInLineOfSight(who);
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (trigger)
-                {
-                    if (trigger == 1)
-                    {
-                        if (FireBlast_Timer <= diff)
-                        {
-                            DoCast(me, SPELL_DEBRIS_DAMAGE, true);
-                            trigger = 3;
-                        }
-                        else FireBlast_Timer -= diff;
-                    }
-                    return;
-                }
-
-                if (Despawn_Timer <= diff)
-                {
-                    me->DespawnOrUnsummon();
-                }
-                else Despawn_Timer -= diff;
-
-                if (!UpdateVictim())
-                    return;
-
-                if (FireBlast_Timer <= diff)
-                {
-                    DoCastVictim(SPELL_FIRE_BLAST);
-                    FireBlast_Timer = 5000+rand()%10000;
-                }
-                else FireBlast_Timer -= diff;
-
-                DoMeleeAttackIfReady();
-            }
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new npc_abyssalAI(creature);
-        }
+    CLICKERS_NEEDED             = 5
 };
 
-class boss_magtheridon : public CreatureScript
+// He only fights players inside his room
+Position const RoomCenter = { -18.70f, 2.24f, 0.0f, 0.0f };
+float const RoomRadius = 52.3f;
+
+struct boss_magtheridon : public BossAI
 {
-    public:
+    boss_magtheridon(Creature* creature) : BossAI(creature, DATA_MAGTHERIDON), _released(false), _collapsed(false), _standing(false) { }
 
-        boss_magtheridon()
-            : CreatureScript("boss_magtheridon")
+    void Reset() override
+    {
+        _released = false;
+        _collapsed = false;
+        _standing = false;
+
+        _Reset();
+
+        me->SetReactState(REACT_PASSIVE);
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_IMMUNE_TO_PC);
+        me->SetControlled(true, UNIT_STATE_STUNNED);
+        DoCastSelf(SPELL_SHADOW_CAGE, true);
+
+        _cageScheduler.CancelAll();
+        _cageScheduler.Schedule(90s, [this](TaskContext context)
         {
+            if (!_released)
+                Talk(SAY_TAUNT);
+            context.Repeat(90s);
+        });
+    }
+
+    bool CanAIAttack(Unit const* who) const override
+    {
+        return who->GetExactDist2d(&RoomCenter) <= RoomRadius;
+    }
+
+    uint32 GetData(uint32 type) const override
+    {
+        return type == DATA_MAGTHERIDON_RELEASED ? uint32(_released) : 0;
+    }
+
+    void DoAction(int32 action) override
+    {
+        switch (action)
+        {
+            case ACTION_START_ENCOUNTER:
+                // The Channelers were pulled. He stays in his cage and out of combat until he is released.
+                Talk(EMOTE_BEGIN);
+                _cageScheduler.Schedule(60s, [this](TaskContext /*context*/)
+                {
+                    if (!_released)
+                        Talk(EMOTE_NEARLY);
+                }).Schedule(120s, [this](TaskContext /*context*/)
+                {
+                    Release();
+                });
+                break;
+            case ACTION_RELEASE_MAGTHERIDON:
+                Release();
+                break;
+            case ACTION_BANISH_SELF:
+                if (!_released || me->HasAura(SPELL_SHADOW_CAGE_STUN))
+                    break;
+                Talk(SAY_BANISH);
+                DoCastSelf(SPELL_SHADOW_CAGE_STUN, true);
+                break;
+            case ACTION_RESET_ENCOUNTER:
+                if (!_released)
+                    Reset();
+                break;
+            default:
+                break;
         }
+    }
 
-        struct boss_magtheridonAI : public ScriptedAI
+    void ScheduleTasks() override
+    {
+        scheduler.Schedule(9s, [this](TaskContext context)
         {
-            boss_magtheridonAI(Creature* creature) : ScriptedAI(creature)
-            {
-                instance = creature->GetInstanceScript();
-                me->SetFloatValue(UNIT_FIELD_BOUNDING_RADIUS, 10);
-                me->SetFloatValue(UNIT_FIELD_COMBAT_REACH, 10);
-            }
-
-            CubeMap Cube;
-
-            InstanceScript* instance;
-
-            uint32 Berserk_Timer;
-            uint32 Quake_Timer;
-            uint32 Cleave_Timer;
-            uint32 BlastNova_Timer;
-            uint32 Blaze_Timer;
-            uint32 Debris_Timer;
-            uint32 RandChat_Timer;
-
-            bool Phase3;
-            bool NeedCheckCube;
-
-            void Reset() override
-            {
-                Berserk_Timer = 1320000;
-                Quake_Timer = 40000;
-                Debris_Timer = 10000;
-                Blaze_Timer = 10000+rand()%20000;
-                BlastNova_Timer = 60000;
-                Cleave_Timer = 15000;
-                RandChat_Timer = 90000;
-
-                Phase3 = false;
-                NeedCheckCube = false;
-
-                me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
-                me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-                me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
-                me->AddUnitState(UNIT_STATE_STUNNED);
-                DoCast(me, SPELL_SHADOW_CAGE_C, true);
-            }
-
-            void JustReachedHome() override
-            {
-                if (instance)
-                {
-                    instance->SetData(DATA_MAGTHERIDON_EVENT, NOT_STARTED);
-                    instance->SetData(DATA_COLLAPSE, false);
-                }
-            }
-
-            void SetClicker(ObjectGuid cubeGUID, ObjectGuid clickerGUID)
-            {
-                // to avoid multiclicks from 1 cube
-                if (ObjectGuid guid = Cube[cubeGUID])
-                    DebuffClicker(Unit::GetUnit(*me, guid));
-                Cube[cubeGUID] = clickerGUID;
-                NeedCheckCube = true;
-            }
-
-            //function to interrupt channeling and debuff clicker with mind exh(used if second person clicks with same cube or after dispeling/ending shadow grasp DoT)
-            void DebuffClicker(Unit* clicker)
-            {
-                if (!clicker || !clicker->IsAlive())
-                    return;
-
-                clicker->RemoveAurasDueToSpell(SPELL_SHADOW_GRASP); // cannot interrupt triggered spells
-                clicker->InterruptNonMeleeSpells(false);
-                clicker->CastSpell(clicker, SPELL_MIND_EXHAUSTION, true);
-            }
-
-            void NeedCheckCubeStatus()
-            {
-                uint32 ClickerNum = 0;
-                // now checking if every clicker has debuff from manticron(it is dispelable atm rev 6110 : S)
-                // if not - apply mind exhaustion and delete from clicker's list
-                for (CubeMap::iterator i = Cube.begin(); i != Cube.end(); ++i)
-                {
-                    Unit* clicker = Unit::GetUnit(*me, (*i).second);
-                    if (!clicker || !clicker->HasAura(SPELL_SHADOW_GRASP))
-                    {
-                        DebuffClicker(clicker);
-                        (*i).second = ObjectGuid::Empty;
-                    }
-                    else
-                        ++ClickerNum;
-                }
-
-                // if 5 clickers from other cubes apply shadow cage
-                if (ClickerNum >= CLICKERS_COUNT && !me->HasAura(SPELL_SHADOW_CAGE))
-                {
-                    Talk(SAY_BANISH);
-                    DoCast(me, SPELL_SHADOW_CAGE, true);
-                }
-                else
-                    if (ClickerNum < CLICKERS_COUNT && me->HasAura(SPELL_SHADOW_CAGE))
-                        me->RemoveAurasDueToSpell(SPELL_SHADOW_CAGE);
-
-                if (!ClickerNum)
-                    NeedCheckCube = false;
-            }
-
-            void KilledUnit(Unit* /*victim*/) override
-            {
-                Talk(SAY_PLAYER_KILLED);
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                if (instance)
-                    instance->SetData(DATA_MAGTHERIDON_EVENT, DONE);
-
-                Talk(SAY_DEATH);
-            }
-
-            void MoveInLineOfSight(Unit* /*who*/) override { }
-
-
-            void AttackStart(Unit* who) override
-            {
-                if (!me->HasUnitState(UNIT_STATE_STUNNED))
-                    ScriptedAI::AttackStart(who);
-            }
-
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                if (instance)
-                    instance->SetData(DATA_MAGTHERIDON_EVENT, IN_PROGRESS);
-                DoZoneInCombat();
-
-                me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
-                me->RemoveAurasDueToSpell(SPELL_SHADOW_CAGE_C);
-
-                Talk(SAY_FREED);
-           }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (!me->IsInCombat())
-                {
-                    if (RandChat_Timer <= diff)
-                    {
-                        Talk(SAY_TAUNT);
-                        RandChat_Timer = 90000;
-                    }
-                    else
-                        RandChat_Timer -= diff;
-                }
-
-                if (!UpdateVictim())
-                    return;
-
-                if (NeedCheckCube) NeedCheckCubeStatus();
-
-                if (Berserk_Timer <= diff)
-                {
-                    DoCast(me, SPELL_BERSERK, true);
-                    Talk(EMOTE_BERSERK);
-                    Berserk_Timer = 60000;
-                }
-                else
-                    Berserk_Timer -= diff;
-
-                if (Cleave_Timer <= diff)
-                {
-                    DoCastVictim(SPELL_CLEAVE);
-                    Cleave_Timer = 10000;
-                }
-                else
-                    Cleave_Timer -= diff;
-
-                if (BlastNova_Timer <= diff)
-                {
-                    // to avoid earthquake interruption
-                    if (!me->HasUnitState(UNIT_STATE_STUNNED))
-                    {
-                        Talk(EMOTE_BLASTNOVA);
-                        DoCast(me, SPELL_BLASTNOVA);
-                        BlastNova_Timer = 60000;
-                    }
-                }
-                else
-                    BlastNova_Timer -= diff;
-
-                if (Quake_Timer <= diff)
-                {
-                    // to avoid blastnova interruption
-                    if (!me->IsNonMeleeSpellCasted(false))
-                    {
-                        DoCast(me, SPELL_QUAKE_TRIGGER, true);
-                        Quake_Timer = 50000;
-                    }
-                }
-                else
-                    Quake_Timer -= diff;
-
-                if (Blaze_Timer <= diff)
-                {
-                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                    {
-                        float x, y, z;
-                        target->GetPosition(x, y, z);
-                        Creature* summon = me->SummonCreature(NPC_ABYSSAL, x, y, z, 0, TEMPSUMMON_CORPSE_DESPAWN, 0ms);
-                        if (summon)
-                        {
-                            CAST_AI(npc_abyssal::npc_abyssalAI, summon->AI())->SetTrigger(2);
-                            DoCast(summon, SPELL_BLAZE_TARGET, true);
-                            summon->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-                        }
-                    }
-                    Blaze_Timer = urand(20000, 40000);
-                }
-                else
-                    Blaze_Timer -= diff;
-
-                if (!Phase3 && HealthBelowPct(30)
-                    && !me->IsNonMeleeSpellCasted(false) // blast nova
-                    && !me->HasUnitState(UNIT_STATE_STUNNED)) // shadow cage and earthquake
-                {
-                    Phase3 = true;
-                    Talk(SAY_CHAMBER_DESTROY);
-                    DoCast(me, SPELL_CAMERA_SHAKE, true);
-                    DoCast(me, SPELL_DEBRIS_KNOCKDOWN, true);
-
-                    if (instance)
-                        instance->SetData(DATA_COLLAPSE, true);
-                }
-
-                if (Phase3)
-                {
-                    if (Debris_Timer <= diff)
-                    {
-                        if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                        {
-                            float x, y, z;
-                            target->GetPosition(x, y, z);
-                            Creature* summon = me->SummonCreature(NPC_ABYSSAL, x, y, z, 0, TEMPSUMMON_CORPSE_DESPAWN, 0ms);
-                            if (summon)
-                                CAST_AI(npc_abyssal::npc_abyssalAI, summon->AI())->SetTrigger(1);
-                        }
-                        Debris_Timer = 10000;
-                    }
-                    else
-                        Debris_Timer -= diff;
-                }
-
-                DoMeleeAttackIfReady();
-            }
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
+            DoCastVictim(SPELL_CLEAVE);
+            context.Repeat(1200ms, 16300ms);
+        }).Schedule(20s, [this](TaskContext context)
         {
-            return new boss_magtheridonAI(creature);
+            me->CastCustomSpell(SPELL_BLAZE, SPELLVALUE_MAX_TARGETS, 1);
+            context.Repeat(11s, 39s);
+        }).Schedule(28300ms, [this](TaskContext context)
+        {
+            DoCastSelf(SPELL_QUAKE);
+            StandStill();
+            scheduler.DelayAll(6999ms);
+            scheduler.Schedule(7s, GROUP_QUAKE, [this](TaskContext /*context*/)
+            {
+                FightOn();
+            });
+            context.Repeat(56300ms, 64300ms);
+        }).Schedule(55650ms, [this](TaskContext context)
+        {
+            Talk(EMOTE_NOVA);
+            DoCastSelf(SPELL_BLAST_NOVA);
+            scheduler.DelayAll(10s);
+            context.Repeat(54350ms, 55400ms);
+        }).Schedule(22min, [this](TaskContext /*context*/)
+        {
+            DoCastSelf(SPELL_BERSERK, true);
+        });
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        if (_collapsed || !_released || damage >= me->GetHealth() || !me->HealthBelowPctDamaged(30, damage))
+            return;
+
+        _collapsed = true;
+        Talk(SAY_PHASE3);
+        StandStill();
+        scheduler.CancelGroup(GROUP_QUAKE);
+        scheduler.DelayAll(18s);
+        scheduler.Schedule(8s, [this](TaskContext /*context*/)
+        {
+            DoCastAOE(SPELL_CAMERA_SHAKE, true);
+            instance->SetData(DATA_COLLAPSE, GO_STATE_ACTIVE);
+        }).Schedule(15s, [this](TaskContext /*context*/)
+        {
+            DoCastAOE(SPELL_COLLAPSE_DAMAGE, true);
+            me->resetAttackTimer();
+            FightOn();
+
+            scheduler.Schedule(20s, [this](TaskContext context)
+            {
+                DropDebris();
+                context.Repeat(20s);
+            });
+        });
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
+            Talk(SAY_SLAY);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _cageScheduler.CancelAll();
+        _JustDied();
+        Talk(SAY_DEATH);
+    }
+
+    // The raid is dead: back into the cage at once, he does not walk
+    void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
+    {
+        if (!_released || !_EnterEvadeMode(why))
+            return;
+
+        me->GetMotionMaster()->Clear();
+        me->GetMotionMaster()->MoveIdle();
+
+        Position const& home = me->GetHomePosition();
+        me->NearTeleportTo(home.GetPositionX(), home.GetPositionY(), home.GetPositionZ(), home.GetOrientation());
+        me->SetFullHealth();
+        me->setActive(false, ActiveFlags::InCombat);
+
+        Reset();
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _cageScheduler.Update(diff);
+
+        if (!_released || !UpdateVictim())
+            return;
+
+        scheduler.Update(diff);
+
+        if (!_standing)
+            DoMeleeAttackIfReady();
+    }
+
+private:
+    // After two minutes, or when the last Channeler is dead
+    void Release()
+    {
+        if (_released)
+            return;
+
+        _released = true;
+        Talk(EMOTE_FREE);
+        Talk(SAY_FREE);
+
+        _cageScheduler.CancelAll();
+        _cageScheduler.Schedule(3s, [this](TaskContext /*context*/)
+        {
+            me->RemoveAurasDueToSpell(SPELL_SHADOW_CAGE);
+            me->SetControlled(false, UNIT_STATE_STUNNED);
+            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_IMMUNE_TO_PC);
+            me->SetReactState(REACT_AGGRESSIVE);
+            instance->SetData(DATA_ACTIVATE_CUBES, 1);
+
+            if (Unit* target = me->SelectNearestTarget(RoomRadius * 2.0f, true))
+                AttackStart(target);
+
+            if (!me->GetVictim())
+                EnterEvadeMode(EVADE_REASON_NO_HOSTILES);
+        });
+    }
+
+    void StandStill()
+    {
+        _standing = true;
+        me->GetMotionMaster()->Clear();
+        me->SetReactState(REACT_PASSIVE);
+        if (Unit* victim = me->GetVictim())
+            me->SetFacingToObject(victim);
+        me->SetTarget(ObjectGuid::Empty);
+    }
+
+    void FightOn()
+    {
+        _standing = false;
+        me->SetReactState(REACT_AGGRESSIVE);
+        if (Unit* victim = me->GetVictim())
+        {
+            me->SetTarget(victim->GetGUID());
+            me->GetMotionMaster()->MoveChase(victim);
         }
+    }
+
+    // 30629 picked one of the wandering Target Triggers, which summoned Magtheridon's Room on its spot (30630)
+    void DropDebris()
+    {
+        std::list<Creature*> triggers;
+        me->GetCreatureListWithEntryInGrid(triggers, NPC_TARGET_TRIGGER, 100.0f);
+        if (triggers.empty())
+            return;
+
+        Creature* trigger = Trinity::Containers::SelectRandomContainerElement(triggers);
+        me->SummonCreature(NPC_MAGTHERIDONS_ROOM, trigger->GetPosition(), TEMPSUMMON_TIMED_DESPAWN, 11s);
+    }
+
+    bool _released;
+    bool _collapsed;
+    bool _standing;
+    TaskScheduler _cageScheduler;
 };
 
-class npc_hellfire_channeler : public CreatureScript
+// 17516 - Magtheridon's Room, a piece of the ceiling that falls after five seconds
+struct npc_target_trigger : public ScriptedAI
 {
-    public:
+    npc_target_trigger(Creature* creature) : ScriptedAI(creature)
+    {
+        me->SetReactState(REACT_PASSIVE);
 
-        npc_hellfire_channeler()
-            : CreatureScript("npc_hellfire_channeler")
+        _scheduler.Schedule(1ms, [this](TaskContext /*context*/)
         {
-        }
-
-        struct npc_hellfire_channelerAI : public ScriptedAI
+            DoCastSelf(SPELL_DEBRIS_VISUAL);
+        }).Schedule(5s, [this](TaskContext /*context*/)
         {
-            npc_hellfire_channelerAI(Creature* creature) : ScriptedAI(creature)
-            {
-                instance = creature->GetInstanceScript();
-            }
+            DoCastAOE(SPELL_DEBRIS_DAMAGE, true);
+        });
+    }
 
-            InstanceScript* instance;
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
+    }
 
-            uint32 ShadowBoltVolley_Timer;
-            uint32 DarkMending_Timer;
-            uint32 Fear_Timer;
-            uint32 Infernal_Timer;
-
-            uint32 Check_Timer;
-
-            void Reset() override
-            {
-                ShadowBoltVolley_Timer = urand(8000, 10000);
-                DarkMending_Timer = 10000;
-                Fear_Timer = urand(15000, 20000);
-                Infernal_Timer = urand(10000, 50000);
-
-                Check_Timer = 5000;
-            }
-
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                if (instance)
-                    instance->SetData(DATA_CHANNELER_EVENT, IN_PROGRESS);
-
-                me->InterruptNonMeleeSpells(false);
-                DoZoneInCombat();
-            }
-
-            void JustReachedHome() override
-            {
-                if (instance)
-                    instance->SetData(DATA_CHANNELER_EVENT, NOT_STARTED);
-
-                DoCast(me, SPELL_SHADOW_GRASP_C, false);
-            }
-
-            void JustSummoned(Creature* summon) override
-            {
-                summon->AI()->AttackStart(me->GetVictim());
-            }
-
-            void DamageTaken(Unit*, uint32 &damage) override
-            {
-                if (damage >= me->GetHealth())
-                    DoCast(me, SPELL_SOUL_TRANSFER, true);
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                if (instance)
-                    instance->SetData(DATA_CHANNELER_EVENT, DONE);
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (!UpdateVictim())
-                    return;
-
-                if (ShadowBoltVolley_Timer <= diff)
-                {
-                    DoCast(me, SPELL_SHADOW_BOLT_VOLLEY);
-                    ShadowBoltVolley_Timer = urand(10000, 20000);
-                }
-                else
-                    ShadowBoltVolley_Timer -= diff;
-
-                if (DarkMending_Timer <= diff)
-                {
-                    if (HealthBelowPct(50))
-                        DoCast(me, SPELL_DARK_MENDING);
-                    DarkMending_Timer = 10000 +(rand() % 10000);
-                }
-                else
-                    DarkMending_Timer -= diff;
-
-                if (Fear_Timer <= diff)
-                {
-                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1))
-                        DoCast(target, SPELL_FEAR);
-                    Fear_Timer = urand(25000, 40000);
-                }
-                else
-                    Fear_Timer -= diff;
-
-                if (Infernal_Timer <= diff)
-                {
-                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                        DoCast(target, SPELL_BURNING_ABYSSAL, true);
-                    Infernal_Timer = urand(30000, 40000);
-                }
-                else
-                    Infernal_Timer -= diff;
-
-                DoMeleeAttackIfReady();
-            }
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
-        {
-            return new npc_hellfire_channelerAI(creature);
-        }
+private:
+    TaskScheduler _scheduler;
 };
 
-//Manticron Cube
+// 17256 - Hellfire Channeler
+struct npc_hellfire_channeler : public ScriptedAI
+{
+    npc_hellfire_channeler(Creature* creature) : ScriptedAI(creature), _instance(creature->GetInstanceScript()) { }
+
+    void Reset() override
+    {
+        _scheduler.CancelAll();
+        _scheduler.Schedule(3600ms, [this](TaskContext context)
+        {
+            if (!me->IsInCombat() && !me->IsInEvadeMode() && !me->HasUnitState(UNIT_STATE_CASTING))
+                DoCastAOE(SPELL_SHADOW_GRASP_CHANNEL);
+            context.Repeat(3600ms);
+        });
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        ScriptedAI::JustEngagedWith(who);
+
+        _scheduler.CancelAll();
+        me->InterruptNonMeleeSpells(false);
+        DoZoneInCombat(me, 200.0f);
+
+        if (_instance)
+            _instance->SetData(DATA_CHANNELER_COMBAT, 1);
+
+        _scheduler.Schedule(20900ms, 28200ms, [this](TaskContext context)
+        {
+            DoCastSelf(SPELL_SHADOW_BOLT_VOLLEY);
+            context.Repeat(12100ms, 19400ms);
+        }).Schedule(1s, [this](TaskContext context)
+        {
+            // on anybody below half health
+            if (Unit* target = SelectHurtChanneler())
+            {
+                DoCast(target, SPELL_DARK_MENDING);
+                context.Repeat(14500ms, 15s);
+            }
+            else
+                context.Repeat(1s);
+        }).Schedule(6s, 12s, [this](TaskContext context)
+        {
+            // never the one he is attacking
+            auto notVictim = [this](Unit const* target)
+            {
+                return target->GetTypeId() == TYPEID_PLAYER && target != me->GetVictim() && me->IsWithinDistInMap(target, 30.0f);
+            };
+
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, notVictim))
+                DoCast(target, SPELL_FEAR);
+            context.Repeat(17s, 28s);
+        }).Schedule(19650ms, 63350ms, [this](TaskContext context)
+        {
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 60.0f, true))
+                DoCast(target, SPELL_BURNING_ABYSSAL);
+            context.Repeat(60s);
+        });
+    }
+
+    void JustSummoned(Creature* summon) override
+    {
+        if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
+            summon->AI()->AttackStart(target);
+    }
+
+    void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
+    {
+        ScriptedAI::EnterEvadeMode(why);
+
+        if (_instance)
+            _instance->SetData(DATA_CHANNELER_EVADE, 1);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _scheduler.CancelAll();
+
+        // makes the others stronger, this spell can be cast while dead
+        DoCastAOE(SPELL_SOUL_TRANSFER, true);
+
+        if (_instance)
+            _instance->SetData(DATA_CHANNELER_DEATH, 1);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+        {
+            if (!me->IsInCombat())
+                _scheduler.Update(diff);
+            return;
+        }
+
+        _scheduler.Update(diff);
+
+        DoMeleeAttackIfReady();
+    }
+
+private:
+    Unit* SelectHurtChanneler() const
+    {
+        std::list<Creature*> channelers;
+        me->GetCreatureListWithEntryInGrid(channelers, NPC_HELLFIRE_CHANNELER, 30.0f);
+
+        Unit* target = nullptr;
+        for (Creature* channeler : channelers)
+            if (channeler->IsAlive() && channeler->HealthBelowPct(50) && (!target || channeler->GetHealthPct() < target->GetHealthPct()))
+                target = channeler;
+        return target;
+    }
+
+    InstanceScript* _instance;
+    TaskScheduler _scheduler;
+};
+
+// 30541 - Blaze
+class spell_magtheridon_blaze : public SpellScript
+{
+    PrepareSpellScript(spell_magtheridon_blaze);
+
+    void HandleScriptEffect(SpellEffIndex /*effIndex*/)
+    {
+        if (Unit* target = GetHitUnit())
+            target->CastSpell(target, SPELL_BLAZE_SUMMON, true);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_magtheridon_blaze::HandleScriptEffect, EFFECT_0, SPELL_EFFECT_SCRIPT_EFFECT);
+    }
+};
+
+// 30657 - Quake, ticks every second on each Target Trigger. A tick has a chance of one in four to knock the raid back.
+class spell_magtheridon_quake : public AuraScript
+{
+    PrepareAuraScript(spell_magtheridon_quake);
+
+    void HandlePeriodic(AuraEffect const* /*aurEff*/)
+    {
+        PreventDefaultAction();
+
+        if (roll_chance_i(25))
+            GetTarget()->CastSpell(GetTarget(), SPELL_QUAKE_KNOCKBACK, true);
+    }
+
+    void Register() override
+    {
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_magtheridon_quake::HandlePeriodic, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+    }
+};
+
+// 30410 - Shadow Grasp, the damage on the player who clicked a cube and a dummy on the trigger behind the cube
+class spell_magtheridon_shadow_grasp : public AuraScript
+{
+    PrepareAuraScript(spell_magtheridon_shadow_grasp);
+
+    void HandleDummyApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        GetTarget()->CastSpell((Unit*)nullptr, SPELL_SHADOW_GRASP_VISUAL, false);
+    }
+
+    void HandleDummyRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        GetTarget()->InterruptNonMeleeSpells(true);
+    }
+
+    void HandleDamageRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        GetTarget()->CastSpell(GetTarget(), SPELL_MIND_EXHAUSTION, true);
+    }
+
+    void Register() override
+    {
+        OnEffectApply += AuraEffectApplyFn(spell_magtheridon_shadow_grasp::HandleDummyApply, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+        OnEffectRemove += AuraEffectRemoveFn(spell_magtheridon_shadow_grasp::HandleDummyRemove, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+        OnEffectRemove += AuraEffectRemoveFn(spell_magtheridon_shadow_grasp::HandleDamageRemove, EFFECT_1, SPELL_AURA_PERIODIC_DAMAGE, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// 30166 - Shadow Grasp, the beam of a trigger on Magtheridon. Five of them banish him.
+class spell_magtheridon_shadow_grasp_visual : public AuraScript
+{
+    PrepareAuraScript(spell_magtheridon_shadow_grasp_visual);
+
+    void HandleDummyApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (GetTarget()->GetAuraCount(SPELL_SHADOW_GRASP_VISUAL) >= CLICKERS_NEEDED)
+            if (Creature* magtheridon = GetTarget()->ToCreature())
+                magtheridon->AI()->DoAction(ACTION_BANISH_SELF);
+    }
+
+    void HandleDummyRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        GetTarget()->RemoveAurasDueToSpell(SPELL_SHADOW_CAGE_STUN);
+    }
+
+    void Register() override
+    {
+        OnEffectApply += AuraEffectApplyFn(spell_magtheridon_shadow_grasp_visual::HandleDummyApply, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+        OnEffectRemove += AuraEffectRemoveFn(spell_magtheridon_shadow_grasp_visual::HandleDummyRemove, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// 181713 - Manticron Cube
 class go_manticron_cube : public GameObjectScript
 {
-public:
-    go_manticron_cube() : GameObjectScript("go_manticron_cube")
-    {
-    }
+    public:
+        go_manticron_cube() : GameObjectScript("go_manticron_cube") { }
 
-    bool OnGossipHello(Player* player, GameObject* go) override
-    {
-        InstanceScript* instance = go->GetInstanceScript();
+        bool OnGossipHello(Player* player, GameObject* /*go*/) override
+        {
+            if (player->HasAura(SPELL_MIND_EXHAUSTION) || player->HasAura(SPELL_SHADOW_GRASP))
+                return true;
 
-        if (!instance)
+            player->InterruptNonMeleeSpells(false);
+            player->CastSpell((Unit*)nullptr, SPELL_SHADOW_GRASP, true);
             return true;
-
-        if (instance->GetData(DATA_MAGTHERIDON_EVENT) != IN_PROGRESS)
-            return true;
-        Creature* Magtheridon =Unit::GetCreature(*go, instance->GetGuidData(DATA_MAGTHERIDON));
-        if (!Magtheridon || !Magtheridon->IsAlive())
-            return true;
-
-        // if exhausted or already channeling return
-        if (player->HasAura(SPELL_MIND_EXHAUSTION) || player->HasAura(SPELL_SHADOW_GRASP))
-            return true;
-
-        player->InterruptNonMeleeSpells(false);
-        player->CastSpell(player, SPELL_SHADOW_GRASP, true);
-        player->CastSpell(player, SPELL_SHADOW_GRASP_VISUAL, false);
-        CAST_AI(boss_magtheridon::boss_magtheridonAI, Magtheridon->AI())->SetClicker(go->GetGUID(), player->GetGUID());
-        return true;
-    }
+        }
 };
 
 void AddSC_boss_magtheridon()
 {
-    new boss_magtheridon();
-    new npc_hellfire_channeler();
-    new npc_abyssal();
+    RegisterMagtheridonsLairCreatureAI(boss_magtheridon);
+    RegisterMagtheridonsLairCreatureAI(npc_target_trigger);
+    RegisterMagtheridonsLairCreatureAI(npc_hellfire_channeler);
+    RegisterSpellScript(spell_magtheridon_blaze);
+    RegisterSpellScript(spell_magtheridon_quake);
+    RegisterSpellScript(spell_magtheridon_shadow_grasp);
+    RegisterSpellScript(spell_magtheridon_shadow_grasp_visual);
     new go_manticron_cube();
 }
-
