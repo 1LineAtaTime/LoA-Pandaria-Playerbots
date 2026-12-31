@@ -43,7 +43,7 @@ navpath --data <dir> --map 0 --height -8914,-133[,81]                     mesh h
 navpath --data <dir> --serve                                              JSON lines on stdin/stdout
 ```
 
-Options: `--step <yd>` (spacing of the output points, default 5), `--water-cost <c>` (default 20),
+Options: `--step <yd>` (spacing of the output points, default 5), `--water-cost <c>` (default 5),
 `--no-water`, `--max-nodes <n>` (Detour node pool, default and maximum 65534) and
 `--cache-tiles <n>` (tiles kept per map before that map's cache is dropped, default 600, about
 1 MB each). Both `--opt value` and `--opt=value` work.
@@ -69,7 +69,7 @@ Optional fields on a `path` request:
 | field | default | meaning |
 |---|---|---|
 | `step` | 5 | yards between output points (1 to 50) |
-| `water_cost` | 20 | cost multiplier for water polys |
+| `water_cost` | 5 | cost multiplier for water polys |
 | `allow_water` | true | false: never path through water |
 | `margin` | 1 | tiles loaded on each side of the straight start-to-end line |
 | `max_expand` | 12 | extra tile loads allowed when a search runs out of loaded mesh |
@@ -125,7 +125,7 @@ These are taken from `src/common/Collision/Management/MMapManager.cpp`,
 - **Coordinates.** World (x, y, z) is Detour (y, z, x).
 - **Area flags.** Poly flags and area are both the `NavTerrain` value: ground 0x01, magma 0x02,
   slime 0x04, water 0x08. The filter is the server's bot filter: include ground and water,
-  exclude magma and slime, and give water an area cost of 20, so the path only swims when it has
+  exclude magma and slime, and give water an area cost of 5, so the path only swims when it has
   to.
 - **Start and end snapping.** The same two `findNearestPoly` boxes as `GetPolyByLocation` are
   used, half extents (3, 5, 3) and then (3, 50, 3). A point more than 7 yd from its poly is "far

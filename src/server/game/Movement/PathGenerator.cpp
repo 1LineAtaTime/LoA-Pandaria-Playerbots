@@ -717,10 +717,11 @@ void PathGenerator::CreateFilter()
     _filter.setIncludeFlags(includeFlags);
     _filter.setExcludeFlags(excludeFlags);
 
-    // AC parity: bots bias routes away from deep water (swim only when necessary). With AC-convention mmaps
-    // poly.area == poly.flags == NavTerrain, so NAV_WATER is also the water area index.
+    // AC parity: bots bias routes away from water (swim only when necessary). 5 as on AC since 51feb03bb (2026-10-31): at 20
+    // they walked around every ford, 150 yd instead of 46 in the first cave of the Slave Pens, and pulled what stood there.
+    // With AC-convention mmaps poly.area == poly.flags == NavTerrain, so NAV_WATER is also the water area index.
     if (isBot)
-        _filter.setAreaCost(NAV_WATER, 20.0f);
+        _filter.setAreaCost(NAV_WATER, 5.0f);
 
     UpdateFilter();
 }
