@@ -887,9 +887,12 @@ void SmartAI::SetCombatMove(bool on)
     if (mCanCombatMove == on)
         return;
     mCanCombatMove = on;
-    if (!HasEscortState(SMART_ESCORT_ESCORTING))
+
+    // AC SmartAI::SetCombatMovement: only change the current movement while in combat. Clearing it out of combat also
+    // removed the waypoint movement, so a patrol whose script turns combat movement off stood still from its spawn on
+    if (!HasEscortState(SMART_ESCORT_ESCORTING) && me->GetVictim())
     {
-        if (on && me->GetVictim())
+        if (on)
         {
             if (me->GetMotionMaster()->GetCurrentMovementGeneratorType() == IDLE_MOTION_TYPE)
             {
