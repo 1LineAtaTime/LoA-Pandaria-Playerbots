@@ -123,3 +123,14 @@ INSERT INTO `creature_template_difficulty` (`id`,`difficulty`,`health_mod`,`Dama
 UPDATE `creature_template_difficulty` SET `health_mod` = 21      WHERE `id` = 17381 AND `difficulty` = 'DUNGEON_HEROIC';
 UPDATE `creature_template_difficulty` SET `health_mod` = 34.2857 WHERE `id` = 17380 AND `difficulty` = 'DUNGEON_HEROIC';
 UPDATE `creature_template_difficulty` SET `health_mod` = 42.857  WHERE `id` = 17377 AND `difficulty` = 'DUNGEON_HEROIC';
+
+-- Shadowmoon Summoner (17395): the Felhound Manastalker never came. His summon (30851, 5 s cast) started 10.5-13 s into the
+-- fight, and Flamestrike started at 12-14 s with cast flag 1 (interrupt the previous cast), so it always broke the summon off.
+-- AC's timers and flags: both summons at 0.3-9 s, Flamestrike at 7.25-29.2 s and again after 14.6-29.2 s, nothing interrupts.
+UPDATE `smart_scripts` SET `event_param1` = 300, `event_param2` = 9000, `action_param2` = 0
+WHERE `entryorguid` = 17395 AND `source_type` = 0 AND `id` IN (13, 14) AND `action_type` = 11 AND `action_param1` IN (30851, 30853);
+UPDATE `smart_scripts` SET `event_param1` = 7250, `event_param2` = 29200, `event_param3` = 14600, `event_param4` = 29200, `action_param2` = 0
+WHERE `entryorguid` = 17395 AND `source_type` = 0 AND `id` IN (15, 16) AND `action_type` = 11 AND `action_param1` IN (16102, 18399);
+
+-- Seductress (17399): level 61 on heroic, 71 on AC (18614 there). Every other NPC of the heroic dungeon is 70 to 72 here.
+UPDATE `creature_template_difficulty` SET `level_min` = 71, `level_max` = 71 WHERE `id` = 17399 AND `difficulty` = 'DUNGEON_HEROIC';
