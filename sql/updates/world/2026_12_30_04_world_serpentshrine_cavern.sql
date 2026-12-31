@@ -1537,6 +1537,11 @@ REPLACE INTO `creature_template_movement` (`CreatureId`, `Ground`, `Swim`, `Flig
 -- The event of spell 54587 summoned a second Lurker that never woke up. The Strange Pool brings him up itself, and AC has no such row.
 DELETE FROM `event_scripts` WHERE `id` = 13891;
 
+-- Tidal Surge of Fathom-Guard Caribdis throws its targets into the air and freezes them (AC has the same link)
+DELETE FROM `spell_linked_spell` WHERE `spell_trigger` = 38358 AND `spell_effect` = 38353;
+INSERT INTO `spell_linked_spell` (`spell_trigger`, `spell_effect`, `type`, `comment`) VALUES
+(38358, 38353, 1, 'Fathom-Guard Caribdis - Tidal Surge');
+
 -- What the pump workers say, and the emote of the Lurker
 DELETE FROM `creature_text` WHERE `CreatureID` IN (21217, 21218, 21220, 21298, 21299, 21301);
 INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Language`, `Probability`, `Emote`, `Duration`, `Sound`, `BroadcastTextId`, `TextRange`, `comment`) VALUES
@@ -1593,9 +1598,11 @@ INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Lan
 -- Spells
 -- ------------------------------------------------------------
 DELETE FROM `spell_script_names` WHERE `spell_id` IN (
-    37429, 37430, 37433, 37641, 37674, 37676, 37716, 37750, 37935, 38028, 38112, 38215, 38216, 38217, 38218, 38219, 38220, 38221,
+    38633, 38650, 37429, 37430, 37433, 37641, 37674, 37676, 37716, 37750, 37935, 38028, 38112, 38215, 38216, 38217, 38218, 38219, 38220, 38221,
     38222, 38230, 38231, 38451, 38452, 38573, 38652, 39032, 39042, 39044, 39053, 39495, 39848, 40583, 40584);
 INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
+(38633, 'spell_serpentshrine_cavern_arcane_volley'),
+(38650, 'spell_serpentshrine_cavern_rancid_mushroom'),
 (37429, 'spell_lurker_below_spout'),
 (37430, 'spell_lurker_below_spout'),
 (37433, 'spell_lurker_below_spout_cone'),

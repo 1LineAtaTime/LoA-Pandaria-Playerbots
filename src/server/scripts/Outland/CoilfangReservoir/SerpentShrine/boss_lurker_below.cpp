@@ -168,6 +168,7 @@ struct boss_the_lurker_below : public BossAI
         {
             scheduler.CancelAll();
             _submerged = true;
+            RemoveDebuffs();
             DoCastSelf(SPELL_SUBMERGE_VISUAL);
             DoCastSelf(SPELL_CLEAR_ALL_DEBUFFS, true);
             me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
@@ -177,6 +178,20 @@ struct boss_the_lurker_below : public BossAI
 
             SchedulePhaseTwo(60s);
         });
+    }
+
+    // What Clear All Debuffs is for. The spell itself only has a script effect.
+    void RemoveDebuffs()
+    {
+        Unit::AuraMap& auras = me->GetOwnedAuras();
+        for (Unit::AuraMap::iterator itr = auras.begin(); itr != auras.end();)
+        {
+            SpellInfo const* spellInfo = itr->second->GetSpellInfo();
+            if (!spellInfo->IsPositive() && !spellInfo->IsPassive())
+                me->RemoveOwnedAura(itr);
+            else
+                ++itr;
+        }
     }
 
     // Comes up again when his guards are dead, or after a minute
