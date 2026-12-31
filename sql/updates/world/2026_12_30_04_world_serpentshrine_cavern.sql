@@ -1905,6 +1905,7 @@ INSERT INTO `creature_loot_template` (`entry`, `item`, `ChanceOrQuestChance`, `l
 (21229, 31298, 0.4, '', 0, -31298, 1), -- Greyheart Tidecaller: level 115 blues 104 / 26031
 (21229, 31318, 0.07, '', 0, -31318, 1), -- Greyheart Tidecaller: level 100 epics 18 / 26031
 (21229, 33457, 1.22, '', 0, -33457, 1), -- Greyheart Tidecaller: scrolls VI 317 / 26031
+(21230, 20400, 0.01, '', 0, 1, 1), -- Greyheart Nether-Mage: Pumpkin Bag, only during Hallow's End (it has a condition), kept as it was
 (21230, 21877, 28.93, '', 0, 2, 3), -- Greyheart Nether-Mage: Netherweave Cloth 5520 / 19082
 (21230, 22829, 1.1, '', 0, 1, 1), -- Greyheart Nether-Mage: Super Healing Potion 210 / 19082
 (21230, 22832, 0.71, '', 0, 1, 1), -- Greyheart Nether-Mage: Super Mana Potion 136 / 19082
