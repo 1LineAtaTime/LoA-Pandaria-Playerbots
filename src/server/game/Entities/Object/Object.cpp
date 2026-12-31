@@ -2446,6 +2446,10 @@ bool WorldObject::CanNeverSee(WorldObject const* obj) const
     if (obj->m_explicitSeerGuid == GetGUID())
         return false;
 
+    // what exists for one player only sees that player too, or it could never fight him
+    if (m_explicitSeerGuid && m_explicitSeerGuid == obj->GetGUID())
+        return false;
+
     // if this and obj do not have common seer, they should not see each other
     return m_explicitSeerGuid != obj->m_explicitSeerGuid;
 }

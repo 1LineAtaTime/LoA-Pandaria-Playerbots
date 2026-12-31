@@ -17,24 +17,23 @@
 
 /* ScriptData
 SDName: Boss_Morogrim_Tidewalker
-SD%Complete: 90
-SDComment: Water globules don't explode properly, remove hacks
+SD%Complete: 100
+SDComment: Ported from AzerothCore.
 SDCategory: Coilfang Resevoir, Serpent Shrine Cavern
 EndScriptData */
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "SpellScript.h"
 #include "serpent_shrine.h"
 
 enum Yells
 {
-    // Yell
     SAY_AGGRO                       = 0,
     SAY_SUMMON                      = 1,
-    SAY_SUMMON_BUBL                 = 2,
+    SAY_SUMMON_BUBBLE               = 2,
     SAY_SLAY                        = 3,
     SAY_DEATH                       = 4,
-    // Emotes
     EMOTE_WATERY_GRAVE              = 5,
     EMOTE_EARTHQUAKE                = 6,
     EMOTE_WATERY_GLOBULES           = 7
@@ -43,317 +42,171 @@ enum Yells
 enum Spells
 {
     SPELL_TIDAL_WAVE                = 37730,
-    SPELL_WATERY_GRAVE              = 38049,
-    SPELL_EARTHQUAKE                = 37764,
-    SPELL_WATERY_GRAVE_EXPLOSION    = 37852,
-
+    SPELL_WATERY_GRAVE              = 38028,
     SPELL_WATERY_GRAVE_1            = 38023,
     SPELL_WATERY_GRAVE_2            = 38024,
     SPELL_WATERY_GRAVE_3            = 38025,
     SPELL_WATERY_GRAVE_4            = 37850,
-
+    SPELL_EARTHQUAKE                = 37764,
+    SPELL_SUMMON_MURLOC_FIRST       = 39813,
+    SPELL_SUMMON_MURLOC_LAST        = 39822,
     SPELL_SUMMON_WATER_GLOBULE_1    = 37854,
     SPELL_SUMMON_WATER_GLOBULE_2    = 37858,
     SPELL_SUMMON_WATER_GLOBULE_3    = 37860,
-    SPELL_SUMMON_WATER_GLOBULE_4    = 37861,
-
-    // Water Globule
-    SPELL_GLOBULE_EXPLOSION         = 37871
+    SPELL_SUMMON_WATER_GLOBULE_4    = 37861
 };
 
-enum Creatures
-{
-    // Creatures
-    NPC_WATER_GLOBULE               = 21913,
-    NPC_TIDEWALKER_LURKER           = 21920
-};
+uint32 const WateryGraveIds[4] = { SPELL_WATERY_GRAVE_1, SPELL_WATERY_GRAVE_2, SPELL_WATERY_GRAVE_3, SPELL_WATERY_GRAVE_4 };
+uint32 const WaterGlobuleIds[4] = { SPELL_SUMMON_WATER_GLOBULE_1, SPELL_SUMMON_WATER_GLOBULE_2, SPELL_SUMMON_WATER_GLOBULE_3, SPELL_SUMMON_WATER_GLOBULE_4 };
 
-float MurlocCords[10][4] =
+struct boss_morogrim_tidewalker : public BossAI
 {
-      {424.36f, -715.4f,  -7.14f,  0.124f},
-      {425.13f, -719.3f,  -7.14f,  0.124f},
-      {425.05f, -724.23f, -7.14f,  0.124f},
-      {424.91f, -728.68f, -7.14f,  0.124f},
-      {424.84f, -732.18f, -7.14f,  0.124f},
-      {321.05f, -734.2f,  -13.15f, 0.124f},
-      {321.05f, -729.4f,  -13.15f, 0.124f},
-      {321.05f, -724.03f, -13.15f, 0.124f},
-      {321.05f, -718.73f, -13.15f, 0.124f},
-      {321.05f, -714.24f, -13.15f, 0.124f}
-};
+    boss_morogrim_tidewalker(Creature* creature) : BossAI(creature, DATA_MOROGRIM_TIDEWALKER) { }
 
-//Morogrim Tidewalker AI
-class boss_morogrim_tidewalker : public CreatureScript
-{
-public:
-    boss_morogrim_tidewalker() : CreatureScript("boss_morogrim_tidewalker") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
+    // He doesn't leave his room
+    bool CanAIAttack(Unit const* who) const override
     {
-        return new boss_morogrim_tidewalkerAI(creature);
+        return who->GetPositionX() > 304.32f && who->GetPositionX() < 457.59f && who->GetPositionY() > -786.5f && who->GetPositionY() < -661.3f;
     }
 
-    struct boss_morogrim_tidewalkerAI : public ScriptedAI
+    void KilledUnit(Unit* /*victim*/) override
     {
-        boss_morogrim_tidewalkerAI(Creature* creature) : ScriptedAI(creature)
+        Talk(SAY_SLAY);
+    }
+
+    void JustDied(Unit* killer) override
+    {
+        Talk(SAY_DEATH);
+        BossAI::JustDied(killer);
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        BossAI::JustEngagedWith(who);
+        Talk(SAY_AGGRO);
+
+        scheduler.Schedule(10s, [this](TaskContext context)
         {
-            instance = creature->GetInstanceScript();
-        }
-
-        InstanceScript* instance;
-
-        Map::PlayerList const* PlayerList;
-
-        uint32 TidalWave_Timer;
-        uint32 WateryGrave_Timer;
-        uint32 Earthquake_Timer;
-        uint32 WateryGlobules_Timer;
-        uint32 globulespell[4];
-        int8 Playercount;
-        int8 counter;
-
-        bool Earthquake;
-        bool Phase2;
-
-        void Reset() override
+            DoCastVictim(SPELL_TIDAL_WAVE);
+            context.Repeat(20s);
+        }).Schedule(20s, [this](TaskContext context)
         {
-            TidalWave_Timer = 10000;
-            WateryGrave_Timer = 30000;
-            Earthquake_Timer = 40000;
-            WateryGlobules_Timer = 0;
-            globulespell[0] = SPELL_SUMMON_WATER_GLOBULE_1;
-            globulespell[1] = SPELL_SUMMON_WATER_GLOBULE_2;
-            globulespell[2] = SPELL_SUMMON_WATER_GLOBULE_3;
-            globulespell[3] = SPELL_SUMMON_WATER_GLOBULE_4;
-
-            Earthquake = false;
-            Phase2 = false;
-
-            if (instance)
-                instance->SetData(DATA_MOROGRIMTIDEWALKEREVENT, NOT_STARTED);
-        }
-
-        void StartEvent()
-        {
-            Talk(SAY_AGGRO);
-
-            if (instance)
-                instance->SetData(DATA_MOROGRIMTIDEWALKEREVENT, IN_PROGRESS);
-        }
-
-        void KilledUnit(Unit* /*victim*/) override
-        {
-            Talk(SAY_SLAY);
-        }
-
-        void JustDied(Unit* /*killer*/) override
-        {
-            Talk(SAY_DEATH);
-
-            if (instance)
-                instance->SetData(DATA_MOROGRIMTIDEWALKEREVENT, DONE);
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            PlayerList = &me->GetMap()->GetPlayers();
-            Playercount = PlayerList->getSize();
-            StartEvent();
-        }
-
-        void ApplyWateryGrave(Unit* player, uint8 i)
-        {
-            switch (i)
+            Talk(SAY_SUMMON_BUBBLE);
+            if (me->HealthAbovePct(25))
             {
-            case 0: player->CastSpell(player, SPELL_WATERY_GRAVE_1, true); break;
-            case 1: player->CastSpell(player, SPELL_WATERY_GRAVE_2, true); break;
-            case 2: player->CastSpell(player, SPELL_WATERY_GRAVE_3, true); break;
-            case 3: player->CastSpell(player, SPELL_WATERY_GRAVE_4, true); break;
-            }
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            //Return since we have no target
-            if (!UpdateVictim())
-                return;
-
-            //Earthquake_Timer
-            if (Earthquake_Timer <= diff)
-            {
-                if (!Earthquake)
-                {
-                    DoCastVictim(SPELL_EARTHQUAKE);
-                    Earthquake = true;
-                    Earthquake_Timer = 10000;
-                }
-                else
-                {
-                    Talk(SAY_SUMMON);
-
-                    for (uint8 i = 0; i < 10; ++i)
-                    {
-                        if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                            if (Creature* Murloc = me->SummonCreature(NPC_TIDEWALKER_LURKER, MurlocCords[i][0], MurlocCords[i][1], MurlocCords[i][2], MurlocCords[i][3], TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 10000ms))
-                                Murloc->AI()->AttackStart(target);
-                    }
-                    Talk(EMOTE_EARTHQUAKE);
-                    Earthquake = false;
-                    Earthquake_Timer = 40000+rand()%5000;
-                }
-            } else Earthquake_Timer -= diff;
-
-            //TidalWave_Timer
-            if (TidalWave_Timer <= diff)
-            {
-                DoCastVictim(SPELL_TIDAL_WAVE);
-                TidalWave_Timer = 20000;
-            } else TidalWave_Timer -= diff;
-
-            if (!Phase2)
-            {
-                //WateryGrave_Timer
-                if (WateryGrave_Timer <= diff)
-                {
-                    //Teleport 4 players under the waterfalls
-                    Unit* target;
-                    std::set<uint64> list;
-                    std::set<uint64>::const_iterator itr;
-                    for (uint8 i = 0; i < 4; ++i)
-                    {
-                        counter = 0;
-                        do
-                        {
-                            target = SelectTarget(SELECT_TARGET_RANDOM, 1, 50, true);    //target players only
-                            if (counter < Playercount)
-                                break;
-                            if (target)
-                                itr = list.find(target->GetGUID());
-                            ++counter;
-                        } while (itr != list.end());
-
-                        if (target)
-                        {
-                            list.insert(target->GetGUID());
-                            ApplyWateryGrave(target, i);
-                        }
-                    }
-
-                    Talk(SAY_SUMMON_BUBL);
-
-                    Talk(EMOTE_WATERY_GRAVE);
-                    WateryGrave_Timer = 30000;
-                } else WateryGrave_Timer -= diff;
-
-                //Start Phase2
-                if (HealthBelowPct(25))
-                    Phase2 = true;
+                Talk(EMOTE_WATERY_GRAVE);
+                me->CastCustomSpell(SPELL_WATERY_GRAVE, SPELLVALUE_MAX_TARGETS, 4, me, false);
             }
             else
             {
-                //WateryGlobules_Timer
-                if (WateryGlobules_Timer <= diff)
-                {
-                    Unit* pGlobuleTarget;
-                    std::set<uint64> globulelist;
-                    std::set<uint64>::const_iterator itr;
-                    for (uint8 g = 0; g < 4; g++)  //one unit can't cast more than one spell per update, so some players have to cast for us XD
-                    {
-                        counter = 0;
-                        do
-                        {
-                            pGlobuleTarget = SelectTarget(SELECT_TARGET_RANDOM, 0, 50, true);
-                            if (pGlobuleTarget)
-                                itr = globulelist.find(pGlobuleTarget->GetGUID());
-                            if (counter > Playercount)
-                                break;
-                            ++counter;
-                        } while (itr != globulelist.end());
-                        if (pGlobuleTarget)
-                        {
-                            globulelist.insert(pGlobuleTarget->GetGUID());
-                            pGlobuleTarget->CastSpell(pGlobuleTarget, globulespell[g], true);
-                        }
-                    }
-                    Talk(EMOTE_WATERY_GLOBULES);
-                    WateryGlobules_Timer = 25000;
-                } else WateryGlobules_Timer -= diff;
+                Talk(EMOTE_WATERY_GLOBULES);
+                for (uint32 spellId : WaterGlobuleIds)
+                    DoCastSelf(spellId, true);
             }
+            context.Repeat(25s);
+        }).Schedule(40s, [this](TaskContext context)
+        {
+            Talk(EMOTE_EARTHQUAKE);
+            DoCastSelf(SPELL_EARTHQUAKE);
 
-            DoMeleeAttackIfReady();
-        }
-    };
-
-};
-
-class npc_water_globule : public CreatureScript
-{
-public:
-    npc_water_globule() : CreatureScript("npc_water_globule") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new npc_water_globuleAI(creature);
+            scheduler.Schedule(8s, [this](TaskContext /*context*/)
+            {
+                Talk(SAY_SUMMON);
+                for (uint32 spellId = SPELL_SUMMON_MURLOC_FIRST; spellId <= SPELL_SUMMON_MURLOC_LAST; ++spellId)
+                    DoCastSelf(spellId, true);
+            });
+            context.Repeat(45s, 60s);
+        });
     }
 
-    struct npc_water_globuleAI : public ScriptedAI
+    void UpdateAI(uint32 diff) override
     {
-        npc_water_globuleAI(Creature* creature) : ScriptedAI(creature) { }
+        if (!UpdateVictim())
+            return;
 
-        uint32 Check_Timer;
+        scheduler.Update(diff);
 
-        void Reset() override
+        if (!me->HasUnitState(UNIT_STATE_CASTING))
+            DoMeleeAttackIfReady();
+    }
+};
+
+// 38028 - Watery Grave
+class spell_morogrim_tidewalker_watery_grave : public SpellScript
+{
+    PrepareSpellScript(spell_morogrim_tidewalker_watery_grave);
+
+    bool Load() override
+    {
+        _targetNumber = 0;
+        return true;
+    }
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        // Never the one he is fighting
+        Unit* victim = GetCaster()->GetVictim();
+        targets.remove_if([victim](WorldObject* target) -> bool
         {
-            Check_Timer = 1000;
+            return target == victim;
+        });
 
-            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-            me->SetFaction(14);
-        }
+        if (targets.size() > 4)
+            Trinity::Containers::RandomResizeList(targets, 4);
+    }
 
-        void JustEngagedWith(Unit* /*who*/) override { }
+    void HandleDummy(SpellEffIndex effIndex)
+    {
+        PreventHitDefaultEffect(effIndex);
+        // Each of the four spells leads to another waterfall
+        if (Unit* target = GetHitUnit())
+            if (_targetNumber < 4)
+                GetCaster()->CastSpell(target, WateryGraveIds[_targetNumber++], true);
+    }
 
-        void MoveInLineOfSight(Unit* who) override
+    void Register() override
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_morogrim_tidewalker_watery_grave::FilterTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ENEMY);
+        OnEffectHitTarget += SpellEffectFn(spell_morogrim_tidewalker_watery_grave::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
 
-        {
-            if (!who || me->GetVictim())
+    uint8 _targetNumber;
+};
+
+// 39848 - Water Globule New Target
+class spell_morogrim_tidewalker_water_globule_new_target : public SpellScript
+{
+    PrepareSpellScript(spell_morogrim_tidewalker_water_globule_new_target);
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        if (targets.size() > 1)
+            Trinity::Containers::RandomResizeList(targets, 1);
+    }
+
+    void HandleDummy(SpellEffIndex effIndex)
+    {
+        PreventHitDefaultEffect(effIndex);
+
+        // A globule that follows somebody stays with them
+        if (Unit* victim = GetCaster()->GetVictim())
+            if (GetCaster()->GetThreatManager().GetThreat(victim) >= 100000.0f)
                 return;
 
-            if (me->CanCreatureAttack(who))
-            {
-                //no attack radius check - it attacks the first target that moves in his los
-                //who->RemoveSpellsCausingAura(SPELL_AURA_MOD_STEALTH);
-                AttackStart(who);
-            }
-        }
+        if (Unit* target = GetHitUnit())
+            GetCaster()->GetThreatManager().AddThreat(target, 1000000.0f);
+    }
 
-        void UpdateAI(uint32 diff) override
-        {
-            //Return since we have no target
-            if (!UpdateVictim())
-                return;
-
-            if (Check_Timer <= diff)
-            {
-                if (me->IsWithinDistInMap(me->GetVictim(), 5))
-                {
-                    DoCastVictim(SPELL_GLOBULE_EXPLOSION);
-
-                    //despawn
-                    me->DespawnOrUnsummon();
-                    return;
-                }
-                Check_Timer = 500;
-            } else Check_Timer -= diff;
-
-            //do NOT deal any melee damage to the target.
-        }
-    };
-
+    void Register() override
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_morogrim_tidewalker_water_globule_new_target::FilterTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ENEMY);
+        OnEffectHitTarget += SpellEffectFn(spell_morogrim_tidewalker_water_globule_new_target::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
 };
 
 void AddSC_boss_morogrim_tidewalker()
 {
-    new boss_morogrim_tidewalker();
-    new npc_water_globule();
+    RegisterSerpentshrineCavernCreatureAI(boss_morogrim_tidewalker);
+    RegisterSpellScript(spell_morogrim_tidewalker_watery_grave);
+    RegisterSpellScript(spell_morogrim_tidewalker_water_globule_new_target);
 }
