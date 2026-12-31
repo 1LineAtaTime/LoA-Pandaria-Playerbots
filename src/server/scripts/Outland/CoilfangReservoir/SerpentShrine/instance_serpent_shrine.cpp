@@ -32,7 +32,6 @@ EndScriptData */
 
 enum Spells
 {
-    SPELL_SUMMON_SERPENTSHRINE_PARASITE = 39045,
     SPELL_RAMPANT_INFECTION             = 39042,
     SPELL_SCALDING_WATER                = 37284,
 
@@ -65,6 +64,7 @@ enum Misc
     NPC_COLOSSUS_RAGER                  = 22352,
     NPC_REFRESHING_MUSHROOM             = 22335,
     NPC_RANCID_MUSHROOM                 = 22250,
+    NPC_SERPENTSHRINE_PARASITE          = 22379,
     GO_SERPENTSHRINE_MUSHROOM           = 185199
 };
 
@@ -535,7 +535,8 @@ struct npc_underbog_colossus : public ScriptedAI
         switch (_remains)
         {
             case REMAINS_TOXIC_POOL:
-                DoCastSelf(SPELL_TOXIC_POOL, true);
+                // Without a unit target: a dead one is refused
+                me->CastSpell((Unit*)nullptr, SPELL_TOXIC_POOL, true);
                 break;
             case REMAINS_LURKERS:
                 SummonRemains(NPC_COLOSSUS_LURKER, 2, 10.0f, 10min);
@@ -586,6 +587,12 @@ private:
     uint8 _remains;
 };
 
+// The spell that hatches a parasite (39045) is only allowed in another raid (area 1977) in 5.4.8. Same place and duration.
+void SummonSerpentshrineParasite(Unit* target)
+{
+    target->SummonCreature(NPC_SERPENTSHRINE_PARASITE, target->GetFirstCollisionPosition(2.0f, 0.0f), TEMPSUMMON_TIMED_DESPAWN, 60s);
+}
+
 // 39044 - Serpentshrine Parasite
 class spell_serpentshrine_cavern_serpentshrine_parasite : public AuraScript
 {
@@ -594,7 +601,7 @@ class spell_serpentshrine_cavern_serpentshrine_parasite : public AuraScript
     void HandleEffectRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
     {
         if (GetTarget()->GetInstanceScript())
-            GetTarget()->CastSpell(GetTarget(), SPELL_SUMMON_SERPENTSHRINE_PARASITE, true);
+            SummonSerpentshrineParasite(GetTarget());
     }
 
     void Register() override
@@ -628,7 +635,7 @@ class spell_serpentshrine_cavern_serpentshrine_parasite_trigger_aura : public Au
     {
         if (InstanceScript* instance = GetTarget()->GetInstanceScript())
             if (instance->IsEncounterInProgress())
-                GetTarget()->CastSpell(GetTarget(), SPELL_SUMMON_SERPENTSHRINE_PARASITE, true);
+                SummonSerpentshrineParasite(GetTarget());
     }
 
     void Register() override
