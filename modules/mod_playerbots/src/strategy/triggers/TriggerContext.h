@@ -9,6 +9,7 @@
 
 #include "NamedObjectContext.h"
 #include "GenericTriggers.h"
+#include "ConsumableTriggers.h"
 #include "MasterOnOtherMapTrigger.h"
 #include "PullTriggers.h"
 #include "WaitForAttackTriggers.h"
@@ -54,6 +55,10 @@ public:
     {
         creators["timer"] = &TriggerContext::Timer;
         creators["random"] = &TriggerContext::Random;
+        // "consumables" strategy (beyond AC)
+        creators["no flask buff"] = &TriggerContext::no_flask_buff;
+        creators["no food buff"] = &TriggerContext::no_food_buff;
+        creators["eating for buff"] = &TriggerContext::eating_for_buff;
         creators["seldom"] = &TriggerContext::seldom;
         creators["often"] = &TriggerContext::often;
         creators["very often"] = &TriggerContext::very_often;  // AC TriggerContext.h:46 (#188 loot roll)
@@ -305,6 +310,9 @@ public:
 private:
     static Trigger* Timer(PlayerbotAI* botAI) { return new TimerTrigger(botAI); }
     static Trigger* Random(PlayerbotAI* botAI) { return new RandomTrigger(botAI, "random", 20); }
+    static Trigger* no_flask_buff(PlayerbotAI* botAI) { return new NoFlaskBuffTrigger(botAI); }
+    static Trigger* no_food_buff(PlayerbotAI* botAI) { return new NoFoodBuffTrigger(botAI); }
+    static Trigger* eating_for_buff(PlayerbotAI* botAI) { return new EatingForBuffTrigger(botAI); }
     static Trigger* seldom(PlayerbotAI* botAI) { return new RandomTrigger(botAI, "seldom", 300); }
     static Trigger* often(PlayerbotAI* botAI) { return new RandomTrigger(botAI, "often", 5); }
     static Trigger* very_often(PlayerbotAI* botAI) { return new RandomTrigger(botAI, "often", 3); }

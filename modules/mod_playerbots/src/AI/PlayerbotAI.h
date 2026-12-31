@@ -324,6 +324,12 @@ public:
     bool Yell(const std::string& msg);
     bool SayToRaid(const std::string& msg);
     bool SayToParty(const std::string& msg);
+    // Raid chat in a raid, party chat in a party
+    bool SayToGroup(const std::string& msg);
+    // Whispers the party / raid leader, or the bot's own master when the leader is a bot
+    bool TellGroupLeader(const std::string& msg);
+    // AC Bot/PlayerbotAI.h GetRealPlayersInGroup
+    std::vector<Player*> GetRealPlayersInGroup();
     bool TellError(std::string const text, PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
 private:
     bool _isBotInitializing;

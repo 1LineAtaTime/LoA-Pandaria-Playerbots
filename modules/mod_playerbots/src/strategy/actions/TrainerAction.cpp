@@ -386,7 +386,7 @@ bool MaintenanceAction::Execute(Event /*event*/)
         factory.InitFood();
         factory.InitReagents();
         factory.InitConsumables();
-        factory.InitPotions();
+        factory.InitPotions(true);
         factory.InitTalentsTree(false);
         factory.InitPet();
         factory.InitSkills();
@@ -411,7 +411,7 @@ bool MaintenanceAction::Execute(Event /*event*/)
             factory.InitConsumables();
 
         if (AltMaintenance("AiPlayerbot.AltMaintenancePotions"))
-            factory.InitPotions();
+            factory.InitPotions(true);
 
         if (AltMaintenance("AiPlayerbot.AltMaintenanceTalentTree"))
             factory.InitTalentsTree(false);
@@ -437,6 +437,10 @@ bool MaintenanceAction::Execute(Event /*event*/)
             bot->GetLevel() >= BotFactory::GetMinEnchantingBotLevel())
             factory.ApplyEnchantAndGemsNew();
     }
+
+    // Beyond AC: the flask and stat food depend on the spec, so they come after the talents.
+    if (!IsAltBotOf(bot, botAI) || AltMaintenance("AiPlayerbot.AltMaintenanceConsumables"))
+        factory.InitBuffConsumables();
 
     bot->DurabilityRepairAll(false, 1.0f, false);
     bot->SendTalentsInfoData();

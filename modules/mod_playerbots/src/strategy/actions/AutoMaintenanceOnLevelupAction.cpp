@@ -199,6 +199,8 @@ void AutoMaintenanceOnLevelupAction::AutoUpgradeEquip()
     factory.InitFood();
     factory.InitConsumables();
     factory.InitPotions();
+    if (botAI->HasStrategy("consumables", BOT_STATE_NON_COMBAT))
+        factory.InitBuffConsumables();
 
     if (sPlayerbotAIConfig->autoUpgradeEquip)
         factory.InitEquipment(true);

@@ -30,6 +30,7 @@
 
 #include "AiFactory.h"
 #include "BotScenario.h"
+#include "CooldownAnnouncer.h"
 #include "ChannelMgr.h"
 #include "CharacterCache.h"
 #include "CreatureAIImpl.h"
@@ -3293,37 +3294,77 @@ WorldObject* PlayerbotAI::GetWorldObject(ObjectGuid guid)
     return ObjectAccessor::GetWorldObject(*bot, guid);
 }
 
+// AC Bot/PlayerbotAI.cpp GetRealPlayersInGroup: the group members that are not bots.
+std::vector<Player*> PlayerbotAI::GetRealPlayersInGroup()
+{
+    std::vector<Player*> members;
+
+    Group* group = bot->GetGroup();
+    if (!group)
+        return members;
+
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member)
+            continue;
+
+        PlayerbotAI* memberBotAI = GET_PLAYERBOT_AI(member);
+        if (memberBotAI && !memberBotAI->IsRealPlayer())
+            continue;
+
+        members.push_back(member);
+    }
+
+    return members;
+}
+
+// AC Bot/PlayerbotAI.cpp:3084-3116 (SayToParty / SayToRaid), sent to the real players only as there.
 bool PlayerbotAI::SayToParty(const std::string& msg)
 {
     if (!bot->GetGroup())
         return false;
 
-    /*WorldPacket data;
-    ChatHandler::BuildChatPacket(data, CHAT_MSG_PARTY, msg.c_str(), LANG_UNIVERSAL, CHAT_TAG_NONE, bot->GetGUID(),
-        bot->GetName());
-
-    for (auto reciever : GetPlayersInGroup())
-    {
-        sServerFacade->SendPacket(reciever, &data);
-    }*/
+    WorldPacket data;
+    ChatHandler::BuildChatPacket(data, CHAT_MSG_PARTY, LANG_UNIVERSAL, bot, nullptr, msg);
+    for (Player* receiver : GetRealPlayersInGroup())
+        receiver->SendDirectMessage(&data);
 
     return true;
 }
 
 bool PlayerbotAI::SayToRaid(const std::string& msg)
 {
-    if (!bot->GetGroup() || bot->GetGroup()->isRaidGroup())
+    if (!bot->GetGroup() || !bot->GetGroup()->isRaidGroup())
         return false;
 
-    /*WorldPacket data;
-    ChatHandler::BuildChatPacket(data, CHAT_MSG_RAID, msg.c_str(), LANG_UNIVERSAL, CHAT_TAG_NONE, bot->GetGUID(),
-        bot->GetName());
+    WorldPacket data;
+    ChatHandler::BuildChatPacket(data, CHAT_MSG_RAID, LANG_UNIVERSAL, bot, nullptr, msg);
+    for (Player* receiver : GetRealPlayersInGroup())
+        receiver->SendDirectMessage(&data);
 
-    for (auto reciever : GetPlayersInGroup())
-    {
-        sServerFacade->SendPacket(reciever, &data);
-    }*/
+    return true;
+}
 
+bool PlayerbotAI::SayToGroup(const std::string& msg)
+{
+    return SayToRaid(msg) || SayToParty(msg);
+}
+
+bool PlayerbotAI::TellGroupLeader(const std::string& msg)
+{
+    Player* receiver = GetGroupMaster();
+    if (receiver)
+        if (PlayerbotAI* receiverBotAI = GET_PLAYERBOT_AI(receiver))
+            if (!receiverBotAI->IsRealPlayer())
+                receiver = HasRealPlayerMaster() ? master : nullptr;
+
+    if (!receiver || receiver == bot || receiver->IsBeingTeleported())
+        return false;
+
+    WorldPacket data;
+    ChatHandler::BuildChatPacket(data, CHAT_MSG_WHISPER, LANG_UNIVERSAL, bot, nullptr, msg);
+    receiver->SendDirectMessage(&data);
     return true;
 }
 
@@ -4407,6 +4448,7 @@ bool PlayerbotAI::CastSpell(uint32 spellId, Unit* target, Item* itemTarget)
     }*/
 
     forceRebuff.NoteCast(spellInfo);  // AC PlayerbotAI.cpp:4044 (#628)
+    AnnounceCooldown(this, spellInfo, target);
 
     return true;
 }
@@ -4500,6 +4542,7 @@ bool PlayerbotAI::CastSpell(uint32 spellId, float x, float y, float z, Item* ite
     }
 
     spell->prepare(&targets);
+    SpellCastResult const castResult = spell->GetCastResult();
 
     if (bot->isMoving() && spell->GetCastTime())
     {
@@ -4526,6 +4569,9 @@ bool PlayerbotAI::CastSpell(uint32 spellId, float x, float y, float z, Item* ite
 
     _aiObjectContext->GetValue<LastSpellCast&>("last spell cast")->Get().Set(spellId, bot->GetGUID(), time(nullptr));
     _aiObjectContext->GetValue<PositionMap&>("position")->Get()["random"].Reset();
+
+    if (castResult == SPELL_CAST_OK)
+        AnnounceCooldown(this, spellInfo, nullptr);
 
     if (oldSel)
         bot->SetSelection(oldSel);

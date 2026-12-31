@@ -13,6 +13,7 @@
 #include "Player.h"
 #include "Playerbots.h"
 #include "ScriptMgr.h"
+#include "Spell.h"
 #include "SpellDefines.h"
 #include "WorldPacket.h"
 
@@ -83,6 +84,27 @@ bool UseItemAction::UseItem(Item* item)
 // Ported from AC mod-playerbots UseItemAction.cpp:396: AC also allows a bare "use" without a
 // qualifier; this fork never registers that name, so it is dropped.
 bool UseItemAction::isPossible() { return AI_VALUE2(uint32, "item count", getName()) > 0; }
+
+bool UsePotionAction::Execute(Event event)
+{
+    uint32 const carried = AI_VALUE2(uint32, "item count", getName());
+    if (!UseItemAction::Execute(event))
+        return false;
+
+    if (!carried || !botAI->HasStrategy("announce", BOT_STATE_COMBAT))
+        return true;
+
+    // UseItem() does not tell whether the cast started. A spell from an item is cast on the next spell update
+    // (Spell::prepare), so a potion that is being drunk is the current spell here and still in the bags.
+    Spell const* spell = bot->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    if (!spell || !spell->m_castItemGUID)
+        return true;
+
+    uint32 const left = carried - 1;
+    botAI->TellGroupLeader("I am using a " + getName() + ", and I have " + (left ? std::to_string(left) : "no") + " " +
+                           getName() + (left == 1 ? "" : "s") + " left");
+    return true;
+}
 
 // Ported from AC mod-playerbots UseItemAction.cpp:400,402, unchanged.
 bool UseHealingPotion::isUseful() { return AI_VALUE2(bool, "combat", "self target"); }
