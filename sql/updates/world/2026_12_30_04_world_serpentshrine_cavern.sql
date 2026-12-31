@@ -1530,6 +1530,13 @@ INSERT INTO `smart_scripts` (`entryorguid`, `source_type`, `id`, `link`, `event_
 (2129900, 9, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Coilfang Fathom-Witch - Actionlist - Say Line 0'),
 (2129900, 9, 1, 0, 0, 0, 100, 0, 3600, 3600, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 19, 21298, 10, 0, 0, 0, 0, 0, 0, 'Coilfang Fathom-Witch - Actionlist - Say Line 0');
 
+-- The Lurker Below hangs in the water and never moves (AC: flying and rooted). As "swims only" he could not attack anybody on dry land and left at once.
+REPLACE INTO `creature_template_movement` (`CreatureId`, `Ground`, `Swim`, `Flight`, `Rooted`, `Chase`, `Random`, `InteractionPauseTimer`) VALUES
+(21217, 0, 0, 1, 1, 0, 0, NULL);
+
+-- The event of spell 54587 summoned a second Lurker that never woke up. The Strange Pool brings him up itself, and AC has no such row.
+DELETE FROM `event_scripts` WHERE `id` = 13891;
+
 -- What the pump workers say, and the emote of the Lurker
 DELETE FROM `creature_text` WHERE `CreatureID` IN (21217, 21218, 21220, 21298, 21299, 21301);
 INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Language`, `Probability`, `Emote`, `Duration`, `Sound`, `BroadcastTextId`, `TextRange`, `comment`) VALUES

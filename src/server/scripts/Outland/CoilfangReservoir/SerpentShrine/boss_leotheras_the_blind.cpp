@@ -395,9 +395,13 @@ struct npc_greyheart_spellbinder : public ScriptedAI
     {
         ScriptedAI::JustEngagedWith(who);
         me->InterruptNonMeleeSpells(false);
-        me->CallForHelp(20.0f);
 
-        scheduler.Schedule(6050ms, 9250ms, [this](TaskContext context)
+        // CallForHelp needs a victim, and a pull by spell or shot starts the fight before there is one.
+        // UpdateAI runs the scheduler after UpdateVictim, so the call comes with the first update, as in AC's SmartAI.
+        scheduler.Schedule(1ms, [this](TaskContext /*context*/)
+        {
+            me->CallForHelp(20.0f);
+        }).Schedule(6050ms, 9250ms, [this](TaskContext context)
         {
             DoCastVictim(SPELL_MIND_BLAST);
             context.Repeat(8500ms, 11600ms);
