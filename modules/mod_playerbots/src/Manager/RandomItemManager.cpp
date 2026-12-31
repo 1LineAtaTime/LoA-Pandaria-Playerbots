@@ -247,6 +247,10 @@ void RandomItemManager::BuildCachePotion()
         if (!spellInfo)
             continue;
 
+        // beyond AC: skip potions that only work in one place (Brawler's Healing Potion)
+        if (spellInfo->AreaGroupId > 0)
+            continue;
+
         // skip potions whose primary effect is not heal or energize
         if (spellInfo->Effects[EFFECT_0].Effect != SPELL_EFFECT_HEAL &&
             spellInfo->Effects[EFFECT_0].Effect != SPELL_EFFECT_ENERGIZE)
