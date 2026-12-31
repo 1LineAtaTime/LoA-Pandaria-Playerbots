@@ -384,7 +384,7 @@ struct npc_hellfire_channeler : public ScriptedAI
 
         _scheduler.CancelAll();
         me->InterruptNonMeleeSpells(false);
-        // they have to notice it when everybody has left the raid, or it stays closed with the encounter in progress
+        // keeps him updated on an empty map, so that he goes home when everybody has left the raid
         me->setActive(true, ActiveFlags::InCombat);
         DoZoneInCombat(me, 200.0f);
 
@@ -452,6 +452,13 @@ struct npc_hellfire_channeler : public ScriptedAI
 
     void UpdateAI(uint32 diff) override
     {
+        // Everybody left the raid: without this he stays engaged, casts at nobody and the raid stays closed
+        if (IsEngaged() && me->IsAlive() && !me->IsInCombat() && !me->IsInEvadeMode())
+        {
+            EnterEvadeMode(EVADE_REASON_NO_HOSTILES);
+            return;
+        }
+
         if (!UpdateVictim())
         {
             if (!me->IsInCombat())
