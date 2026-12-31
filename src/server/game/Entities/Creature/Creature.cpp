@@ -1890,7 +1890,8 @@ void Creature::setDeathState(DeathState s)
         if (m_formation && m_formation->GetLeader() == this)
             m_formation->FormationReset(true);
 
-        if ((CanFly() || IsFlying()))
+        // A creature rooted by its template can't fall, its corpse stays where it died (AC Creature.cpp, setDeathState)
+        if ((CanFly() || IsFlying()) && !IsRootedByMovementTemplate())
             GetMotionMaster()->MoveFall();
 
         Unit::setDeathState(CORPSE);
