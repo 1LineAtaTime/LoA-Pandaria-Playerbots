@@ -254,6 +254,13 @@ struct boss_magtheridon : public BossAI
     {
         _cageScheduler.Update(diff);
 
+        // Nobody is left in his room, but somebody lives outside of it: the core does not see that the fight is over
+        if (_released && IsEngaged() && me->IsAlive() && !me->IsInCombat() && !me->IsInEvadeMode())
+        {
+            EnterEvadeMode(EVADE_REASON_NO_HOSTILES);
+            return;
+        }
+
         if (!_released || !UpdateVictim())
             return;
 
@@ -377,6 +384,8 @@ struct npc_hellfire_channeler : public ScriptedAI
 
         _scheduler.CancelAll();
         me->InterruptNonMeleeSpells(false);
+        // they have to notice it when everybody has left the raid, or it stays closed with the encounter in progress
+        me->setActive(true, ActiveFlags::InCombat);
         DoZoneInCombat(me, 200.0f);
 
         if (_instance)
@@ -424,6 +433,7 @@ struct npc_hellfire_channeler : public ScriptedAI
     void EnterEvadeMode(EvadeReason why = EVADE_REASON_OTHER) override
     {
         ScriptedAI::EnterEvadeMode(why);
+        me->setActive(false, ActiveFlags::InCombat);
 
         if (_instance)
             _instance->SetData(DATA_CHANNELER_EVADE, 1);

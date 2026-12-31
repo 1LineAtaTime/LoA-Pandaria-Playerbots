@@ -44,6 +44,8 @@ UPDATE `creature` SET `position_x` = -39.3052, `position_y` = 22.4724, `position
 UPDATE `creature` SET `position_x` = -10.5702, `position_y` = -36.7259, `position_z` = -0.412454, `orientation` = 0, `wander_distance` = 14 WHERE `guid` = 94192 AND `map` = 544;
 UPDATE `creature` SET `position_x` = -23.3668, `position_y` = -28.9441, `position_z` = -0.412462, `orientation` = 0, `wander_distance` = 14.5 WHERE `guid` = 94193 AND `map` = 544;
 UPDATE `creature` SET `spawntimesecs` = 7200, `MovementType` = 1 WHERE `id` = 17474 AND `map` = 544;
+-- They walk, as on AC. Here they flew, up to six yards over the floor, and the debris fell from there.
+UPDATE `creature_template_movement` SET `Ground` = 1, `Flight` = 0 WHERE `CreatureId` = 17474;
 UPDATE `creature` SET `spawntimesecs` = 604800 WHERE `id` = 18829 AND `map` = 544;
 
 -- The patrol's path (AC 909910): up one ramp, over the top and down the other, and back
@@ -142,8 +144,9 @@ INSERT INTO `smart_scripts` (`entryorguid`, `source_type`, `id`, `link`, `event_
 -- Spells of the encounter: targets and scripts as on AC
 -- ------------------------------------------------------------
 -- The Manticron Cubes' Shadow Grasp (30410) has to land on the trigger behind the cube, it went to Magtheridon.
+-- Quake (30657) had a second row for 24136 in the same group, so no target was ever right and it hit nothing.
 -- Blaze, Quake's knock back, the debris and the camera shake hit players. Soul Transfer only reaches living Channelers.
-DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 13 AND `SourceEntry` IN (30410, 30531, 30541, 30571, 30631, 36449, 36455);
+DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 13 AND `SourceEntry` IN (30410, 30531, 30541, 30571, 30631, 30657, 36449, 36455);
 INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry`, `SourceId`, `ElseGroup`, `ConditionTypeOrReference`, `ConditionTarget`, `ConditionValue1`, `ConditionValue2`, `ConditionValue3`, `NegativeCondition`, `ErrorType`, `ErrorTextId`, `ScriptName`, `Comment`) VALUES
 (13, 1, 30410, 0, 0, 31, 0, 3, 17376, 0, 0, 0, 0, '', 'Shadow Grasp - Hellfire Raid Trigger'),
 (13, 7, 30531, 0, 0, 31, 0, 3, 17256, 0, 0, 0, 0, '', 'Soul Transfer - Hellfire Channeler'),
@@ -151,6 +154,7 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 (13, 1, 30541, 0, 0, 31, 0, 4, 0, 0, 0, 0, 0, '', 'Blaze - players'),
 (13, 1, 30571, 0, 0, 31, 0, 4, 0, 0, 0, 0, 0, '', 'Quake - players'),
 (13, 1, 30631, 0, 0, 31, 0, 4, 0, 0, 0, 0, 0, '', 'Debris - players'),
+(13, 7, 30657, 0, 0, 31, 0, 3, 17474, 0, 0, 0, 0, '', 'Quake - Target Trigger'),
 (13, 3, 36449, 0, 0, 31, 0, 4, 0, 0, 0, 0, 0, '', 'Debris - players'),
 (13, 1, 36455, 0, 0, 31, 0, 4, 0, 0, 0, 0, 0, '', 'Camera Shake - players');
 
