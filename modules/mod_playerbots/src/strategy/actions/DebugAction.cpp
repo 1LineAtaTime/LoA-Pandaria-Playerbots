@@ -19,6 +19,7 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
+#include "RBAC.h"
 #include "Spell.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -33,6 +34,11 @@ bool DebugAction::Execute(Event event)
 {
     Player* master = GetMaster();
     if (!master)
+        return false;
+
+    // Developer tools: for game masters only.
+    Player* const requester = event.getOwner() ? event.getOwner() : master;
+    if (!requester->GetSession()->HasPermission(rbac::RBAC_PERM_COMMAND_GM))
         return false;
 
     std::string const text = event.getParam();
