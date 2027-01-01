@@ -17,15 +17,15 @@
 
 /* ScriptData
 SDName: Instance_Karazhan
-SD%Complete: 70
-SDComment: Instance Script for Karazhan to help in various encounters. @todo GameObject visibility for Opera event.
+SD%Complete: 95
+SDComment: Instance Script for Karazhan to help in various encounters.
 SDCategory: Karazhan
 EndScriptData */
 
 #include "ScriptPCH.h"
 #include "karazhan.h"
-
-#define MAX_ENCOUNTER      12
+#include "SpellAuraEffects.h"
+#include "SpellScript.h"
 
 /*
 0  - Attumen + midnightGUID (optional)
@@ -45,8 +45,25 @@ EndScriptData */
 const Position OptionalSpawn[] =
 {
     { -10960.981445f, -1940.138428f, 46.178097f, 4.12f  }, // Hyakiss the Lurker
-    { -10899.903320f, -2085.573730f, 49.474449f, 1.38f  }, // Rokad the Ravager
-    { -10945.769531f, -2040.153320f, 49.474438f, 0.077f } // Shadikith the Glider
+    { -10945.769531f, -2040.153320f, 49.474438f, 0.077f }, // Shadikith the Glider
+    { -10899.903320f, -2085.573730f, 49.474449f, 1.38f  }  // Rokad the Ravager
+};
+
+enum InstanceMisc
+{
+    NPC_OPERA_CREDIT                    = 16812,
+    OPTIONAL_BOSS_REQUIRED_DEATH_COUNT  = 50,
+
+    SPELL_RATTLED                       = 32437,
+    SPELL_OVERLOAD                      = 29766,
+    SPELL_BLINK                         = 29884
+};
+
+std::vector<DoorData> const doorData =
+{
+    { GO_MASTERS_TERRACE_DOOR,   TYPE_NIGHTBANE,  DOOR_TYPE_ROOM, BOUNDARY_NONE },
+    { GO_MASTERS_TERRACE_DOOR_2, TYPE_NIGHTBANE,  DOOR_TYPE_ROOM, BOUNDARY_NONE },
+    { GO_NETHERSPACE_DOOR,       TYPE_MALCHEZZAR, DOOR_TYPE_ROOM, BOUNDARY_NONE }
 };
 
 class instance_karazhan : public InstanceMapScript
@@ -56,13 +73,18 @@ class instance_karazhan : public InstanceMapScript
 
         struct instance_karazhan_InstanceMapScript : public InstanceScript, public karazhan_accessor
         {
-            instance_karazhan_InstanceMapScript(Map* map) : InstanceScript(map) { }
-
-            uint32 m_auiEncounter[MAX_ENCOUNTER];
+            instance_karazhan_InstanceMapScript(Map* map) : InstanceScript(map)
+            {
+                SetBossNumber(EncounterCount);
+                LoadDoorData(doorData);
+            }
 
             uint32 m_uiOperaEvent;
             uint32 m_uiOzDeathCount;
             uint32 OptionalBossCount;
+            uint32 chessState = NOT_STARTED;    // the chess slot only stores the first win, a friendly game (SPECIAL) comes after it
+            uint32 rajCheckTimer = 0;
+            bool loading = false;
             uint32 teamInInstance = 0; // Team of first entered player, used for the Chess event
             uint32 chessResetTimer = 1;
             uint32 chessKickTimer = 0;
@@ -89,56 +111,22 @@ class instance_karazhan : public InstanceMapScript
             ObjectGuid m_uiCurtainGUID;
             ObjectGuid m_uiStageDoorLeftGUID;
             ObjectGuid m_uiStageDoorRightGUID;
-            ObjectGuid m_uiKilrekGUID;
-            ObjectGuid m_uiTerestianGUID;
-            ObjectGuid m_uiMoroesGUID;
-            ObjectGuid m_uiTenrisGUID = ObjectGuid::Empty;
             ObjectGuid m_uiLibraryDoor;                    // Door at Shade of Aran
             ObjectGuid m_uiMassiveDoor;                    // Door at Netherspite
             ObjectGuid m_uiSideEntranceDoor;               // Side Entrance
-            ObjectGuid m_uiGamesmansDoor;                  // Door before Chess
             ObjectGuid m_uiGamesmansExitDoor;              // Door after Chess
-            ObjectGuid m_uiNetherspaceDoor;                // Door at Malchezaar
-            ObjectGuid MastersTerraceDoor[2];
             ObjectGuid ImageGUID;
             ObjectGuid DustCoveredChest;
 
+            std::unordered_map<uint32, ObjectGuid> trackedCreatures;
+            std::vector<ObjectGuid> operaDecorations[EVENT_RAJ];
+
             void Initialize() override
             {
-                memset(&m_auiEncounter, 0, sizeof(m_auiEncounter));
-
                 // 1 - OZ, 2 - HOOD, 3 - RAJ, this never gets altered.
-                m_uiOperaEvent          = urand(1,3);
+                m_uiOperaEvent          = urand(EVENT_OZ, EVENT_RAJ);
                 m_uiOzDeathCount        = 0;
                 OptionalBossCount       = 0;
-
-                m_uiCurtainGUID = ObjectGuid::Empty;
-                m_uiStageDoorLeftGUID = ObjectGuid::Empty;
-                m_uiStageDoorRightGUID = ObjectGuid::Empty;
-
-                m_uiKilrekGUID = ObjectGuid::Empty;
-                m_uiTerestianGUID = ObjectGuid::Empty;
-                m_uiMoroesGUID = ObjectGuid::Empty;
-
-                m_uiLibraryDoor         = ObjectGuid::Empty;
-                m_uiMassiveDoor         = ObjectGuid::Empty;
-                m_uiSideEntranceDoor    = ObjectGuid::Empty;
-                m_uiGamesmansDoor       = ObjectGuid::Empty;
-                m_uiGamesmansExitDoor   = ObjectGuid::Empty;
-                m_uiNetherspaceDoor     = ObjectGuid::Empty;
-                MastersTerraceDoor[0]   = ObjectGuid::Empty;
-                MastersTerraceDoor[1]   = ObjectGuid::Empty;
-                ImageGUID               = ObjectGuid::Empty;
-                DustCoveredChest        = ObjectGuid::Empty;
-            }
-
-            bool IsEncounterInProgress() const override
-            {
-                for (uint8 i = 0; i < MAX_ENCOUNTER; ++i)
-                    if (m_auiEncounter[i] == IN_PROGRESS)
-                        return true;
-
-                return false;
             }
 
             void OnPlayerEnter(Player* player) override
@@ -154,10 +142,37 @@ class instance_karazhan : public InstanceMapScript
             {
                 switch (creature->GetEntry())
                 {
-                    case 17229: m_uiKilrekGUID    = creature->GetGUID(); break;
-                    case 15688: m_uiTerestianGUID = creature->GetGUID(); break;
-                    case 15687: m_uiMoroesGUID    = creature->GetGUID(); break;
-                    case 28194: m_uiTenrisGUID    = creature->GetGUID(); break;
+                    case NPC_ATTUMEN_THE_HUNTSMAN:
+                    case NPC_ATTUMEN_THE_HUNTSMAN_MOUNTED:
+                    case NPC_MIDNIGHT:
+                    case NPC_MOROES:
+                    case NPC_TERESTIAN_ILLHOOF:
+                    case NPC_KILREK:
+                    case NPC_SHADE_OF_ARAN:
+                    case NPC_NIGHTBANE:
+                    case NPC_DOROTHEE:
+                    case NPC_TITO:
+                    case NPC_ROAR:
+                    case NPC_STRAWMAN:
+                    case NPC_TINHEAD:
+                    case NPC_ROMULO:
+                    case NPC_JULIANNE:
+                    case NPC_INFERNAL_RELAY:
+                    case NPC_TENRIS_MIRKBLOOD:
+                        trackedCreatures[creature->GetEntry()] = creature->GetGUID();
+                        break;
+                    case NPC_BARNES:
+                        trackedCreatures[creature->GetEntry()] = creature->GetGUID();
+                        // he leaves after his introduction: back again when the show was never won
+                        if (GetBossState(TYPE_OPERA) != DONE && !creature->IsAlive())
+                            creature->Respawn(true);
+                        break;
+                    case NPC_FIENDISH_IMP:
+                        // summoned by the portals, but they belong to Terestian
+                        if (Creature* terestian = instance->GetCreature(GetGuidData(NPC_TERESTIAN_ILLHOOF)))
+                            if (terestian->AI())
+                                terestian->AI()->SetGUID(creature->GetGUID(), NPC_FIENDISH_IMP);
+                        break;
                     case NPC_INVISIBLE_STALKER:
                         if (creature->GetPositionY() < -1870.0f)
                             chessHordeStalkerList.push_back(creature->GetGUID());
@@ -216,62 +231,95 @@ class instance_karazhan : public InstanceMapScript
                     case NPC_PHASE_HOUND:
                     case NPC_DREADBEAST:
                     case NPC_SHADOWBEAST:
-                    {
-                        ++OptionalBossCount;
-                        if (OptionalBossCount >= 44 &&
-                            !unit->FindNearestCreature(NPC_COLDMIST_WIDOW, 500.0f) &&
-                            !unit->FindNearestCreature(NPC_COLDMIST_STALKER, 500.0f) &&
-                            !unit->FindNearestCreature(NPC_SHADOWBAT, 500.0f) &&
-                            !unit->FindNearestCreature(NPC_VAMPIRIC_SHADOWBAT, 500.0f) &&
-                            !unit->FindNearestCreature(NPC_GREATER_SHADOWBAT, 500.0f) &&
-                            !unit->FindNearestCreature(NPC_PHASE_HOUND, 500.0f) &&
-                            !unit->FindNearestCreature(NPC_DREADBEAST, 500.0f) &&
-                            !unit->FindNearestCreature(NPC_SHADOWBEAST, 500.0f))
+                        if (GetBossState(TYPE_OPTIONAL_BOSS) == DONE)
+                            break;
+
+                        if (++OptionalBossCount == OPTIONAL_BOSS_REQUIRED_DEATH_COUNT)
                         {
-                            OptionalBossCount = 0;
-                            switch (urand(0, 2))
-                            {
-                                case 0:
-                                    instance->SummonCreature(NPC_HYAKISS_THE_LURKER, OptionalSpawn[0]);
-                                    break;
-                                case 1:
-                                    instance->SummonCreature(NPC_ROKAD_THE_RAVAGER, OptionalSpawn[1]);
-                                    break;
-                                case 2:
-                                    instance->SummonCreature(NPC_SHADIKITH_THE_GLIDER, OptionalSpawn[2]);
-                                    break;
-                            }
+                            uint32 const index = urand(0, 2);
+                            instance->SummonCreature(NPC_HYAKISS_THE_LURKER + index, OptionalSpawn[index]);
                         }
                         break;
-                    }
+                    case NPC_HYAKISS_THE_LURKER:
+                    case NPC_SHADIKITH_THE_GLIDER:
+                    case NPC_ROKAD_THE_RAVAGER:
+                        SetBossState(TYPE_OPTIONAL_BOSS, DONE);
+                        BindPlayers();
+                        break;
                     default:
                         break;
                 }
+            }
+
+            void BindPlayers()
+            {
+                if (InstanceMap* map = instance->ToInstanceMap())
+                    if (!map->GetPlayers().isEmpty())
+                        if (Player* player = map->GetPlayers().begin()->GetSource())
+                            map->PermBindAllPlayers(player);
+            }
+
+            bool SetBossState(uint32 type, EncounterState state) override
+            {
+                // The first change of a slot only sets it and is neither saved nor reported. Spend it here, so a boss
+                // that never called NOT_STARTED before (Opera, Chess) is still recorded.
+                if (!loading && type < EncounterCount && GetBossState(type) == TO_BE_DECIDED)
+                {
+                    InstanceScript::SetBossState(type, NOT_STARTED);
+                    if (state == NOT_STARTED)
+                        return true;
+                }
+
+                if (!InstanceScript::SetBossState(type, state))
+                    return false;
+
+                if (loading)
+                    return true;
+
+                switch (type)
+                {
+                    case TYPE_OPERA:
+                        if (state == DONE)
+                        {
+                            HandleGameObject(m_uiStageDoorLeftGUID, true);
+                            HandleGameObject(m_uiStageDoorRightGUID, true);
+                            if (GameObject* door = instance->GetGameObject(m_uiSideEntranceDoor))
+                                door->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_LOCKED);
+                            UpdateEncounterState(ENCOUNTER_CREDIT_KILL_CREATURE, NPC_OPERA_CREDIT, nullptr);
+                        }
+                        else if (state == FAIL)
+                        {
+                            m_uiOzDeathCount = 0;
+                            HandleGameObject(m_uiStageDoorLeftGUID, true);
+                            HandleGameObject(m_uiStageDoorRightGUID, false);
+                            HandleGameObject(m_uiCurtainGUID, false);
+                            if (Creature* barnes = instance->GetCreature(GetGuidData(NPC_BARNES)))
+                                barnes->Respawn(true);
+                        }
+                        break;
+                    case TYPE_ARAN:
+                        if (GameObject* door = instance->GetGameObject(m_uiMassiveDoor))
+                            SetMassiveDoorLock(door);
+                        break;
+                    default:
+                        break;
+                }
+
+                return true;
+            }
+
+            void SetMassiveDoorLock(GameObject* door)
+            {
+                if (GetBossState(TYPE_ARAN) != IN_PROGRESS)
+                    door->SetFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_LOCKED);
+                else
+                    door->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_LOCKED);
             }
 
             void SetData(uint32 type, uint32 data) override
             {
                 switch (type)
                 {
-                    case TYPE_ATTUMEN:              m_auiEncounter[0] = data; break;
-                    case TYPE_MOROES:
-                        if (m_auiEncounter[1] == DONE)
-                            break;
-                        m_auiEncounter[1] = data;
-                        break;
-                    case TYPE_MAIDEN:               m_auiEncounter[2] = data; break;
-                    case TYPE_OPTIONAL_BOSS:        m_auiEncounter[3] = data; break;
-                    case TYPE_OPERA:
-                        if (data == DONE && m_auiEncounter[4] != DONE)
-                            UpdateEncounterState(ENCOUNTER_CREDIT_KILL_CREATURE, 16812, nullptr);
-                        else if (data == FAIL)
-                            m_uiOzDeathCount = 0;
-                        m_auiEncounter[4] = data;
-                        break;
-                    case TYPE_CURATOR:              m_auiEncounter[5] = data; break;
-                    case TYPE_ARAN:                 m_auiEncounter[6] = data; break;
-                    case TYPE_TERESTIAN:            m_auiEncounter[7] = data; break;
-                    case TYPE_NETHERSPITE:          m_auiEncounter[8] = data; break;
                     case TYPE_CHESS:
                         if (data == DONE)
                         {
@@ -310,14 +358,17 @@ class instance_karazhan : public InstanceMapScript
                             chessKickTimer = chessResetTimer + 1 - 2500;
                         }
 
-                        m_auiEncounter[9]  = data;
+                        chessState = data;
+                        // a friendly game after the win must not touch the saved kill
+                        if (data != SPECIAL && GetBossState(TYPE_CHESS) != DONE)
+                        {
+                            SetBossState(TYPE_CHESS, EncounterState(data));
+                            if (data == DONE)
+                                BindPlayers();
+                        }
+
                         if (data == IN_PROGRESS || data == SPECIAL)
                             DoPrepareChessEvent();
-                        break;
-                    case TYPE_MALCHEZZAR:           m_auiEncounter[10] = data; break;
-                    case TYPE_NIGHTBANE:
-                        if (m_auiEncounter[11] != DONE)
-                            m_auiEncounter[11] = data;
                         break;
                     case DATA_OPERA_OZ_DEATHCOUNT:
                         if (data == SPECIAL)
@@ -325,10 +376,15 @@ class instance_karazhan : public InstanceMapScript
                         else if (data == IN_PROGRESS)
                             m_uiOzDeathCount = 0;
                         break;
+                    case DATA_SPAWN_OPERA_DECORATIONS:
+                        if (data >= EVENT_OZ && data <= EVENT_RAJ)
+                            for (auto&& guid : operaDecorations[data - 1])
+                                DoRespawnGameObject(guid, DAY);
+                        break;
+                    case DATA_RAJ_CHECK:
+                        rajCheckTimer = data;
+                        break;
                 }
-
-                if (data == DONE)
-                    SaveToDB();
             }
 
             void SetGuidData(uint32 type, ObjectGuid data) override
@@ -343,34 +399,55 @@ class instance_karazhan : public InstanceMapScript
             {
                 switch (go->GetEntry())
                 {
-                    case 181032:
-                        if (m_uiTenrisGUID)
-                            if (Creature* tenris = instance->GetCreature(m_uiTenrisGUID))
-                                go->SetFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_LOCKED);
-                        break;
-                    case 183932:   m_uiCurtainGUID          = go->GetGUID();         break;
-                    case 184278:
-                        m_uiStageDoorLeftGUID = go->GetGUID();
-                        if (m_auiEncounter[4] == DONE)
-                            go->SetGoState(GO_STATE_ACTIVE);
-                        break;
-                    case 184279:
-                        m_uiStageDoorRightGUID = go->GetGUID();
-                        if (m_auiEncounter[4] == DONE)
-                            go->SetGoState(GO_STATE_ACTIVE);
-                        break;
-                    case 184517:   m_uiLibraryDoor          = go->GetGUID();         break;
-                    case 185521:   m_uiMassiveDoor          = go->GetGUID();         break;
-                    case 184276:   m_uiGamesmansDoor        = go->GetGUID();         break;
-                    case 185134:   m_uiNetherspaceDoor      = go->GetGUID();         break;
-                    case 184274:    MastersTerraceDoor[0] = go->GetGUID();  break;
-                    case 184280:    MastersTerraceDoor[1] = go->GetGUID();  break;
-                    case 184275:
-                        m_uiSideEntranceDoor = go->GetGUID();
-                        if (m_auiEncounter[4] == DONE)
+                    case GO_BLOOD_DRENCHED_DOOR:
+                        if (instance->GetCreature(GetGuidData(NPC_TENRIS_MIRKBLOOD)))
                             go->SetFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_LOCKED);
-                        else
+                        break;
+                    case GO_STAGE_CURTAIN:
+                        m_uiCurtainGUID = go->GetGUID();
+                        break;
+                    case GO_STAGE_DOOR_LEFT:
+                        m_uiStageDoorLeftGUID = go->GetGUID();
+                        if (GetBossState(TYPE_OPERA) == DONE)
+                            go->SetGoState(GO_STATE_ACTIVE);
+                        break;
+                    case GO_STAGE_DOOR_RIGHT:
+                        m_uiStageDoorRightGUID = go->GetGUID();
+                        if (GetBossState(TYPE_OPERA) == DONE)
+                            go->SetGoState(GO_STATE_ACTIVE);
+                        break;
+                    case GO_PRIVATE_LIBRARY_DOOR:
+                        m_uiLibraryDoor = go->GetGUID();
+                        break;
+                    case GO_MASSIVE_DOOR:
+                        m_uiMassiveDoor = go->GetGUID();
+                        SetMassiveDoorLock(go);
+                        break;
+                    case GO_MASTERS_TERRACE_DOOR:
+                    case GO_MASTERS_TERRACE_DOOR_2:
+                    case GO_NETHERSPACE_DOOR:
+                        AddDoor(go, true);
+                        break;
+                    case GO_SIDE_ENTRANCE_DOOR:
+                        m_uiSideEntranceDoor = go->GetGUID();
+                        if (GetBossState(TYPE_OPERA) == DONE)
                             go->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_LOCKED);
+                        else
+                            go->SetFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_LOCKED);
+                        break;
+                    case GO_OZ_BACKDROP:
+                    case GO_OZ_HAY:
+                        operaDecorations[EVENT_OZ - 1].push_back(go->GetGUID());
+                        break;
+                    case GO_HOOD_BACKDROP:
+                    case GO_HOOD_TREE:
+                    case GO_HOOD_HOUSE:
+                        operaDecorations[EVENT_HOOD - 1].push_back(go->GetGUID());
+                        break;
+                    case GO_RAJ_BACKDROP:
+                    case GO_RAJ_MOON:
+                    case GO_RAJ_BALCONY:
+                        operaDecorations[EVENT_RAJ - 1].push_back(go->GetGUID());
                         break;
                     case GO_GAMESMANS_HALL_EXIT_DOOR:
                         m_uiGamesmansExitDoor = go->GetGUID();
@@ -381,68 +458,41 @@ class instance_karazhan : public InstanceMapScript
                         DustCoveredChest = go->GetGUID();
                         break;
                 }
-
-                switch (m_uiOperaEvent)
-                {
-                    //TODO: Set Object visibilities for Opera based on performance
-                    case EVENT_OZ:
-                        break;
-
-                    case EVENT_HOOD:
-                        break;
-
-                    case EVENT_RAJ:
-                        break;
-                }
             }
 
             uint32 GetData(uint32 data) const override
             {
                 switch (data)
                 {
-                    case TYPE_ATTUMEN:              return m_auiEncounter[0];
-                    case TYPE_MOROES:               return m_auiEncounter[1];
-                    case TYPE_MAIDEN:               return m_auiEncounter[2];
-                    case TYPE_OPTIONAL_BOSS:        return m_auiEncounter[3];
-                    case TYPE_OPERA:                return m_auiEncounter[4];
-                    case TYPE_CURATOR:              return m_auiEncounter[5];
-                    case TYPE_ARAN:                 return m_auiEncounter[6];
-                    case TYPE_TERESTIAN:            return m_auiEncounter[7];
-                    case TYPE_NETHERSPITE:          return m_auiEncounter[8];
-                    case TYPE_CHESS:                return m_auiEncounter[9];
-                    case TYPE_MALCHEZZAR:           return m_auiEncounter[10];
-                    case TYPE_NIGHTBANE:            return m_auiEncounter[11];
+                    case TYPE_CHESS:                return chessState;
                     case DATA_OPERA_PERFORMANCE:    return m_uiOperaEvent;
                     case DATA_OPERA_OZ_DEATHCOUNT:  return m_uiOzDeathCount;
+                    default:
+                        break;
                 }
 
-                return 0;
+                return data < EncounterCount ? uint32(GetBossState(data)) : 0;
             }
 
             ObjectGuid GetGuidData(uint32 data) const override
             {
                 switch (data)
                 {
-                    case DATA_KILREK:                   return m_uiKilrekGUID;
-                    case DATA_TERESTIAN:                return m_uiTerestianGUID;
-                    case DATA_MOROES:                   return m_uiMoroesGUID;
                     case DATA_GO_STAGEDOORLEFT:         return m_uiStageDoorLeftGUID;
                     case DATA_GO_STAGEDOORRIGHT:        return m_uiStageDoorRightGUID;
                     case DATA_GO_CURTAINS:              return m_uiCurtainGUID;
                     case DATA_GO_LIBRARY_DOOR:          return m_uiLibraryDoor;
                     case DATA_GO_MASSIVE_DOOR:          return m_uiMassiveDoor;
                     case DATA_GO_SIDE_ENTRANCE_DOOR:    return m_uiSideEntranceDoor;
-                    case DATA_GO_GAME_DOOR:             return m_uiGamesmansDoor;
-                    case DATA_GO_GAME_EXIT_DOOR:        return m_uiGamesmansExitDoor;
-                    case DATA_GO_NETHER_DOOR:           return m_uiNetherspaceDoor;
-                    case DATA_MASTERS_TERRACE_DOOR_1:   return MastersTerraceDoor[0];
-                    case DATA_MASTERS_TERRACE_DOOR_2:   return MastersTerraceDoor[1];
                     case DATA_IMAGE_OF_MEDIVH:          return ImageGUID;
                     case NPC_ECHO_MEDIVH:               return echoOfMedivhGUID;
                     case NPC_CHESS_VICTORY_CONTROLLER:  return chessVictoryControllerGUID;
+                    default:
+                        break;
                 }
 
-                return ObjectGuid::Empty;
+                auto itr = trackedCreatures.find(data);
+                return itr != trackedCreatures.end() ? itr->second : ObjectGuid::Empty;
             }
 
             void DoPrepareChessEvent() override
@@ -584,8 +634,45 @@ class instance_karazhan : public InstanceMapScript
 
             std::list<ObjectGuid> const& GetChessPiecesByFaction(uint32 faction) const override { return faction == FACTION_ID_CHESS_ALLIANCE ? chessPiecesAlliance : chessPiecesHorde; }
 
+            // Romulo and Julianne have to die within ten seconds of each other
+            void CheckRomuloAndJulianne()
+            {
+                Creature* julianne = instance->GetCreature(GetGuidData(NPC_JULIANNE));
+                Creature* romulo = instance->GetCreature(GetGuidData(NPC_ROMULO));
+                if (!julianne || !romulo || !julianne->IsAlive() || !romulo->IsAlive())
+                    return;
+
+                bool const julianneDown = julianne->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+                bool const romuloDown = romulo->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+
+                if (julianneDown && romuloDown)
+                {
+                    for (Creature* lover : { julianne, romulo })
+                    {
+                        lover->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+                        lover->Kill(lover);
+                    }
+                }
+                else if (romuloDown)
+                    julianne->AI()->DoAction(ACTION_RESS_ROMULO);
+                else if (julianneDown)
+                    julianne->AI()->DoAction(ACTION_DO_RESURRECT);
+            }
+
             void Update(uint32 diff) override
             {
+                // before the chess timers, they return early
+                if (rajCheckTimer)
+                {
+                    if (rajCheckTimer <= diff)
+                    {
+                        rajCheckTimer = 0;
+                        CheckRomuloAndJulianne();
+                    }
+                    else
+                        rajCheckTimer -= diff;
+                }
+
                 if (chessKickTimer)
                 {
                     if (chessKickTimer <= diff)
@@ -671,42 +758,31 @@ class instance_karazhan : public InstanceMapScript
                 }
             }
 
-            std::string GetSaveData() override
+            void Load(char const* data) override
             {
-                OUT_SAVE_INST_DATA;
-
-                std::ostringstream saveStream;
-                saveStream << m_auiEncounter[0] << " " << m_auiEncounter[1] << " " << m_auiEncounter[2] << " "
-                    << m_auiEncounter[3] << " " << m_auiEncounter[4] << " " << m_auiEncounter[5] << " " << m_auiEncounter[6] << " "
-                    << m_auiEncounter[7] << " " << m_auiEncounter[8] << " " << m_auiEncounter[9] << " " << m_auiEncounter[10] << " " << m_auiEncounter[11];
-
-                OUT_SAVE_INST_DATA_COMPLETE;
-                return saveStream.str();
-            }
-
-            void Load(const char* chrIn) override
-            {
-                if (!chrIn)
+                if (!data)
                 {
                     OUT_LOAD_INST_DATA_FAIL;
                     return;
                 }
 
-                OUT_LOAD_INST_DATA(chrIn);
-                std::istringstream loadStream(chrIn);
+                OUT_LOAD_INST_DATA(data);
 
-                loadStream >> m_auiEncounter[0] >> m_auiEncounter[1] >> m_auiEncounter[2] >> m_auiEncounter[3]
-                    >> m_auiEncounter[4] >> m_auiEncounter[5] >> m_auiEncounter[6] >> m_auiEncounter[7]
-                    >> m_auiEncounter[8] >> m_auiEncounter[9] >> m_auiEncounter[10] >> m_auiEncounter[11];
-                for (uint8 i = 0; i < MAX_ENCOUNTER; ++i)
-                    if (m_auiEncounter[i] == IN_PROGRESS)                // Do not load an encounter as "In Progress" - reset it instead.
-                        m_auiEncounter[i] = NOT_STARTED;
+                loading = true;
+                LoadBossState(data);
 
-                if (m_auiEncounter[4] == FAIL)
-                    m_auiEncounter[4] = NOT_STARTED;
+                // Do not load an encounter as "in progress", reset it instead
+                for (uint32 i = 0; i < EncounterCount; ++i)
+                    if (GetBossState(i) == IN_PROGRESS || GetBossState(i) == FAIL)
+                        SetBossState(i, NOT_STARTED);
 
-                if (m_auiEncounter[9] == SPECIAL)
-                    m_auiEncounter[9] = DONE;
+                // older saves can hold a friendly game, which only comes after the win
+                if (GetBossState(TYPE_CHESS) == SPECIAL)
+                    SetBossState(TYPE_CHESS, DONE);
+
+                if (GetBossState(TYPE_CHESS) == DONE)
+                    chessState = DONE;
+                loading = false;
 
                 OUT_LOAD_INST_DATA_COMPLETE;
             }
@@ -718,7 +794,86 @@ class instance_karazhan : public InstanceMapScript
         }
 };
 
+// 32441 - Brittle Bones
+class spell_karazhan_brittle_bones_aura : public AuraScript
+{
+    PrepareAuraScript(spell_karazhan_brittle_bones_aura);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_RATTLED });
+    }
+
+    void CalcPeriodic(AuraEffect const* /*effect*/, bool& isPeriodic, int32& amplitude)
+    {
+        isPeriodic = true;
+        amplitude = 5000;
+    }
+
+    void HandlePeriodic(AuraEffect const* /*effect*/)
+    {
+        PreventDefaultAction();
+        if (roll_chance_i(35))
+            GetUnitOwner()->CastSpell(GetUnitOwner(), SPELL_RATTLED, true);
+    }
+
+    void Register() override
+    {
+        DoEffectCalcPeriodic += AuraEffectCalcPeriodicFn(spell_karazhan_brittle_bones_aura::CalcPeriodic, EFFECT_0, SPELL_AURA_DUMMY);
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_karazhan_brittle_bones_aura::HandlePeriodic, EFFECT_0, SPELL_AURA_DUMMY);
+    }
+};
+
+// 29768 - Overload: the damage doubles with every tick
+class spell_karazhan_overload_aura : public AuraScript
+{
+    PrepareAuraScript(spell_karazhan_overload_aura);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_OVERLOAD });
+    }
+
+    void PeriodicTick(AuraEffect const* auraEffect)
+    {
+        PreventDefaultAction();
+        GetUnitOwner()->CastCustomSpell(SPELL_OVERLOAD, SPELLVALUE_BASE_POINT0, int32(auraEffect->GetAmount() * pow(2.0, auraEffect->GetTickNumber())), GetUnitOwner(), true);
+    }
+
+    void Register() override
+    {
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_karazhan_overload_aura::PeriodicTick, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+    }
+};
+
+// 29883 - Blink
+class spell_karazhan_blink : public SpellScript
+{
+    PrepareSpellScript(spell_karazhan_blink);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_BLINK });
+    }
+
+    void HandleDummy(SpellEffIndex effIndex)
+    {
+        PreventHitDefaultEffect(effIndex);
+        GetCaster()->GetThreatManager().ResetAllThreat();
+        if (Unit* target = GetHitUnit())
+            GetCaster()->CastSpell(target, SPELL_BLINK, true);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_karazhan_blink::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
 void AddSC_instance_karazhan()
 {
     new instance_karazhan();
+    RegisterSpellScript(spell_karazhan_brittle_bones_aura);
+    RegisterSpellScript(spell_karazhan_overload_aura);
+    RegisterSpellScript(spell_karazhan_blink);
 }

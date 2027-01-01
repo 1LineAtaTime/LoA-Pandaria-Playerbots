@@ -15,6 +15,7 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
+
 /* ScriptData
 SDName: Boss_Maiden_of_Virtue
 SD%Complete: 100
@@ -23,117 +24,92 @@ SDCategory: Karazhan
 EndScriptData */
 
 #include "ScriptPCH.h"
+#include "karazhan.h"
 
-enum MaidenOfVirtue
+enum Texts
 {
-    SAY_AGGRO               = 0,
-    SAY_SLAY                = 1,
-    SAY_REPENTANCE          = 2,
-    SAY_DEATH               = 3,
-
-    SPELL_REPENTANCE        = 29511,
-    SPELL_HOLYFIRE          = 29522,
-    SPELL_HOLYWRATH         = 32445,
-    SPELL_HOLYGROUND        = 29512,
-    SPELL_BERSERK           = 26662,
+    SAY_AGGRO           = 0,
+    SAY_SLAY            = 1,
+    SAY_REPENTANCE      = 2,
+    SAY_DEATH           = 3
 };
 
-class boss_maiden_of_virtue : public CreatureScript
+enum Spells
 {
-    public:
-        boss_maiden_of_virtue() : CreatureScript("boss_maiden_of_virtue") { }
+    SPELL_REPENTANCE    = 29511,
+    SPELL_HOLY_FIRE     = 29522,
+    SPELL_HOLY_WRATH    = 32445,
+    SPELL_HOLY_GROUND   = 29512, // the aura that triggers it every 2 seconds (29523) is not in the 5.4.8 client
+    SPELL_BERSERK       = 26662
+};
 
-        struct boss_maiden_of_virtueAI : public ScriptedAI
+struct boss_maiden_of_virtue : public KarazhanBossAI
+{
+    boss_maiden_of_virtue(Creature* creature) : KarazhanBossAI(creature, TYPE_MAIDEN), _holyGroundTimer(2000) { }
+
+    void Reset() override
+    {
+        KarazhanBossAI::Reset();
+        _holyGroundTimer = 2000;
+    }
+
+    void ScheduleTasks() override
+    {
+        Talk(SAY_AGGRO);
+
+        scheduler.Schedule(25s, [this](TaskContext context)
         {
-            boss_maiden_of_virtueAI(Creature* creature) : ScriptedAI(creature) { }
-
-            uint32 Repentance_Timer;
-            uint32 Holyfire_Timer;
-            uint32 Holywrath_Timer;
-            uint32 Holyground_Timer;
-            uint32 Enrage_Timer;
-
-            bool Enraged;
-
-            void Reset() override
-            {
-                Repentance_Timer    = 25000 + (rand() % 15000);
-                Holyfire_Timer      = 8000  + (rand() % 17000);
-                Holywrath_Timer     = 15000 + (rand() % 10000);
-                Holyground_Timer    = 3000;
-                Enrage_Timer        = 600000;
-
-                Enraged = false;
-            }
-
-            void KilledUnit(Unit* /*victim*/) override
-            {
-                if (urand(0, 1) == 0)
-                    Talk(SAY_SLAY);
-            }
-
-            void JustDied(Unit* /*killer*/) override
-            {
-                Talk(SAY_DEATH);
-            }
-
-            void JustEngagedWith(Unit* /*who*/) override
-            {
-                Talk(SAY_AGGRO);
-            }
-
-            void UpdateAI(uint32 diff) override
-            {
-                if (!UpdateVictim())
-                    return;
-
-                if (Enrage_Timer < diff && !Enraged)
-                {
-                    DoCast(me, SPELL_BERSERK, true);
-                    Enraged = true;
-                } else Enrage_Timer -= diff;
-
-                if (Holyground_Timer <= diff)
-                {
-                    DoCast(me, SPELL_HOLYGROUND, true); // Triggered so it doesn't interrupt her at all
-                    Holyground_Timer = 3000;
-                } else Holyground_Timer -= diff;
-
-                if (Repentance_Timer <= diff)
-                {
-                    DoCast(me->GetVictim(), SPELL_REPENTANCE);
-                    Talk(SAY_REPENTANCE);
-
-                    Repentance_Timer = urand(25000, 35000); // A little randomness on that spell
-                } else Repentance_Timer -= diff;
-
-                if (Holyfire_Timer <= diff)
-                {
-                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 100, true))
-                        DoCast(target, SPELL_HOLYFIRE);
-
-                        Holyfire_Timer = urand(8000, 23000); // Anywhere from 8 to 23 seconds, good luck having several of those in a row!
-                } else Holyfire_Timer -= diff;
-
-                if (Holywrath_Timer <= diff)
-                {
-                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 100, true))
-                        DoCast(target, SPELL_HOLYWRATH);
-
-                    Holywrath_Timer = urand(20000, 25000); // 20-30 secs sounds nice
-                } else Holywrath_Timer -= diff;
-
-                DoMeleeAttackIfReady();
-            }
-        };
-
-        CreatureAI* GetAI(Creature* creature) const override
+            DoCastAOE(SPELL_REPENTANCE);
+            Talk(SAY_REPENTANCE);
+            context.Repeat(25s, 35s);
+        }).Schedule(8s, [this](TaskContext context)
         {
-            return new boss_maiden_of_virtueAI(creature);
+            DoCastRandomTarget(SPELL_HOLY_FIRE, 50.0f);
+            context.Repeat(8s, 18s);
+        }).Schedule(15s, [this](TaskContext context)
+        {
+            DoCastRandomTarget(SPELL_HOLY_WRATH, 80.0f);
+            context.Repeat(20s, 25s);
+        }).Schedule(10min, [this](TaskContext /*context*/)
+        {
+            DoCastSelf(SPELL_BERSERK, true);
+        });
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
+            Talk(SAY_SLAY);
+    }
+
+    void JustDied(Unit* killer) override
+    {
+        KarazhanBossAI::JustDied(killer);
+        Talk(SAY_DEATH);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        // an aura in the original, so it goes on while she casts
+        if (_holyGroundTimer <= diff)
+        {
+            DoCastAOE(SPELL_HOLY_GROUND, true);
+            _holyGroundTimer = 2000;
         }
+        else
+            _holyGroundTimer -= diff;
+
+        scheduler.Update(diff, [this] { DoMeleeAttackIfReady(); });
+    }
+
+private:
+    uint32 _holyGroundTimer;
 };
 
 void AddSC_boss_maiden_of_virtue()
 {
-    new boss_maiden_of_virtue();
+    RegisterCreatureAI(boss_maiden_of_virtue);
 }

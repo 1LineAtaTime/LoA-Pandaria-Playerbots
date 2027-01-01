@@ -18,7 +18,7 @@
 /* ScriptData
 SDName: Karazhan
 SD%Complete: 100
-SDComment: Support for Barnes (Opera controller) and Berthold (Doorman), Support for Quest 9645.
+SDComment: Support for Barnes (Opera controller) and Berthold (Doorman), Support for Quest 9645, Servant Quarters bosses.
 SDCategory: Karazhan
 EndScriptData */
 
@@ -26,11 +26,14 @@ EndScriptData */
 npc_barnes
 npc_berthold
 npc_image_of_medivh
+boss_servant_quarters
 EndContentData */
 
 #include "ScriptPCH.h"
 #include "karazhan.h"
 #include "ScriptedEscortAI.h"
+#include "SpellAuraEffects.h"
+#include "SpellScript.h"
 
 enum Spells
 {
@@ -118,7 +121,7 @@ class npc_barnes : public CreatureScript
             if (InstanceScript* instance = creature->GetInstanceScript())
             {
                 // Check for death of Moroes and if opera event is not done already
-                if (instance->GetData(TYPE_MOROES) == DONE && instance->GetData(TYPE_OPERA) == NOT_STARTED)
+                if (instance->GetData(TYPE_MOROES) == DONE && instance->GetData(TYPE_OPERA) != DONE)
                 {
                     player->ADD_GOSSIP_ITEM_DB(OZ_GOSSIP1, 0, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 1);
 
@@ -129,19 +132,13 @@ class npc_barnes : public CreatureScript
                         player->ADD_GOSSIP_ITEM(GOSSIP_ICON_DOT, OZ_GM_GOSSIP3, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 5);
                     }
 
-                    if (npc_barnesAI* barnesAI = CAST_AI(npc_barnes::npc_barnesAI, creature->AI()))
-                    {
-                        if (!barnesAI->RaidWiped)
-                            player->SEND_GOSSIP_MENU(8970, creature->GetGUID());
-                        else
-                            player->SEND_GOSSIP_MENU(8975, creature->GetGUID());
-
-                        return true;
-                    }
+                    // 8975: the audience was not amused last time
+                    player->SEND_GOSSIP_MENU(instance->GetData(TYPE_OPERA) == FAIL ? 8975 : 8970, creature->GetGUID());
+                    return true;
                 }
             }
 
-            player->SEND_GOSSIP_MENU(8978, creature->GetGUID());
+            player->SEND_GOSSIP_MENU(8969, creature->GetGUID());
             return true;
         }
 
@@ -184,7 +181,6 @@ class npc_barnes : public CreatureScript
         {
             npc_barnesAI(Creature* creature) : npc_escortAI(creature)
             {
-                RaidWiped = false;
                 m_uiEventId = 0;
                 instance = creature->GetInstanceScript();
             }
@@ -195,11 +191,7 @@ class npc_barnes : public CreatureScript
 
             uint32 TalkCount;
             uint32 TalkTimer;
-            uint32 WipeTimer;
             uint32 m_uiEventId;
-
-            bool PerformanceReady;
-            bool RaidWiped;
 
             void Reset() override
             {
@@ -207,9 +199,6 @@ class npc_barnes : public CreatureScript
 
                 TalkCount = 0;
                 TalkTimer = 2000;
-                WipeTimer = 5000;
-
-                PerformanceReady = false;
 
                 if (instance)
                     m_uiEventId = instance->GetData(DATA_OPERA_PERFORMANCE);
@@ -220,7 +209,7 @@ class npc_barnes : public CreatureScript
                 if (!instance)
                     return;
 
-                instance->SetData(TYPE_OPERA, IN_PROGRESS);
+                instance->SetBossState(TYPE_OPERA, IN_PROGRESS);
 
                 // resets count for this event, in case earlier failed
                 if (m_uiEventId == EVENT_OZ)
@@ -240,7 +229,7 @@ class npc_barnes : public CreatureScript
                 {
                     case 0:
                         DoCast(me, SPELL_TUXEDO, false);
-                        instance->DoUseDoorOrButton(instance->GetGuidData(DATA_GO_STAGEDOORLEFT));
+                        instance->HandleGameObject(instance->GetGuidData(DATA_GO_STAGEDOORLEFT), true);
                         break;
                     case 4:
                         TalkCount = 0;
@@ -254,44 +243,38 @@ class npc_barnes : public CreatureScript
                         }
                         break;
                     case 8:
-                        instance->DoUseDoorOrButton(instance->GetGuidData(DATA_GO_STAGEDOORLEFT));
-                        PerformanceReady = true;
+                        // Red Riding Hood: the door closes once Grandmother has been talked to
+                        if (m_uiEventId != EVENT_HOOD)
+                            instance->HandleGameObject(instance->GetGuidData(DATA_GO_STAGEDOORLEFT), false);
                         break;
                     case 9:
                         PrepareEncounter();
-                        instance->DoUseDoorOrButton(instance->GetGuidData(DATA_GO_CURTAINS));
+                        instance->HandleGameObject(instance->GetGuidData(DATA_GO_CURTAINS), true);
                         break;
                 }
             }
 
             void Talk(uint32 count)
             {
-                uint32 text = 0;
+                Dialogue const* dialogue = nullptr;
 
                 switch (m_uiEventId)
                 {
                     case EVENT_OZ:
-                        if (OzDialogue[count].textid)
-                             text = OzDialogue[count].textid;
-                        if (OzDialogue[count].timer)
-                            TalkTimer = OzDialogue[count].timer;
+                        dialogue = &OzDialogue[count];
                         break;
                     case EVENT_HOOD:
-                        if (HoodDialogue[count].textid)
-                            text = HoodDialogue[count].textid;
-                        if (HoodDialogue[count].timer)
-                            TalkTimer = HoodDialogue[count].timer;
+                        dialogue = &HoodDialogue[count];
                         break;
                     case EVENT_RAJ:
-                         if (RAJDialogue[count].textid)
-                             text = RAJDialogue[count].textid;
-                        if (RAJDialogue[count].timer)
-                            TalkTimer = RAJDialogue[count].timer;
+                        dialogue = &RAJDialogue[count];
                         break;
+                    default:
+                        return;
                 }
 
-                if (text)
-                    CreatureAI::Talk(text);
+                TalkTimer = dialogue->timer;
+                CreatureAI::Talk(dialogue->textid);
             }
 
             void PrepareEncounter()
@@ -329,7 +312,7 @@ class npc_barnes : public CreatureScript
                     }
                 }
 
-                RaidWiped = false;
+                instance->SetData(DATA_SPAWN_OPERA_DECORATIONS, m_uiEventId);
             }
 
             void UpdateAI(uint32 diff) override
@@ -354,42 +337,6 @@ class npc_barnes : public CreatureScript
                     } else TalkTimer -= diff;
                 }
 
-                if (PerformanceReady)
-                {
-                    if (!RaidWiped)
-                    {
-                        if (WipeTimer <= diff)
-                        {
-                            Map* map = me->GetMap();
-                            if (!map->IsDungeon())
-                                return;
-
-                            Map::PlayerList const& playerList = map->GetPlayers();
-                            if (playerList.isEmpty())
-                                return;
-
-                            RaidWiped = true;
-                            for (auto&& itr : playerList)
-                            {
-                                if (itr.GetSource()->IsAlive() && !itr.GetSource()->IsGameMaster())
-                                {
-                                    RaidWiped = false;
-                                    break;
-                                }
-                            }
-
-                            if (RaidWiped)
-                            {
-                                RaidWiped = true;
-                                EnterEvadeMode();
-                                return;
-                            }
-
-                            WipeTimer = 15000;
-                        } else WipeTimer -= diff;
-                    }
-
-                }
             }
         };
 
@@ -480,10 +427,10 @@ enum
     SPELL_UBER_FIREBALL             = 30971,
     SPELL_CONFLAGRATION_BLAST       = 30977,
     SPELL_MANA_SHIELD               = 31635,
+    SPELL_EVOCATION_VISUAL          = 30972,
 };
 
-static float MedivPos[4]     = { -11161.49f, -1902.24f, 91.48f, 1.94f };
-static float ArcanagosPos[4] = { -11169.75f, -1881.48f, 95.39f, 4.83f };
+static Position const ArcanagosPos = { -11169.75f, -1881.48f, 107.39f, 4.83f };
 
 class npc_image_of_medivh : public CreatureScript
 {
@@ -495,6 +442,11 @@ class npc_image_of_medivh : public CreatureScript
             npc_image_of_medivhAI(Creature* creature) : ScriptedAI(creature)
             {
                 instance = creature->GetInstanceScript();
+                YellTimer = 5000;
+                Step = 1;
+                FireMedivhTimer = 0;
+                FireArcanagosTimer = 0;
+                EventStarted = false;
             }
 
             InstanceScript* instance;
@@ -510,50 +462,40 @@ class npc_image_of_medivh : public CreatureScript
 
             void Reset() override
             {
-                ArcanagosGUID = ObjectGuid::Empty;
+                if (EventStarted)
+                    return;
 
-                if (instance && instance->GetGuidData(DATA_IMAGE_OF_MEDIVH) == 0)
+                // One duel per raid
+                if (!instance || instance->GetGuidData(DATA_IMAGE_OF_MEDIVH))
                 {
-                    instance->SetGuidData(DATA_IMAGE_OF_MEDIVH, me->GetGUID());
-                    me->GetMotionMaster()->MovePoint(1, MedivPos[0], MedivPos[1], MedivPos[2]);
-                    Step = 0;
+                    me->DespawnOrUnsummon(1);
+                    return;
                 }
-                else
+
+                Creature* arcanagos = me->SummonCreature(NPC_ARCANAGOS, ArcanagosPos, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 20000ms);
+                if (!arcanagos)
                 {
-                    me->DealDamage(me,me->GetHealth(),nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr, false);
-                    me->RemoveCorpse();
+                    me->DespawnOrUnsummon(1);
+                    return;
                 }
+
+                instance->SetGuidData(DATA_IMAGE_OF_MEDIVH, me->GetGUID());
+                EventStarted = true;
+                ArcanagosGUID = arcanagos->GetGUID();
+
+                arcanagos->SetCanFly(true);
+                arcanagos->SetDisableGravity(true);
+                arcanagos->SetFacingToObject(me);
+                me->SetFacingToObject(arcanagos);
             }
+
             void JustEngagedWith(Unit* /*who*/) override { }
 
-            void MovementInform(uint32 type, uint32 id) override
-            {
-                if (type != POINT_MOTION_TYPE)
-                    return;
-                if (id == 1)
-                    StartEvent();
-            }
-
-            void StartEvent()
-            {
-                Step = 1;
-                EventStarted = true;
-                Creature* arcanagos = me->SummonCreature(NPC_ARCANAGOS, ArcanagosPos[0], ArcanagosPos[1], ArcanagosPos[2], 0, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 20000ms);
-                if (!arcanagos)
-                    return;
-                ArcanagosGUID = arcanagos->GetGUID();
-                arcanagos->SetFacingTo(ArcanagosPos[3]);
-                me->SetFacingTo(MedivPos[3]);
-                YellTimer = 10000;
-            }
-
-            uint32 NextStep(uint32 Step)
+            uint32 NextStep(uint32 step)
             {
                 Creature* arca = Unit::GetCreature(*me, ArcanagosGUID);
-                Map* map = me->GetMap();
-                switch (Step)
+                switch (step)
                 {
-                    case 0: return 9999999;
                     case 1:
                         Talk(BROADCAST_DIALOG_MEDIVH_1);
                         return 10000;
@@ -574,18 +516,20 @@ class npc_image_of_medivh : public CreatureScript
                     case 6:
                         if (arca)
                             arca->AI()->Talk(BROADCAST_DIALOG_ARCANAGOS_3);
+                        FireArcanagosTimer = 500;
+                        FireMedivhTimer = 1000;
                         return 10000;
                     case 7:
-                        FireArcanagosTimer = 500;
-                        return 5000;
+                        return 1000;
                     case 8:
-                        FireMedivhTimer = 500;
-                        DoCast(me, SPELL_MANA_SHIELD);
-                        return 10000;
+                        DoCast(me, SPELL_MANA_SHIELD, true);
+                        return 5500;
                     case 9:
                         Talk(BROADCAST_DIALOG_MEDIVH_4);
+                        DoCast(me, SPELL_EVOCATION_VISUAL, true);
                         return 10000;
                     case 10:
+                        me->RemoveAurasDueToSpell(SPELL_EVOCATION_VISUAL);
                         if (arca)
                             DoCast(arca, SPELL_CONFLAGRATION_BLAST, false);
                         return 1000;
@@ -594,65 +538,65 @@ class npc_image_of_medivh : public CreatureScript
                             arca->AI()->Talk(BROADCAST_DIALOG_ARCANAGOS_4);
                         return 5000;
                     case 12:
-                        arca->GetMotionMaster()->MovePoint(0, -11010.82f,-1761.18f, 156.47f);
-                        arca->setActive(true);
-                        arca->InterruptNonMeleeSpells(true);
-                        arca->SetSpeed(MOVE_RUN, 2.0f);
+                        if (arca)
+                        {
+                            arca->setActive(true);
+                            arca->InterruptNonMeleeSpells(true);
+                            arca->SetSpeed(MOVE_RUN, 2.0f);
+                            arca->GetMotionMaster()->MovePoint(0, -11010.82f, -1761.18f, 156.47f, false);
+                        }
                         return 10000;
                     case 13:
                         Talk(BROADCAST_DIALOG_MEDIVH_5);
                         return 10000;
                     case 14:
-                        me->SetVisible(false);
-                        me->ClearInCombat();
+                        for (auto&& itr : me->GetMap()->GetPlayers())
+                            if (Player* player = itr.GetSource())
+                                if (player->GetQuestStatus(9645) == QUEST_STATUS_INCOMPLETE)
+                                    player->AreaExploredOrEventHappens(9645);
 
-                        if (map->IsDungeon())
-                        {
-                            for (auto&& itr : map->GetPlayers())
-                            {
-                                if (itr.GetSource()->IsAlive())
-                                {
-                                    if (itr.GetSource()->GetQuestStatus(9645) == QUEST_STATUS_INCOMPLETE)
-                                        itr.GetSource()->CompleteQuest(9645);
-                                }
-                            }
-                        }
-                        return 50000;
-                    case 15:
+                        EventStarted = false;
                         if (arca)
-                            arca->DealDamage(arca, arca->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr, false);
+                            arca->DespawnOrUnsummon(100);
+                        me->DespawnOrUnsummon(100);
                         return 5000;
-                    default : return 9999999;
+                    default:
+                        return 2000;
                 }
-
             }
 
             void UpdateAI(uint32 diff) override
             {
+                if (!EventStarted)
+                    return;
+
                 if (YellTimer <= diff)
+                    YellTimer = NextStep(Step++);
+                else
+                    YellTimer -= diff;
+
+                if (Step < 7 || Step > 8)
+                    return;
+
+                Creature* arca = Unit::GetCreature(*me, ArcanagosGUID);
+                if (!arca)
+                    return;
+
+                if (FireArcanagosTimer <= diff)
                 {
-                    if (EventStarted)
-                        YellTimer = NextStep(Step++);
-                } else YellTimer -= diff;
-
-                if (Step >= 7 && Step <= 12)
-                {
-                    Unit* arca = Unit::GetUnit(*me, ArcanagosGUID);
-
-                    if (FireArcanagosTimer <= diff)
-                    {
-                        if (arca)
-                            arca->CastSpell(me, SPELL_FIRE_BALL, false);
-                        FireArcanagosTimer = 6000;
-                    } else FireArcanagosTimer -= diff;
-
-                    if (FireMedivhTimer <= diff)
-                    {
-                        if (arca)
-                            DoCast(arca, SPELL_FIRE_BALL);
-                        FireMedivhTimer = 5000;
-                    } else FireMedivhTimer -= diff;
+                    arca->CastSpell(me, SPELL_FIRE_BALL, false);
+                    FireArcanagosTimer = 6000;
                 }
+                else
+                    FireArcanagosTimer -= diff;
+
+                if (FireMedivhTimer <= diff)
+                {
+                    DoCast(arca, SPELL_FIRE_BALL);
+                    FireMedivhTimer = 6000;
+                }
+                else
+                    FireMedivhTimer -= diff;
             }
         };
 
@@ -662,9 +606,255 @@ class npc_image_of_medivh : public CreatureScript
         }
 };
 
+/*###
+# boss_servant_quarters
+####*/
+
+enum ServantQuarters
+{
+    // Hyakiss the Lurker
+    SPELL_SNEAK                 = 22766,
+    SPELL_ACIDIC_FANG           = 29901,
+    SPELL_HYAKISS_WEB           = 29896,
+
+    // Shadikith the Glider
+    SPELL_DIVE                  = 29903,
+    SPELL_SONIC_BURST           = 29904,
+    SPELL_WING_BUFFET           = 29905,
+    SPELL_FEAR                  = 29321,
+
+    // Rokad the Ravager
+    SPELL_RAVAGE                = 29906
+};
+
+struct boss_servant_quarters : public ScriptedAI
+{
+    boss_servant_quarters(Creature* creature) : ScriptedAI(creature) { }
+
+    void Reset() override
+    {
+        _scheduler.CancelAll();
+
+        if (me->GetEntry() == NPC_HYAKISS_THE_LURKER)
+            DoCastSelf(SPELL_SNEAK, true);
+    }
+
+    void JustReachedHome() override
+    {
+        me->setActive(false);
+    }
+
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        me->setActive(true);
+
+        if (me->GetEntry() == NPC_HYAKISS_THE_LURKER)
+        {
+            _scheduler.Schedule(5s, [this](TaskContext context)
+            {
+                DoCastVictim(SPELL_ACIDIC_FANG);
+                context.Repeat(12s, 18s);
+            }).Schedule(9s, [this](TaskContext context)
+            {
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 30.0f, true))
+                    DoCast(target, SPELL_HYAKISS_WEB);
+                context.Repeat(15s);
+            });
+        }
+        else if (me->GetEntry() == NPC_SHADIKITH_THE_GLIDER)
+        {
+            _scheduler.Schedule(4s, [this](TaskContext context)
+            {
+                DoCastSelf(SPELL_SONIC_BURST);
+                context.Repeat(12s, 18s);
+            }).Schedule(7s, [this](TaskContext context)
+            {
+                DoCastSelf(SPELL_WING_BUFFET);
+                context.Repeat(12s, 18s);
+            }).Schedule(10s, [this](TaskContext context)
+            {
+                Unit* target = SelectTarget(SELECT_TARGET_NEAREST, 0, [this](Unit const* unit)
+                {
+                    return me->IsWithinCombatRange(unit, 40.0f) && me->IsWithinLOSInMap(unit);
+                });
+                if (target)
+                    DoCast(target, SPELL_DIVE);
+                context.Repeat(20s);
+            });
+        }
+        else // Rokad the Ravager
+        {
+            _scheduler.Schedule(3s, [this](TaskContext context)
+            {
+                DoCastVictim(SPELL_RAVAGE);
+                context.Repeat(10500ms);
+            });
+        }
+    }
+
+    void MovementInform(uint32 type, uint32 point) override
+    {
+        // Shadikith has landed on his Dive target
+        if (type == POINT_MOTION_TYPE && point == EVENT_CHARGE)
+            _scheduler.Schedule(1ms, [this](TaskContext /*context*/)
+            {
+                DoCastVictim(SPELL_FEAR);
+            });
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        _scheduler.Update(diff);
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        DoMeleeAttackIfReady();
+    }
+
+private:
+    TaskScheduler _scheduler;
+};
+
+// 4522 - the side entrance opens once the opera has been won
+class at_karazhan_side_entrance : public AreaTriggerScript
+{
+    public:
+        at_karazhan_side_entrance() : AreaTriggerScript("at_karazhan_side_entrance") { }
+
+        bool OnTrigger(Player* player, AreaTriggerEntry const* /*trigger*/) override
+        {
+            InstanceScript* instance = player->GetInstanceScript();
+            if (!instance || instance->GetData(TYPE_OPERA) != DONE)
+                return false;
+
+            if (GameObject* door = player->GetMap()->GetGameObject(instance->GetGuidData(DATA_GO_SIDE_ENTRANCE_DOOR)))
+            {
+                door->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_LOCKED);
+                if (door->GetGoState() != GO_STATE_ACTIVE)
+                    instance->HandleGameObject(ObjectGuid::Empty, true, door);
+            }
+
+            return false;
+        }
+};
+
+// 29494 - Temptation
+class spell_karazhan_temptation : public AuraScript
+{
+    PrepareAuraScript(spell_karazhan_temptation);
+
+    void HandleProc(AuraEffect const* aurEff, ProcEventInfo& eventInfo)
+    {
+        PreventDefaultAction();
+
+        if (Unit* target = eventInfo.GetActionTarget())
+            GetTarget()->CastSpell(target, GetSpellInfo()->Effects[aurEff->GetEffIndex()].TriggerSpell, true);
+    }
+
+    void Register() override
+    {
+        OnEffectProc += AuraEffectProcFn(spell_karazhan_temptation::HandleProc, EFFECT_0, SPELL_AURA_PROC_TRIGGER_SPELL);
+    }
+};
+
+enum WrathOfTheTitans
+{
+    SPELL_WRATH_OF_THE_TITANS   = 30554,
+    SPELL_WRATH_PROC_BLAST      = 30605,
+    SPELL_WRATH_PROC_BOLT       = 30606,
+    SPELL_WRATH_PROC_FLAME      = 30607,
+    SPELL_WRATH_PROC_SPITE      = 30608,
+    SPELL_WRATH_PROC_CHILL      = 30609
+};
+
+// 30610 - Wrath of the Titans Stacker
+class spell_karazhan_wrath_titans_stacker : public SpellScript
+{
+    PrepareSpellScript(spell_karazhan_wrath_titans_stacker);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_WRATH_OF_THE_TITANS });
+    }
+
+    void HandleDummy(SpellEffIndex effIndex)
+    {
+        PreventHitDefaultEffect(effIndex);
+
+        Unit* caster = GetCaster();
+        caster->CastSpell(caster, SPELL_WRATH_OF_THE_TITANS, true);
+        if (Aura* aura = caster->GetAura(SPELL_WRATH_OF_THE_TITANS))
+            aura->SetStackAmount(5);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_karazhan_wrath_titans_stacker::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
+// 30554 - Wrath of the Titans
+class spell_karazhan_wrath_titans_aura : public AuraScript
+{
+    PrepareAuraScript(spell_karazhan_wrath_titans_aura);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_WRATH_PROC_BLAST, SPELL_WRATH_PROC_BOLT, SPELL_WRATH_PROC_FLAME, SPELL_WRATH_PROC_SPITE, SPELL_WRATH_PROC_CHILL });
+    }
+
+    static uint32 GetBlast(ProcEventInfo& eventInfo)
+    {
+        if (!eventInfo.GetDamageInfo() || !eventInfo.GetDamageInfo()->GetSpellInfo())
+            return 0;
+
+        switch (GetFirstSchoolInMask(eventInfo.GetDamageInfo()->GetSpellInfo()->GetSchoolMask()))
+        {
+            case SPELL_SCHOOL_FIRE:   return SPELL_WRATH_PROC_FLAME;
+            case SPELL_SCHOOL_NATURE: return SPELL_WRATH_PROC_BOLT;
+            case SPELL_SCHOOL_FROST:  return SPELL_WRATH_PROC_CHILL;
+            case SPELL_SCHOOL_SHADOW: return SPELL_WRATH_PROC_SPITE;
+            case SPELL_SCHOOL_ARCANE: return SPELL_WRATH_PROC_BLAST;
+            default:                  return 0;
+        }
+    }
+
+    bool CheckProc(ProcEventInfo& eventInfo)
+    {
+        return GetBlast(eventInfo) != 0;
+    }
+
+    void HandleProc(AuraEffect const* /*aurEff*/, ProcEventInfo& eventInfo)
+    {
+        PreventDefaultAction();
+
+        Unit* target = eventInfo.GetActionTarget();
+        uint32 const spellId = GetBlast(eventInfo);
+        if (!target || !spellId)
+            return;
+
+        GetTarget()->CastSpell(target, spellId, true);
+        ModStackAmount(-1);
+    }
+
+    void Register() override
+    {
+        DoCheckProc += AuraCheckProcFn(spell_karazhan_wrath_titans_aura::CheckProc);
+        OnEffectProc += AuraEffectProcFn(spell_karazhan_wrath_titans_aura::HandleProc, EFFECT_0, SPELL_AURA_DUMMY);
+    }
+};
+
 void AddSC_karazhan()
 {
     new npc_barnes();
     new npc_berthold();
     new npc_image_of_medivh();
+    RegisterCreatureAI(boss_servant_quarters);
+    new at_karazhan_side_entrance();
+    RegisterSpellScript(spell_karazhan_temptation);
+    RegisterSpellScript(spell_karazhan_wrath_titans_stacker);
+    RegisterSpellScript(spell_karazhan_wrath_titans_aura);
 }
