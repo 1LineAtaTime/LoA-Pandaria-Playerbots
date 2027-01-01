@@ -1654,7 +1654,8 @@ void PlayerbotMgr::CheckTellErrors(uint32 elapsed)
 
         out << "|cfff00000: " << text;
 
-        //ChatHandler(master->GetSession()).PSendSysMessage(out.str().c_str());
+        // SendSysMessage: PSendSysMessage would read a % in the text as a format here
+        ChatHandler(master->GetSession()).SendSysMessage(out.str().c_str());
     }
 
     errors.clear();

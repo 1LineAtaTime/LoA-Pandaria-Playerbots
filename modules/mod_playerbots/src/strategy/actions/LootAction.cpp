@@ -24,6 +24,25 @@
 
 #include <sstream>
 
+std::set<uint32> const& DisallowedGameObjects()
+{
+    static std::set<uint32> const v = []
+    {
+        std::set<uint32> ids;
+        std::string const raw = sConfigMgr->GetStringDefault("AiPlayerbot.DisallowedGameObjects",
+            "176213,17155,2656,74448,19020,3719,3658,3705,3706,105579,75293,2857,179490,141596,"
+            "160836,160845,179516,176224,181085,176112,128308,128403,165739,165738,175245,175970,"
+            "176325,176327,123329,2560");
+        std::stringstream ss(raw);
+        std::string token;
+        while (std::getline(ss, token, ','))
+            if (!token.empty())
+                ids.insert(uint32(std::stoul(token)));
+        return ids;
+    }();
+    return v;
+}
+
 namespace
 {
     // AiPlayerbot.FreeMethodLoot / AiPlayerbot.DisallowedGameObjects (AC PlayerbotAIConfig.h/.cpp)
@@ -33,25 +52,6 @@ namespace
     bool FreeMethodLoot()
     {
         static bool const v = sConfigMgr->GetBoolDefault("AiPlayerbot.FreeMethodLoot", false);
-        return v;
-    }
-
-    std::set<uint32> const& DisallowedGameObjects()
-    {
-        static std::set<uint32> const v = []
-        {
-            std::set<uint32> ids;
-            std::string const raw = sConfigMgr->GetStringDefault("AiPlayerbot.DisallowedGameObjects",
-                "176213,17155,2656,74448,19020,3719,3658,3705,3706,105579,75293,2857,179490,141596,"
-                "160836,160845,179516,176224,181085,176112,128308,128403,165739,165738,175245,175970,"
-                "176325,176327,123329,2560");
-            std::stringstream ss(raw);
-            std::string token;
-            while (std::getline(ss, token, ','))
-                if (!token.empty())
-                    ids.insert(uint32(std::stoul(token)));
-            return ids;
-        }();
         return v;
     }
 

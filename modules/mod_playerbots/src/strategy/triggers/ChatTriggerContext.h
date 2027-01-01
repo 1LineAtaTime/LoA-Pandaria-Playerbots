@@ -19,6 +19,7 @@ class ChatTriggerContext : public NamedObjectContext<Trigger>
 public:
     ChatTriggerContext()
     {
+        creators["los"] = &ChatTriggerContext::los;
         creators["who"] = &ChatTriggerContext::who;
         creators["talents"] = &ChatTriggerContext::talents;  // AC ChatTriggerContext.h:60
         creators["help"] = &ChatTriggerContext::help;
@@ -188,6 +189,7 @@ public:
     }
 
 private:
+    static Trigger* los(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "los"); }
     static Trigger* who(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "who"); }
     static Trigger* talents(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "talents"); }
     static Trigger* taxi(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "taxi"); }   // #767 (AC :244)

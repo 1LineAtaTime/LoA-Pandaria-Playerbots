@@ -712,7 +712,6 @@ bool MovementAction::MoveNear(WorldObject* target, float distance, MovementPrior
             return true;
     }
 
-    botAI->TellError("All paths not in LOS");
     return false;
 }
 
