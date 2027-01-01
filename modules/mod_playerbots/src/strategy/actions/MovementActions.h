@@ -145,6 +145,7 @@ public:
 
 protected:
     bool AvoidAuraWithDynamicObj();
+    bool StepOutOfArea(Position const& centre, float radius, std::vector<Position> const& otherAreas);
     bool AvoidGameObjectWithDamage();
     bool AvoidUnitWithDamageAura();
     time_t lastTellTimer = 0;
