@@ -10,6 +10,7 @@
 #include "Playerbots.h"
 #include "PlayerbotSpec.h"
 #include "ServerFacade.h"
+#include "Trigger.h"
 
 class IsTargetOfHealingSpell : public SpellEntryPredicate
 {
@@ -179,6 +180,89 @@ Unit* PartyMemberToProtect::Calculate()
     sort(needProtect.begin(), needProtect.end(), compareByHealth);
 
     return needProtect[0];
+}
+
+// One of the emergency cooldowns below is already up, from any caster: the next one goes to the next member
+static bool HasEmergencyCooldown(Player* player)
+{
+    static constexpr uint32 auras[] = {
+        33206,   // Pain Suppression
+        47788,   // Guardian Spirit
+        102342,  // Ironbark
+        6940,    // Hand of Sacrifice
+        116849,  // Life Cocoon
+        642,     // Divine Shield
+        45438,   // Ice Block
+    };
+
+    for (uint32 aura : auras)
+        if (player->HasAura(aura))
+            return true;
+
+    return false;
+}
+
+Unit* PartyMemberInDanger::Calculate()
+{
+    constexpr uint32 SPELL_FORBEARANCE = 25771;
+    constexpr float RANGE = 40.0f;  // of all these spells
+
+    bool const isLayOnHands = qualifier == "lay on hands";
+
+    // Half of the group below medium health: the cooldowns go out earlier. Lay on Hands is a full heal with a 10 min cooldown,
+    // so it always waits for critical health.
+    Trigger* groupDamage = botAI->GetAiObjectContext()->GetTrigger("medium group heal setting");
+    bool const isGroupDamage = groupDamage && groupDamage->IsActive();
+    float tankHealth = isGroupDamage ? sPlayerbotAIConfig->mediumHealth : sPlayerbotAIConfig->lowHealth;
+    float otherHealth = isGroupDamage ? sPlayerbotAIConfig->lowHealth : sPlayerbotAIConfig->criticalHealth;
+    if (isLayOnHands)
+        tankHealth = otherHealth = sPlayerbotAIConfig->criticalHealth;
+
+    bool const isFocusHeal = botAI->HasStrategy("focus heal targets", BOT_STATE_COMBAT);
+    GuidVector const focusHealTargets = isFocusHeal ? AI_VALUE(GuidVector, "focus heal targets") : GuidVector();
+
+    Player* best = nullptr;
+    uint8 bestRole = 0;
+
+    auto probe = [&](Player* player)
+    {
+        if (!player || !player->IsInWorld() || !player->IsAlive() || !player->IsInCombat())
+            return;
+
+        uint8 const role = PlayerBotSpec::IsTank(player) ? 0 : PlayerBotSpec::IsHeal(player) ? 1 : 2;
+        if (player->GetHealthPct() >= (role == 0 ? tankHealth : otherHealth))
+            return;
+
+        if (best && (role > bestRole || (role == bestRole && player->GetHealthPct() >= best->GetHealthPct())))
+            return;
+
+        // The paladin cannot sacrifice for itself
+        if (player == bot && qualifier == "hand of sacrifice")
+            return;
+
+        if (isLayOnHands ? player->HasAura(SPELL_FORBEARANCE) : HasEmergencyCooldown(player))
+            return;
+
+        if (isFocusHeal &&
+            std::find(focusHealTargets.begin(), focusHealTargets.end(), player->GetGUID()) == focusHealTargets.end())
+            return;
+
+        if (player != bot && (!Check(player) || bot->GetDistance(player) > RANGE))
+            return;
+
+        best = player;
+        bestRole = role;
+    };
+
+    if (Group* group = bot->GetGroup())
+    {
+        for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
+            probe(gref->GetSource());
+    }
+    else
+        probe(bot);
+
+    return best;
 }
 
 // #163 S8 (AC parity, PartyMemberToHeal.cpp:138-162): the group's healer with the lowest mana %.

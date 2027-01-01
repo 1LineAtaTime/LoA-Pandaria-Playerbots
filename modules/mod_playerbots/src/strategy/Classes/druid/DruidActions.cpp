@@ -135,6 +135,13 @@ bool CastRejuvenationOnNotFullAction::isUseful()
     return GetTarget();
 }
 
+// 5.4.8: Wild Growth costs 22.9% of base mana and is only worth it when it lands on several hurt members; on one it heals
+// 6930 (303 per 1% of base mana), less than any other druid heal.
+bool CastWildGrowthOnPartyAction::isUseful()
+{
+    return AI_VALUE2(uint8, "aoe heal", "almost full") >= 3 && HealPartyMemberAction::isUseful();
+}
+
 // #363 (AC parity, Ai/Class/Druid/Action/DruidActions.cpp:45-53). Re-seed Lifebloom when it is
 // missing, under 3 stacks, or within 2s of expiring. Lifebloom (33763) still exists in 5.4.8.
 bool CastLifebloomOnMainTankAction::isUseful()

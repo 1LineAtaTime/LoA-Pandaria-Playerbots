@@ -29,6 +29,62 @@ bool CastDivineStarOnPartyAction::Execute(Event event)
     return CastSpellAction::Execute(event);
 }
 
+// Serendipity (63735, from Flash Heal and Binding Heal): at 2 stacks Greater Heal casts in 1.5 sec like Flash Heal, heals 67%
+// more and costs 40% less. A Surge of Light proc (114255, instant and free) is still spent.
+bool CastFlashHealOnPartyAction::isUseful()
+{
+    Aura* serendipity = bot->GetAura(63735);
+    if (serendipity && serendipity->GetStackAmount() >= 2 && bot->HasSpell(2060) && !bot->HasAura(114255))
+        return false;
+
+    return HealPartyMemberAction::isUseful();
+}
+
+Unit* CastPowerWordBarrierOnPartyAction::GetTarget()
+{
+    constexpr float RANGE = 40.0f;
+    constexpr float RADIUS = 6.5f;
+    constexpr uint32 MIN_HURT = 3;
+
+    Group* group = bot->GetGroup();
+    if (!group)
+        return nullptr;
+
+    std::vector<Player*> hurt;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (member && member->IsInWorld() && member->IsAlive() && member->IsInMap(bot) &&
+            member->GetHealthPct() < sPlayerbotAIConfig->mediumHealth && bot->GetDistance(member) <= RANGE &&
+            !HasGroupDamageReduction(member))
+            hurt.push_back(member);
+    }
+
+    Player* best = nullptr;
+    uint32 bestCount = 0;
+    for (Player* center : hurt)
+    {
+        uint32 count = 0;
+        for (Player* other : hurt)
+            if (center->GetExactDist2d(other) <= RADIUS)
+                ++count;
+
+        if (count >= MIN_HURT && count > bestCount && bot->IsWithinLOSInMap(center))
+        {
+            best = center;
+            bestCount = count;
+        }
+    }
+
+    return best;
+}
+
+// Worth its 3.2% of base mana and its cooldown on several hurt members; on one of them it heals less than half of a Heal
+bool CastCircleOfHealingAction::isUseful()
+{
+    return AI_VALUE2(uint8, "aoe heal", "almost full") >= 3 && HealPartyMemberAction::isUseful();
+}
+
 bool CastFadeAction::isUseful()
 {
     Unit* target = AI_VALUE(Unit*, "current target");

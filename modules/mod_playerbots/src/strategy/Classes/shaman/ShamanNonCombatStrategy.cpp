@@ -48,6 +48,8 @@ void ShamanNonCombatStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
     triggers.push_back(new TriggerNode("party member almost full health",
                                        NextAction::array(0, new NextAction("riptide on party", 25.0f),
+                                                         // the small, cheap heal of 5.4.8 (AC: Lesser Healing Wave)
+                                                         new NextAction("healing wave on party", 24.5f),
                                                          new NextAction("healing surge on party", 24.0f), NULL)));
 
     triggers.push_back(

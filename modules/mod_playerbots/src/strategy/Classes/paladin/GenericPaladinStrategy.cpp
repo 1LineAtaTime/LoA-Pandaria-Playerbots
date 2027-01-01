@@ -37,8 +37,9 @@ void GenericPaladinStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         NextAction::array(0, new NextAction("hammer of justice on snare target", ACTION_INTERRUPT), nullptr)));
     triggers.push_back(new TriggerNode(
         "critical health", NextAction::array(0, new NextAction("lay on hands", ACTION_EMERGENCY), nullptr)));
+    // tank, then healer, then damage dealer (AC: the lowest health, whoever it is)
     triggers.push_back(
-        new TriggerNode("party member critical health",
+        new TriggerNode("lay on hands on party",
                         NextAction::array(0, new NextAction("lay on hands on party", ACTION_EMERGENCY + 1), nullptr)));
     triggers.push_back(new TriggerNode(
         "protect party member",

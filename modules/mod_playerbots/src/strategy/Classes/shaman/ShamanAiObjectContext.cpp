@@ -440,6 +440,7 @@ public:
         creators["ancestral swiftness"] = &ShamanAiObjectContextInternal::ancestral_swiftness;
         creators["ancestral guidance"] = &ShamanAiObjectContextInternal::ancestral_guidance;
         creators["healing tide totem"] = &ShamanAiObjectContextInternal::healing_tide_totem;
+        creators["spirit link totem"] = &ShamanAiObjectContextInternal::spirit_link_totem;
         creators["primal strike"] = &ShamanAiObjectContextInternal::primal_strike;
         creators["healing rain"] = &ShamanAiObjectContextInternal::healing_rain;
         creators["greater healing wave on party"] = &ShamanAiObjectContextInternal::greater_healing_wave_on_party;
@@ -455,6 +456,7 @@ private:
     static Action* ancestral_swiftness(PlayerbotAI* botAI) { return new CastAncestralSwiftnessAction(botAI); }
     static Action* ancestral_guidance(PlayerbotAI* botAI) { return new CastAncestralGuidanceAction(botAI); }
     static Action* healing_tide_totem(PlayerbotAI* botAI) { return new CastHealingTideTotemAction(botAI); }
+    static Action* spirit_link_totem(PlayerbotAI* botAI) { return new CastSpiritLinkTotemAction(botAI); }
     static Action* primal_strike(PlayerbotAI* botAI) { return new CastPrimalStrikeAction(botAI); }
     static Action* healing_rain(PlayerbotAI* botAI) { return new CastHealingRainAction(botAI); }
     static Action* greater_healing_wave_on_party(PlayerbotAI* botAI) { return new CastGreaterHealingWaveOnPartyAction(botAI); }

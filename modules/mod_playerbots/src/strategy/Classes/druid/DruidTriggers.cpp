@@ -8,6 +8,7 @@
 #include "DynamicObject.h"
 #include "Map.h"
 #include "Player.h"
+#include "PlayerbotSpec.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
 #include "Spell.h"
@@ -329,18 +330,12 @@ bool ProwlTrigger::IsActive()
     return target && sServerFacade->GetDistance2d(bot, target) < distance;
 }
 
+// The spell also puts the druid in Bear Form (spell_dru_growl), where the core refuses every heal (SPELL_FAILED_NOT_SHAPESHIFT), and
+// nothing in the healer's strategy leaves the form again: a healer would not heal for the rest of the fight. It has Barkskin.
+bool MightOfUrsocTrigger::IsActive() { return !PlayerBotSpec::IsHeal(bot) && LowHealthTrigger::IsActive(); }
+
 // Rotation lane 5 (#860): MoP rotation row 10310/10311 - Predatory Swiftness (69369) makes Healing Touch instant.
 bool PredatorsSwiftnessHealTrigger::IsActive()
 {
     return botAI->HasAura("predatory swiftness", bot) && AI_VALUE2(uint8, "health", "self target") <= maxHealth;
-}
-
-// Rotation lane 5 (#860): MoP rotation row 10505 (Ironbark, tank health <= 40%).
-bool IronbarkTrigger::IsActive()
-{
-    Unit* tank = AI_VALUE(Unit*, "main tank");
-    if (!tank || !tank->IsAlive() || tank->GetHealthPct() > 40.0f)
-        return false;
-
-    return !botAI->HasAura("ironbark", tank);
 }

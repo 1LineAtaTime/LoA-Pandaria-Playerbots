@@ -88,6 +88,27 @@ public:
     bool IsActive() override;
 };
 
+// Atonement (81749, Discipline level 38): Smite, Holy Fire and Penance on an enemy heal the most injured member nearby for 90%
+// of the damage. The bot cannot choose who is healed, so this is only for light injuries: the most hurt member is between medium
+// and almost full health. A Heal gives more healing for the mana, so it stops where "save mana" starts.
+class AtonementTrigger : public Trigger
+{
+public:
+    AtonementTrigger(PlayerbotAI* botAI) : Trigger(botAI, "atonement") {}
+
+    bool IsActive() override;
+};
+
+// Archangel at 5 stacks of Evangelism (81661, from Atonement), when the direct heals are about to start: somebody is below
+// medium health. That covers heavy group damage too.
+class ArchangelTrigger : public Trigger
+{
+public:
+    ArchangelTrigger(PlayerbotAI* botAI) : Trigger(botAI, "archangel") {}
+
+    bool IsActive() override;
+};
+
 // Surge of Darkness (87160, From Darkness, Comes Light): the next Mind Spike is instant, free and keeps the DoTs.
 class SurgeOfDarknessProcTrigger : public Trigger
 {

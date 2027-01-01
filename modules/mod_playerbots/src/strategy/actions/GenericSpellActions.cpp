@@ -358,6 +358,16 @@ bool CastCrowdControlSpellAction::isPossible() { return botAI->CanCastSpell(getN
 
 bool CastCrowdControlSpellAction::isUseful() { return true; }
 
+Value<Unit*>* CastOnPartyInDangerAction::GetTargetValue()
+{
+    return context->GetValue<Unit*>("party member in danger", spell);
+}
+
+bool HasGroupDamageReduction(Unit const* unit)
+{
+    return unit->HasAura(31821) || unit->HasAura(81782) || unit->HasAura(98007);
+}
+
 std::string const CastProtectSpellAction::GetTargetName() { return "party member to protect"; }
 
 bool CastProtectSpellAction::isUseful() { return GetTarget() && !botAI->HasAura(spell, GetTarget()); }

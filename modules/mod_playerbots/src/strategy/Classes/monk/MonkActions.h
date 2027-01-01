@@ -120,16 +120,35 @@ public:
 // CastDivineHymnAction. Verified against Spell.dbc: "Revival" is spell id 115310.
 AOE_HEAL_ACTION(CastRevivalAction, "revival", 15.0f, HealingManaEfficiency::MEDIUM);
 
-// Life Cocoon: single-target defensive cooldown cast on a party member, same shape as
-// CastGuardianSpiritOnPartyAction (PriestActions.h). Verified against Spell.dbc: "Life Cocoon" is
-// spell id 116849 (124990 is the same spell's Glyph-modified rank entry).
-HEAL_PARTY_ACTION(CastLifeCocoonOnPartyAction, "life cocoon", 40.0f, HealingManaEfficiency::MEDIUM);
+// Life Cocoon: single-target emergency cooldown, same shape as CastGuardianSpiritOnPartyAction
+// (PriestActions.h). Verified against Spell.dbc: "Life Cocoon" is spell id 116849 (124990 is the same
+// spell's Glyph-modified rank entry).
+class CastLifeCocoonOnPartyAction : public CastOnPartyInDangerAction
+{
+public:
+    CastLifeCocoonOnPartyAction(PlayerbotAI* botAI) : CastOnPartyInDangerAction(botAI, "life cocoon") {}
+};
 
 // "On party" variants of the two portable HoTs, so a Mistweaver can top off someone other than its
 // current target - same shape as Druid's CastRejuvenationOnPartyAction/regrowth-on-party.
-HEAL_PARTY_ACTION(CastRenewingMistOnPartyAction, "renewing mist", 15.0f, HealingManaEfficiency::MEDIUM);
-HEAL_PARTY_ACTION(CastEnvelopingMistOnPartyAction, "enveloping mist", 25.0f, HealingManaEfficiency::MEDIUM);
-HEAL_PARTY_ACTION(CastSurgingMistOnPartyAction, "surging mist", 20.0f, HealingManaEfficiency::MEDIUM);
+// Mana efficiency from the 5.4.8 costs (Spell.dbc, base heal at level 90 per 1% of base mana): Renewing Mist 115151 2266 x 9 ticks
+// on up to 3 members for 5.8% (10500), Soothing Mist 115175 2776 per second for 1% (2776), Surging Mist 116694 17242 for 8.8%
+// (1959). Enveloping Mist 124682 (3 Chi) and Uplift 116670 (2 Chi) cost no mana.
+HEAL_PARTY_ACTION(CastRenewingMistOnPartyAction, "renewing mist", 15.0f, HealingManaEfficiency::VERY_HIGH);
+HEAL_PARTY_ACTION(CastSoothingMistOnPartyAction, "soothing mist", 15.0f, HealingManaEfficiency::HIGH);
+HEAL_PARTY_ACTION(CastSurgingMistOnPartyAction, "surging mist", 45.0f, HealingManaEfficiency::MEDIUM);
+
+// 3 Chi: checked here because the cast check ignores the power cost
+class CastEnvelopingMistOnPartyAction : public HealPartyMemberAction
+{
+public:
+    CastEnvelopingMistOnPartyAction(PlayerbotAI* botAI)
+        : HealPartyMemberAction(botAI, "enveloping mist", 25.0f, HealingManaEfficiency::SUPERIOR)
+    {
+    }
+
+    bool isUseful() override;
+};
 
 // Mana Tea: mana-regen cooldown, same trigger shape AC uses for Innervate/Mana Tide ("medium mana").
 // Verified against Spell.dbc: spell id 115294.
@@ -148,7 +167,14 @@ public:
 // #194 (S8, MoP-only, no AC spec): Thunder Focus Tea, the "empower the next heal" cooldown from the
 // research doc B.7 heal ladder (id 116680; 1 Chi, 45 s cooldown, empowers the next Surging Mist or
 // Uplift). Same shape as Resto Shaman/Druid's "nature's swiftness"-style empower-cooldown BUFF_ACTION.
-BUFF_ACTION(CastThunderFocusTeaAction, "thunder focus tea");
+// Only with the Chi for the Uplift that follows and enough Renewing Mists for that Uplift to refresh.
+class CastThunderFocusTeaAction : public CastBuffSpellAction
+{
+public:
+    CastThunderFocusTeaAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "thunder focus tea") {}
+
+    bool isUseful() override;
+};
 
 // Chi-gated "uplift on party": Uplift costs 2 Chi (SpellPower.dbc) and heals every target carrying the
 // caster's Renewing Mist, so it is only worth attempting with Chi actually banked - the fork's own
@@ -158,7 +184,7 @@ class CastUpliftOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastUpliftOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "uplift", 15.0f, HealingManaEfficiency::MEDIUM)
+        : HealPartyMemberAction(botAI, "uplift", 15.0f, HealingManaEfficiency::SUPERIOR)
     {
     }
 
@@ -304,44 +330,64 @@ public:
     DetoxCureMagicTrigger(PlayerbotAI* botAI) : NeedCureTrigger(botAI, "detox", DISPEL_MAGIC) {}
 };
 
+// Checked every tick, not once a second: the monk casts on every global cooldown, so a slower check seldom finds it free.
 class DetoxPartyMemberCurePoisonTrigger : public PartyMemberNeedCureTrigger
 {
 public:
-    DetoxPartyMemberCurePoisonTrigger(PlayerbotAI* botAI) : PartyMemberNeedCureTrigger(botAI, "detox", DISPEL_POISON) {}
+    DetoxPartyMemberCurePoisonTrigger(PlayerbotAI* botAI) : PartyMemberNeedCureTrigger(botAI, "detox", DISPEL_POISON)
+    {
+        checkInterval = 1;
+    }
 };
 
 class DetoxPartyMemberCureDiseaseTrigger : public PartyMemberNeedCureTrigger
 {
 public:
-    DetoxPartyMemberCureDiseaseTrigger(PlayerbotAI* botAI) : PartyMemberNeedCureTrigger(botAI, "detox", DISPEL_DISEASE) {}
+    DetoxPartyMemberCureDiseaseTrigger(PlayerbotAI* botAI) : PartyMemberNeedCureTrigger(botAI, "detox", DISPEL_DISEASE)
+    {
+        checkInterval = 1;
+    }
 };
 
 class DetoxPartyMemberCureMagicTrigger : public PartyMemberNeedCureTrigger
 {
 public:
-    DetoxPartyMemberCureMagicTrigger(PlayerbotAI* botAI) : PartyMemberNeedCureTrigger(botAI, "detox", DISPEL_MAGIC) {}
+    DetoxPartyMemberCureMagicTrigger(PlayerbotAI* botAI) : PartyMemberNeedCureTrigger(botAI, "detox", DISPEL_MAGIC)
+    {
+        checkInterval = 1;
+    }
 };
 
-class CastDetoxPoisonOnPartyAction : public CurePartyMemberAction
+// Dispels a member during the monk's own Soothing Mist too: Detox ends the channel itself (MonkActions.cpp).
+class CastDetoxOnPartyAction : public CurePartyMemberAction
 {
 public:
-    CastDetoxPoisonOnPartyAction(PlayerbotAI* botAI) : CurePartyMemberAction(botAI, "detox", DISPEL_POISON) {}
+    CastDetoxOnPartyAction(PlayerbotAI* botAI, uint32 dispelType) : CurePartyMemberAction(botAI, "detox", dispelType) {}
+
+    bool isPossible() override;
+    bool Execute(Event event) override;
+};
+
+class CastDetoxPoisonOnPartyAction : public CastDetoxOnPartyAction
+{
+public:
+    CastDetoxPoisonOnPartyAction(PlayerbotAI* botAI) : CastDetoxOnPartyAction(botAI, DISPEL_POISON) {}
 
     std::string const getName() override { return "detox poison on party"; }
 };
 
-class CastDetoxDiseaseOnPartyAction : public CurePartyMemberAction
+class CastDetoxDiseaseOnPartyAction : public CastDetoxOnPartyAction
 {
 public:
-    CastDetoxDiseaseOnPartyAction(PlayerbotAI* botAI) : CurePartyMemberAction(botAI, "detox", DISPEL_DISEASE) {}
+    CastDetoxDiseaseOnPartyAction(PlayerbotAI* botAI) : CastDetoxOnPartyAction(botAI, DISPEL_DISEASE) {}
 
     std::string const getName() override { return "detox disease on party"; }
 };
 
-class CastDetoxMagicOnPartyAction : public CurePartyMemberAction
+class CastDetoxMagicOnPartyAction : public CastDetoxOnPartyAction
 {
 public:
-    CastDetoxMagicOnPartyAction(PlayerbotAI* botAI) : CurePartyMemberAction(botAI, "detox", DISPEL_MAGIC) {}
+    CastDetoxMagicOnPartyAction(PlayerbotAI* botAI) : CastDetoxOnPartyAction(botAI, DISPEL_MAGIC) {}
 
     std::string const getName() override { return "detox magic on party"; }
 };
@@ -379,6 +425,17 @@ public:
     CastSummonJadeSerpentStatueAction(PlayerbotAI* botAI) : CastMonkSelfSpellAction(botAI, "summon jade serpent statue")
     {
     }
+};
+
+// Soothing Mist 115175 is an 8 sec channel and CanCastSpell refuses other casts while it runs, except the heals that are instant
+// during it (PlayerbotAI.cpp, CastableDuringSoothingMist). Same pattern as the "<spell> channel check" triggers of the other
+// classes: fires when there is something better to do than to go on channeling, and "cancel channel" ends it.
+class SoothingMistChannelCheckTrigger : public Trigger
+{
+public:
+    SoothingMistChannelCheckTrigger(PlayerbotAI* botAI) : Trigger(botAI, "soothing mist channel check") {}
+
+    bool IsActive() override;
 };
 
 class MonkStatueTrigger : public SpellCanBeCastTrigger

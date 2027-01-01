@@ -48,7 +48,14 @@ MELEE_ACTION(CastTemplarsVerdictAction, "templar's verdict");
 BUFF_ACTION(CastInquisitionAction, "inquisition");
 
 // auras
-BUFF_ACTION(CastDevotionAuraAction, "devotion aura");
+// Devotion Aura 31821 (level 60, 3 min cooldown): 20% less magic damage for the group for 6 sec, no passive aura in 5.4.8
+class CastDevotionAuraAction : public CastBuffSpellAction
+{
+public:
+    CastDevotionAuraAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "devotion aura") {}
+    ActionThreatType getThreatType() override { return ActionThreatType::None; }
+    bool isUseful() override;
+};
 BUFF_ACTION(CastRetributionAuraAction, "retribution aura");
 BUFF_ACTION(CastConcentrationAuraAction, "concentration aura");
 BUFF_ACTION(CastCrusaderAuraAction, "crusader aura");
@@ -145,11 +152,15 @@ public:
     CastHolyLightAction(PlayerbotAI* botAI) : CastHealingSpellAction(botAI, "holy light") {}
 };
 
+// Mana efficiency of the party heals from the 5.4.8 costs (Wowhead mop-classic tooltips, level 90, healing per 1% of base mana):
+// Holy Shock 20473 9389 for 8% (1174), Holy Light 635 8869 for 12.6% (704), Divine Light 82326 16818 for 36% (467),
+// Flash of Light 19750 12607 for 37.8% (334). Eternal Flame and Word of Glory cost Holy Power and no mana. AC rates them for
+// WotLK, where Flash of Light is the cheap one.
 class CastHolyShockOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastHolyShockOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "holy shock", 25.0f, HealingManaEfficiency::LOW)
+        : HealPartyMemberAction(botAI, "holy shock", 25.0f, HealingManaEfficiency::HIGH)
     {
     }
 };
@@ -158,7 +169,7 @@ class CastHolyLightOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastHolyLightOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "holy light", 50.0f, HealingManaEfficiency::MEDIUM)
+        : HealPartyMemberAction(botAI, "holy light", 20.0f, HealingManaEfficiency::HIGH)
     {
     }
 };
@@ -175,18 +186,20 @@ class CastWordOfGloryOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastWordOfGloryOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "word of glory", 15.0f, HealingManaEfficiency::HIGH)
+        : HealPartyMemberAction(botAI, "word of glory", 15.0f, HealingManaEfficiency::SUPERIOR)
     {
     }
+    bool isUseful() override;
 };
 
 class CastFlashOfLightOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastFlashOfLightOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "flash of light", 15.0f, HealingManaEfficiency::HIGH)
+        : HealPartyMemberAction(botAI, "flash of light", 15.0f, HealingManaEfficiency::MEDIUM)
     {
     }
+    bool isUseful() override;
 };
 
 class CastLayOnHandsAction : public CastHealingSpellAction
@@ -195,10 +208,18 @@ public:
     CastLayOnHandsAction(PlayerbotAI* botAI) : CastHealingSpellAction(botAI, "lay on hands") {}
 };
 
-class CastLayOnHandsOnPartyAction : public HealPartyMemberAction
+class CastLayOnHandsOnPartyAction : public CastOnPartyInDangerAction
 {
 public:
-    CastLayOnHandsOnPartyAction(PlayerbotAI* botAI) : HealPartyMemberAction(botAI, "lay on hands") {}
+    CastLayOnHandsOnPartyAction(PlayerbotAI* botAI) : CastOnPartyInDangerAction(botAI, "lay on hands") {}
+};
+
+// Hand of Sacrifice 6940 (level 80, 2 min cooldown): 30% of the target's damage goes to the paladin instead
+class CastHandOfSacrificeOnPartyAction : public CastOnPartyInDangerAction
+{
+public:
+    CastHandOfSacrificeOnPartyAction(PlayerbotAI* botAI) : CastOnPartyInDangerAction(botAI, "hand of sacrifice") {}
+    bool isUseful() override;
 };
 
 class CastDivineProtectionAction : public CastBuffSpellAction
@@ -498,7 +519,7 @@ class CastEternalFlameOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastEternalFlameOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "eternal flame", 25.0f, HealingManaEfficiency::HIGH)
+        : HealPartyMemberAction(botAI, "eternal flame", 15.0f, HealingManaEfficiency::SUPERIOR)
     {
     }
     bool isUseful() override;
@@ -514,11 +535,12 @@ public:
     }
 };
 
+// Holy Radiance: 5664 on each of up to 6 for 36% of base mana, so with 3 hurt members as much as Divine Light (16817 for 36%)
 class CastHolyRadianceOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastHolyRadianceOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "holy radiance", 30.0f, HealingManaEfficiency::LOW)
+        : HealPartyMemberAction(botAI, "holy radiance", 30.0f, HealingManaEfficiency::MEDIUM)
     {
     }
 };

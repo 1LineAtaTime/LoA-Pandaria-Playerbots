@@ -38,7 +38,29 @@ BUFF_PARTY_ACTION(CastPowerInfusionOnPartyAction, "power infusion");
 BUFF_ACTION(CastInnerFocusAction, "inner focus");
 // disc 2.4.3 talents
 BUFF_ACTION(CastPainSuppressionAction, "pain suppression");
-PROTECT_ACTION(CastPainSuppressionProtectAction, "pain suppression");
+class CastPainSuppressionOnPartyAction : public CastOnPartyInDangerAction
+{
+public:
+    CastPainSuppressionOnPartyAction(PlayerbotAI* botAI) : CastOnPartyInDangerAction(botAI, "pain suppression") {}
+};
+
+// Power Word: Barrier 62618 (Discipline level 70, 3 min cooldown): 25% less damage taken within 6.5 yd for 10 sec. It goes to
+// the hurt member with the most hurt members around, 3 at least.
+class CastPowerWordBarrierOnPartyAction : public CastSpellAction, public PartyMemberActionNameSupport
+{
+public:
+    CastPowerWordBarrierOnPartyAction(PlayerbotAI* botAI)
+        : CastSpellAction(botAI, "power word: barrier"), PartyMemberActionNameSupport("power word: barrier")
+    {
+    }
+
+    Unit* GetTarget() override;
+    std::string const getName() override { return PartyMemberActionNameSupport::getName(); }
+    ActionThreatType getThreatType() override { return ActionThreatType::None; }
+};
+
+// Archangel 81700 (Discipline level 50, 30 sec cooldown, free): 5% more healing per stack of Evangelism for 18 sec
+BUFF_ACTION(CastArchangelAction, "archangel");
 
 // holy
 HEAL_ACTION(CastLesserHealAction, "lesser heal");
@@ -46,11 +68,23 @@ HEAL_ACTION(CastHealAction, "heal");
 HEAL_ACTION(CastGreaterHealAction, "greater heal");
 HEAL_ACTION(CastFlashHealAction, "flash heal");
 HEAL_ACTION(CastRenewAction, "renew");
+// Mana efficiency of the party heals from the 5.4.8 costs (Spell.dbc, base heal at level 90 per 1% of base mana): Prayer of
+// Healing 596 8688 on each of 5 for 4.5% (9653), Penance 47540 26157 for 3.1% (8438), Circle of Healing 34861 4841 on each of 5
+// for 3.2% (7564), Heal 2050 10645 for 1.9% (5603), Greater Heal 2060 22726 for 5.9% (3852), Flash Heal 2061 13641 for 5.9%
+// (2312). Heal is the small, cheap one; Greater Heal costs the same as Flash Heal and heals 67% more.
 HEAL_PARTY_ACTION(CastLesserHealOnPartyAction, "lesser heal", 50.0f, HealingManaEfficiency::MEDIUM);
-HEAL_PARTY_ACTION(CastHealOnPartyAction, "heal", 50.0f, HealingManaEfficiency::MEDIUM);
-HEAL_PARTY_ACTION(CastGreaterHealOnPartyAction, "greater heal", 50.0f, HealingManaEfficiency::MEDIUM);
+HEAL_PARTY_ACTION(CastHealOnPartyAction, "heal", 15.0f, HealingManaEfficiency::HIGH);
+HEAL_PARTY_ACTION(CastGreaterHealOnPartyAction, "greater heal", 45.0f, HealingManaEfficiency::MEDIUM);
 HEAL_PARTY_ACTION(CastPowerWordShieldOnPartyAction, "power word: shield", 15.0f, HealingManaEfficiency::VERY_HIGH);
-HEAL_PARTY_ACTION(CastFlashHealOnPartyAction, "flash heal", 15.0f, HealingManaEfficiency::LOW);
+class CastFlashHealOnPartyAction : public HealPartyMemberAction
+{
+public:
+    CastFlashHealOnPartyAction(PlayerbotAI* botAI)
+        : HealPartyMemberAction(botAI, "flash heal", 15.0f, HealingManaEfficiency::MEDIUM)
+    {
+    }
+    bool isUseful() override;
+};
 HEAL_PARTY_ACTION(CastRenewOnPartyAction, "renew", 15.0f, HealingManaEfficiency::VERY_HIGH);
 // HEAL_PARTY_ACTION(CastPrayerOfMendingAction, "prayer of mending", 10.0f, HealingManaEfficiency::HIGH);
 class CastPrayerOfMendingAction : public HealPartyMemberAction
@@ -60,7 +94,7 @@ public:
 };
 
 HEAL_PARTY_ACTION(CastBindingHealAction, "binding heal", 15.0f, HealingManaEfficiency::MEDIUM);
-HEAL_PARTY_ACTION(CastPrayerOfHealingAction, "prayer of healing", 15.0f, HealingManaEfficiency::MEDIUM);
+HEAL_PARTY_ACTION(CastPrayerOfHealingAction, "prayer of healing", 15.0f, HealingManaEfficiency::HIGH);
 // AOE_HEAL_ACTION(CastCircleOfHealingAction, "circle of healing", 15.0f, HealingManaEfficiency::HIGH);
 class CastCircleOfHealingAction : public HealPartyMemberAction
 {
@@ -68,6 +102,7 @@ public:
     CastCircleOfHealingAction(PlayerbotAI* ai) : HealPartyMemberAction(ai, "circle of healing", 15.0f, HealingManaEfficiency::HIGH)
     {
     }
+    bool isUseful() override;
 };
 // Lane E (#863, MoP rotation row 25721 "Lightwell(c)", self, in combat, always; 25717 on injured friendlies):
 // Lightwell 126135 is a 3 min cooldown dest-location summon. The old CastAoeHealSpellAction wrapper was never reachable
@@ -313,10 +348,10 @@ public:
     ActionThreatType getThreatType() override { return ActionThreatType::Aoe; }
 };
 
-class CastGuardianSpiritOnPartyAction : public HealPartyMemberAction
+class CastGuardianSpiritOnPartyAction : public CastOnPartyInDangerAction
 {
 public:
-    CastGuardianSpiritOnPartyAction(PlayerbotAI* ai) : HealPartyMemberAction(ai, "guardian spirit", 40.0f, HealingManaEfficiency::MEDIUM) {}
+    CastGuardianSpiritOnPartyAction(PlayerbotAI* ai) : CastOnPartyInDangerAction(ai, "guardian spirit") {}
 };
 
 // #812 MoP-only (no AC counterpart; WotLK has no Chakra / Holy Word). Holy stance: +single-target healing, refreshes

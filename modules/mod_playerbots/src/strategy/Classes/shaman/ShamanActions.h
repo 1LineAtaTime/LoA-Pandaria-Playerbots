@@ -33,11 +33,15 @@ public:
     CastHealingWaveAction(PlayerbotAI* botAI) : CastHealingSpellAction(botAI, "healing wave") {}
 };
 
+// Mana efficiency of the party heals from the 5.4.8 costs (Spell.dbc, base heal at level 90 per 1% of base mana): Riptide 61295
+// 14319 for 12% (1193), Healing Wave 331 8344 for 9.9% (843), Greater Healing Wave 77472 15181 for 26.9% (564), Healing Surge
+// 8004 12519 for 34.3% (365), Chain Heal 1064 7590 per target for 22.5% (337 on one target). In WotLK, where AC's ratings come
+// from, Healing Wave was the big heal; in 5.4.8 it is the small, cheap one.
 class CastHealingWaveOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastHealingWaveOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "healing wave", 50.0f, HealingManaEfficiency::MEDIUM)
+        : HealPartyMemberAction(botAI, "healing wave", 15.0f, HealingManaEfficiency::HIGH)
     {
     }
 };
@@ -49,6 +53,7 @@ public:
         : HealPartyMemberAction(botAI, "chain heal", 15.0f, HealingManaEfficiency::HIGH)
     {
     }
+    bool isUseful() override;
 };
 
 class CastRiptideAction : public CastHealingSpellAction
@@ -196,7 +201,7 @@ class CastHealingSurgeOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastHealingSurgeOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "healing surge", 25.0f, HealingManaEfficiency::LOW)
+        : HealPartyMemberAction(botAI, "healing surge", 25.0f, HealingManaEfficiency::MEDIUM)
     {
     }
 };
@@ -288,12 +293,14 @@ public:
     CastManaTideTotemAction(PlayerbotAI* botAI) : CastTotemAction(botAI, "mana tide totem") {}
 
     std::string const GetTargetName() override { return "self target"; }
+    bool isUseful() override;
 };
 
 class CastHealingStreamTotemAction : public CastTotemAction
 {
 public:
     CastHealingStreamTotemAction(PlayerbotAI* botAI) : CastTotemAction(botAI, "healing stream totem") {}
+    bool isUseful() override;
 };
 
 class CastCleansingTotemAction : public CastTotemAction
@@ -830,6 +837,17 @@ public:
     std::string const GetTargetName() override { return "self target"; }
 };
 
+// Spirit Link Totem 98008 (Restoration level 70, 3 min cooldown): every second for 6 sec it gives everybody within 10 yd of the
+// totem the same health percentage, and they take 10% less damage. The totem stands at the shaman's feet.
+class CastSpiritLinkTotemAction : public CastTotemAction
+{
+public:
+    CastSpiritLinkTotemAction(PlayerbotAI* botAI) : CastTotemAction(botAI, "spirit link totem", "", 0.0f) {}
+    std::string const GetTargetName() override { return "self target"; }
+    ActionThreatType getThreatType() override { return ActionThreatType::None; }
+    bool isUseful() override;
+};
+
 // (class Primal Strike 73899, levels 1-9 filler).
 class CastPrimalStrikeAction : public CastMeleeSpellAction
 {
@@ -852,7 +870,7 @@ class CastGreaterHealingWaveOnPartyAction : public HealPartyMemberAction
 {
 public:
     CastGreaterHealingWaveOnPartyAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "greater healing wave", 70.0f, HealingManaEfficiency::MEDIUM)
+        : HealPartyMemberAction(botAI, "greater healing wave", 50.0f, HealingManaEfficiency::MEDIUM)
     {
     }
 };

@@ -352,6 +352,21 @@ public:
     bool IsActive() override;
 };
 
+// `spell` is a single-target emergency cooldown that is ready, and somebody needs it. Registered as "<spell> on party".
+class PartyMemberInDangerTrigger : public Trigger
+{
+public:
+    PartyMemberInDangerTrigger(PlayerbotAI* botAI, std::string const spell)
+        : Trigger(botAI, spell + " on party"), spell(spell)
+    {
+    }
+
+    bool IsActive() override;
+
+private:
+    std::string spell;
+};
+
 class NoAttackersTrigger : public Trigger
 {
 public:

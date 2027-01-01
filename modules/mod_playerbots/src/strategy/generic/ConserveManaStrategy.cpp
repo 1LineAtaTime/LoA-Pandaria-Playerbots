@@ -11,6 +11,22 @@
 #include "PlayerbotSpec.h"
 #include "Playerbots.h"
 
+// 5.4.8 has heals that cost no mana at all (Holy Power, Chi) and procs that make the next one free (Clearcasting, Surge of
+// Light). Holding them back saves nothing, so they are not rated.
+static bool CostsNoManaNow(Player* bot, uint32 spellId)
+{
+    SpellInfo const* spellInfo = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
+    if (!spellInfo)
+        return false;
+
+    bool usesMana = false;
+    for (SpellPowerEntry const* power : spellInfo->SpellPowers)
+        if (Powers(power->PowerType) == POWER_MANA)
+            usesMana = true;
+
+    return !usesMana || spellInfo->CalcPowerCost(bot, spellInfo->GetSchoolMask()) <= 0;
+}
+
 float HealerAutoSaveManaMultiplier::GetValue(Action* action)
 {
     uint8 mana = bot->GetPowerPct(Powers::POWER_MANA);
@@ -23,6 +39,8 @@ float HealerAutoSaveManaMultiplier::GetValue(Action* action)
 
     Unit* target = healingAction->GetTarget();
     if (!target)
+        return 1.0f;
+    if (CostsNoManaNow(bot, AI_VALUE2(uint32, "spell id", healingAction->getSpell())))
         return 1.0f;
     bool isTank = target->ToPlayer() ? PlayerBotSpec::IsTank(target->ToPlayer()) : false;
     uint8 health = target->GetHealthPct();

@@ -525,6 +525,7 @@ class MightOfUrsocTrigger : public LowHealthTrigger
 {
 public:
     MightOfUrsocTrigger(PlayerbotAI* botAI) : LowHealthTrigger(botAI, "might of ursoc", 25.0f, 0) {}
+    bool IsActive() override;
 };
 
 // MoP rotation row 10417: Savage Defense at rage >= 80.
@@ -562,15 +563,6 @@ public:
 
 protected:
     uint8 maxHealth;
-};
-
-// MoP rotation row 10505: the main tank is at health <= 40% and has no Ironbark yet.
-class IronbarkTrigger : public Trigger
-{
-public:
-    IronbarkTrigger(PlayerbotAI* botAI) : Trigger(botAI, "ironbark") {}
-
-    bool IsActive() override;
 };
 
 #endif
