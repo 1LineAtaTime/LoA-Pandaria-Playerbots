@@ -1918,14 +1918,13 @@ void Group::SendUpdateToPlayer(ObjectGuid playerGUID, MemberSlot const* slot)
     if (player->GetGroup() != this && player->GetOriginalGroup() != this)
         return;
 
+    // The client uses this as an index into the whole member list below to find its own entry (and with it its rank),
+    // not as a place in the subgroup.
     uint8 groupPosition = 0;
     uint8 i = 0;
 
     for (member_citerator citr = m_memberSlots.begin(); citr != m_memberSlots.end(); ++citr)
     {
-        if (citr->group != slot->group)
-            continue;
-
         if (citr->guid == slot->guid)
         {
             groupPosition = i;
