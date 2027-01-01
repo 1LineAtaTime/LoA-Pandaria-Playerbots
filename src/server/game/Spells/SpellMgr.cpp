@@ -3130,13 +3130,6 @@ void SpellMgr::LoadSpellInfoCorrections()
                 case 42835: // Spout, remove damage effect, only anim is needed
                     spellInfo->Effects[EFFECT_0].Effect = 0;
                     break;
-                case 30657: // Quake
-                    spellInfo->Effects[EFFECT_0].TriggerSpell = 30571;
-                    break;
-                case 30541: // Blaze (needs conditions entry)
-                    spellInfo->Effects[EFFECT_0].TargetA = SpellImplicitTargetInfo(TARGET_UNIT_TARGET_ENEMY);
-                    spellInfo->Effects[EFFECT_0].TargetB = SpellImplicitTargetInfo();
-                    break;
                 case 63665: // Charge (Argent Tournament emote on riders)
                 case 31298: // Sleep (needs target selection script)
                 case 51904: // Summon Ghouls On Scarlet Crusade (this should use conditions table, script for this spell needs to be fixed)
@@ -4371,6 +4364,7 @@ void SpellMgr::LoadSpellInfoCorrections()
                 case 82791: // Call Crocolisk
                     spellInfo->Attributes = 0;
                     break;
+                case 30531: // Soul Transfer (Hellfire Channeler)
                 case 82224: // Soul Fragment
                     spellInfo->AttributesEx3 |= SPELL_ATTR3_STACK_FOR_DIFF_CASTERS;
                     break;
