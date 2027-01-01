@@ -5,9 +5,11 @@
  */
 
 #include "BWLStrategy.h"
+#include "RaidContexts.h"
 
 void RaidBwlStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
+    RaidContexts::AddLegacyTriggers(469, triggers);
     triggers.push_back(new TriggerNode("bwl suppression device",
         NextAction::array(0, new NextAction("bwl turn off suppression device", ACTION_RAID), nullptr)));
 }
