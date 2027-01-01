@@ -4022,6 +4022,11 @@ bool PlayerbotAI::CanCastSpell(uint32 spellid, Unit* target, bool checkHasSpell,
         if (target->IsImmunedToSpell(spellInfo, spellInfo->GetAllEffectsMechanicMask()) && spellid != 44572)
             return castFailed("immune");
 
+        // A creature that is only immune to the damage of a school (Emperor Vek'nilash: all magic) resists every harmful spell
+        // of that school, see Unit::SpellHitResult. AC gives such creatures the school immunity, which the check above finds.
+        if (target != bot && !spellInfo->IsPositive() && target->IsImmunedToDamage(spellInfo) && spellid != 44572)
+            return castFailed("immune");
+
         if (bot != target && sServerFacade->GetDistance2d(bot, target) > sPlayerbotAIConfig->sightDistance)
             return castFailed("range");
     }
