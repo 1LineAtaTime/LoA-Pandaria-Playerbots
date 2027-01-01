@@ -50,4 +50,6 @@ AI* GetGruulsLairAI(Creature* creature)
     return GetInstanceAI<AI>(creature, GLScriptName);
 }
 
+#define RegisterGruulsLairCreatureAI(ai_name) RegisterCreatureAIWithFactory(ai_name, GetGruulsLairAI)
+
 #endif // GRUULS_LAIR_H_

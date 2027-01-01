@@ -97,6 +97,20 @@ class instance_gruuls_lair : public InstanceMapScript
                 }
             }
 
+            bool SetBossState(uint32 id, EncounterState state) override
+            {
+                if (!InstanceScript::SetBossState(id, state))
+                    return false;
+
+                // Maulgar can only be looted once his four ogres are dead too (see boss_high_king_maulgar::JustDied)
+                if (id == DATA_MAULGAR && state == DONE)
+                    if (Creature* maulgar = instance->GetCreature(MaulgarGUID))
+                        if (!maulgar->IsAlive() && !maulgar->loot.isLooted())
+                            maulgar->SetFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_LOOTABLE);
+
+                return true;
+            }
+
             ObjectGuid GetGuidData(uint32 type) const override
             {
                 switch (type)
