@@ -58,6 +58,7 @@
 #include "TeleportToMasterAction.h"
 #include "ImbueAction.h"
 #include "UseItemAction.h"
+#include "ConsumableActions.h"
 #include "WaitForAttackAction.h"
 #include "RevealGatheringItemAction.h"  // #377
 #include "OpenItemAction.h"             // #535
@@ -280,6 +281,10 @@ public:
         creators["healthstone"] = &ActionContext::healthstone;
         creators["healing potion"] = &ActionContext::healing_potion;
         creators["mana potion"] = &ActionContext::mana_potion;
+        // "consumables" strategy (beyond AC)
+        creators["use flask"] = &ActionContext::use_flask;
+        creators["eat buff food"] = &ActionContext::eat_buff_food;
+        creators["finish buff food"] = &ActionContext::finish_buff_food;
         // #434 (AC ActionContext.h:168-169): temporary weapon enchants (sharpening stone / weightstone,
         // wizard / mana oil). "apply poison" (AC :167) is not ported: rogue poisons are self-cast spells in 5.4.8.
         creators["apply stone"] = &ActionContext::apply_stone;
@@ -539,6 +544,9 @@ private:
     // i.e. the same named-item resolver path.
     static Action* healthstone(PlayerbotAI* botAI) { return new UseItemAction(botAI, "healthstone"); }
     static Action* mana_potion(PlayerbotAI* botAI) { return new UseManaPotion(botAI); }
+    static Action* use_flask(PlayerbotAI* botAI) { return new UseFlaskAction(botAI); }
+    static Action* eat_buff_food(PlayerbotAI* botAI) { return new EatBuffFoodAction(botAI); }
+    static Action* finish_buff_food(PlayerbotAI* botAI) { return new FinishBuffFoodAction(botAI); }
     // #434 (AC ActionContext.h:376-377)
     static Action* apply_oil(PlayerbotAI* botAI) { return new ImbueWithOilAction(botAI); }
     static Action* apply_stone(PlayerbotAI* botAI) { return new ImbueWithStoneAction(botAI); }

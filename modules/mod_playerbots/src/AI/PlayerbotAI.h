@@ -235,6 +235,9 @@ public:
     // #173 header batch (AC PlayerbotAI.h:609): state only, see AI/ForceRebuff.h. The ready-check
     // refinement that reads/writes it is plan batch S10, not this pass.
     ForceRebuffState forceRebuff;
+    // The last cooldown announced to the whole group, see AnnounceCooldown (CooldownAnnouncer.h)
+    uint32 lastGroupCooldownId = 0;
+    uint32 lastGroupCooldownTime = 0;
     float GetRange(std::string const type);
 
     bool IsOpposing(Player* player);
@@ -324,6 +327,12 @@ public:
     bool Yell(const std::string& msg);
     bool SayToRaid(const std::string& msg);
     bool SayToParty(const std::string& msg);
+    // One message: party chat in a 5-man dungeon, raid chat in a raid instance; elsewhere by the kind of group
+    bool SayToGroup(const std::string& msg);
+    // Whispers the party / raid leader, or the bot's own master when the leader is a bot
+    bool TellGroupLeader(const std::string& msg);
+    // AC Bot/PlayerbotAI.h GetRealPlayersInGroup
+    std::vector<Player*> GetRealPlayersInGroup();
     bool TellError(std::string const text, PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
 private:
     bool _isBotInitializing;

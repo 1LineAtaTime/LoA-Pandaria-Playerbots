@@ -17,6 +17,7 @@
 
 class AiObjectContext;
 class Player;
+class SpellInfo;
 
 char* strstri(char const* str1, char const* str2);
 
@@ -66,7 +67,7 @@ public:
 
     bool Visit(Item* item) override;
 
-private:
+protected:
     Player* bot;
 };
 
@@ -263,6 +264,8 @@ public:
     bool Accept(ItemTemplate const* proto) override;
 
 private:
+    bool IsUsableHere(SpellInfo const* spellInfo) const;
+
     uint32 effectId;
 };
 

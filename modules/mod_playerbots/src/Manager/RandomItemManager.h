@@ -52,6 +52,8 @@ public:
     // (AC BuildCachePotion :2632-2705) is built on the first call, not in Init(): it reads SpellInfo, which is not
     // loaded yet when OnConfigLoad runs Init().
     uint32 GetRandomPotion(uint32 level, uint32 effect);
+    // Whether GetRandomPotion could return this item.
+    bool IsPotionForLevel(uint32 itemId, uint32 level, uint32 effect);
 
     bool CanEquipArmor(Player* bot, ItemTemplate const* proto);
     bool CanEquipWeapon(Player* bot, ItemTemplate const* proto);

@@ -41,6 +41,19 @@ bool FindUsableItemVisitor::Visit(Item* item)
     return true;
 }
 
+// Beyond AC: some 5.4.8 potions only work in one place (Brawler's Healing Potion). Elsewhere the bot would try that one
+// again and again and never get to its other potions.
+bool FindPotionVisitor::IsUsableHere(SpellInfo const* spellInfo) const
+{
+    if (spellInfo->AreaGroupId <= 0)
+        return true;
+
+    uint32 zoneId = 0;
+    uint32 areaId = 0;
+    bot->GetZoneAndAreaId(zoneId, areaId);
+    return spellInfo->CheckLocation(bot->GetMapId(), zoneId, areaId, bot) == SPELL_CAST_OK;
+}
+
 bool FindPotionVisitor::Accept(ItemTemplate const* proto)
 {
     if (proto->Class == ITEM_CLASS_CONSUMABLE &&
@@ -55,7 +68,7 @@ bool FindPotionVisitor::Accept(ItemTemplate const* proto)
             for (uint8 i = 0; i < 3; i++)
             {
                 if (spellInfo->Effects[i].Effect == effectId)
-                    return true;
+                    return IsUsableHere(spellInfo);
             }
         }
     }

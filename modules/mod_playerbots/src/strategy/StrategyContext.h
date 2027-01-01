@@ -10,6 +10,7 @@
 #include "CastTimeStrategy.h"
 #include "ChatCommandHandlerStrategy.h"
 #include "ConserveManaStrategy.h"
+#include "ConsumablesStrategy.h"
 #include "CombatStrategy.h"  // #628 (AvoidAoeStrategy; AC StrategyContext.h:15)
 #include "ForceRebuff.h"  // #628 (AC StrategyContext.h:26)
 #include "DeadStrategy.h"
@@ -90,6 +91,9 @@ public:
         // #163 S8 (AC parity): AiFactory.cpp already adds "food" by name to every non-BG non-combat
         // engine (:594); this was the missing registration.
         creators["food"] = &StrategyContext::food;
+        // Beyond AC, not added by AiFactory: "nc +consumables" / "co +announce"
+        creators["consumables"] = &StrategyContext::consumables;
+        creators["announce"] = &StrategyContext::announce;
         // #163 S8 (AC parity): AiFactory.cpp already adds "emote" by name to every non-BG non-combat
         // engine (:594); this was the missing registration.
         creators["emote"] = &StrategyContext::emote;
@@ -210,6 +214,8 @@ private:
     static Strategy* mark_rti(PlayerbotAI* botAI) { return new MarkRtiStrategy(botAI); }
     static Strategy* racials(PlayerbotAI* botAI) { return new RacialsStrategy(botAI); }
     static Strategy* food(PlayerbotAI* botAI) { return new UseFoodStrategy(botAI); }
+    static Strategy* consumables(PlayerbotAI* botAI) { return new ConsumablesStrategy(botAI); }
+    static Strategy* announce(PlayerbotAI* botAI) { return new AnnounceStrategy(botAI); }
     static Strategy* force_rebuff(PlayerbotAI* botAI) { return new ForceRebuffStrategy(botAI); }
     static Strategy* avoid_aoe(PlayerbotAI* botAI) { return new AvoidAoeStrategy(botAI); }
     static Strategy* emote(PlayerbotAI* botAI) { return new EmoteStrategy(botAI); }

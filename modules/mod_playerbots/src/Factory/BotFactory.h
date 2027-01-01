@@ -39,7 +39,10 @@ public:
     /// action (AutoMaintenanceOnLevelupAction::AutoUpgradeEquip, AC :160-177) calls them too.
     void InitFood();
     void InitReagents();
-    void InitPotions();
+    /// `topUp` (beyond AC, the maintenance command): fill the potions up to a full stack instead of only when there are none.
+    void InitPotions(bool topUp = false);
+    /// Beyond AC: a stack of the flask and of the stat food for the bot's spec (Factory/BuffConsumables.h).
+    void InitBuffConsumables();
     void InitConsumables();
     void CleanupConsumables();
     /// AC PlayerbotFactory::InitAttunementQuests (Bot/Factory/PlayerbotFactory.cpp:5730): reward the quests of

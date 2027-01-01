@@ -2067,6 +2067,14 @@ AiPlayerbot.RandomBotNonCombatStrategies = ""
 AiPlayerbot.CombatStrategies = ""
 AiPlayerbot.NonCombatStrategies = ""
 
+# Two strategies that no bot has by default. Turn them on for a bot or a whole group in chat (the bot remembers it), or
+# for new bots with the options above:
+#   co +announce      Tank and healer bots tell the party / raid leader when they use a big cooldown, in party / raid chat
+#                     when it covers the whole group. Every bot whispers the leader when it drinks a healing or mana
+#                     potion, with the number it has left.
+#   nc +consumables   The bot uses its own flask and stat food out of combat when the buff is missing. The "maintenance"
+#                     command tops up its flasks, stat food and potions.
+
 # #817 (AC playerbots.conf.dist:1387-1394). Remove "healer dps" strategy on the maps specified below.
 # Default: 1 (enabled)
 AiPlayerbot.HealerDPSMapRestriction = 1

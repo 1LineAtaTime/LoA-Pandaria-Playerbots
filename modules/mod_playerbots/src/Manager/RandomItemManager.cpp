@@ -6,6 +6,7 @@
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 
+#include <algorithm>
 #include <bitset>
 #include <map>
 #include <tuple>
@@ -182,6 +183,19 @@ uint32 RandomItemManager::GetRandomPotion(uint32 level, uint32 effect)
     return effectItr->second[urand(0, effectItr->second.size() - 1)];
 }
 
+bool RandomItemManager::IsPotionForLevel(uint32 itemId, uint32 level, uint32 effect)
+{
+    std::call_once(_potionCacheOnce, [this] { BuildCachePotion(); });
+
+    auto const levelItr = _potionCache.find(std::min<uint32>(level, DEFAULT_MAX_LEVEL));
+    if (levelItr == _potionCache.end())
+        return false;
+
+    auto const effectItr = levelItr->second.find(effect);
+    return effectItr != levelItr->second.end() &&
+           std::find(effectItr->second.begin(), effectItr->second.end(), itemId) != effectItr->second.end();
+}
+
 // #534: AC RandomItemMgr::BuildCachePotion (Mgr/Item/RandomItemMgr.cpp:2632-2705), with AC's IsValidItem (:1391-1441)
 // and IsInternalItem (:1368-1389) inlined. Every consumable potion / flask (subclass 1 / 3) that is not bound, needs
 // no profession, and whose use spell has exactly one effect - heal or energize - is cached for the levels from its
@@ -231,6 +245,10 @@ void RandomItemManager::BuildCachePotion()
 
         SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(proto->Spells[0].SpellId);
         if (!spellInfo)
+            continue;
+
+        // beyond AC: skip potions that only work in one place (Brawler's Healing Potion)
+        if (spellInfo->AreaGroupId > 0)
             continue;
 
         // skip potions whose primary effect is not heal or energize

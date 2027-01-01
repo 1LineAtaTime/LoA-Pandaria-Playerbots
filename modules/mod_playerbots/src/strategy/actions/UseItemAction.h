@@ -33,18 +33,28 @@ protected:
     bool UseItem(Item* item);
 };
 
-class UseHealingPotion : public UseItemAction
+/// Beyond AC, with the strategy "announce" only: whispers the group leader which potion was used and how many are left.
+/// AC tells the master "Using [item] (N available) on self" for every item (AC UseItemAction.cpp:226-237, 432-440).
+class UsePotionAction : public UseItemAction
 {
 public:
-    UseHealingPotion(PlayerbotAI* botAI) : UseItemAction(botAI, "healing potion") {}
+    UsePotionAction(PlayerbotAI* botAI, std::string const name) : UseItemAction(botAI, name) {}
+
+    bool Execute(Event event) override;
+};
+
+class UseHealingPotion : public UsePotionAction
+{
+public:
+    UseHealingPotion(PlayerbotAI* botAI) : UsePotionAction(botAI, "healing potion") {}
 
     bool isUseful() override;
 };
 
-class UseManaPotion : public UseItemAction
+class UseManaPotion : public UsePotionAction
 {
 public:
-    UseManaPotion(PlayerbotAI* botAI) : UseItemAction(botAI, "mana potion") {}
+    UseManaPotion(PlayerbotAI* botAI) : UsePotionAction(botAI, "mana potion") {}
 
     bool isUseful() override;
 };

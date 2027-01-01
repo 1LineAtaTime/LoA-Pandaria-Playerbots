@@ -16,6 +16,7 @@
 #include "AccountMgr.h"
 #include "AiFactory.h"
 #include "Bag.h"
+#include "BuffConsumables.h"
 #include "Config.h"
 #include "ArenaTeam.h"
 #include "DBCStores.h"
@@ -623,7 +624,8 @@ void BotFactory::InitReagents()
 // when the bot carries none. The pick comes from RandomItemManager::GetRandomPotion (AC RandomItemMgr::GetRandomPotion
 // :989-1003). Level 10: Minor Healing Potion (118) / Minor Mana Potion (2455); level 40: Superior Healing Potion (3928)
 // / Greater Mana Potion (6149); level 85-90: Master Healing Potion (76097) / Master Mana Potion (76098).
-void BotFactory::InitPotions()
+// With `topUp` (beyond AC) the potions the bot already carries are filled up to a full stack.
+void BotFactory::InitPotions(bool topUp)
 {
     uint32 effects[] = {SPELL_EFFECT_HEAL, SPELL_EFFECT_ENERGIZE};
     for (uint8 i = 0; i < 2; ++i)
@@ -635,10 +637,25 @@ void BotFactory::InitPotions()
 
         FindPotionVisitor visitor(bot, effect);
         IterateBotItems(bot, &visitor);
-        if (!visitor.GetResult().empty())
+        if (!topUp && !visitor.GetResult().empty())
             continue;
 
-        uint32 itemId = sRandomItemMgr->GetRandomPotion(level, effect);
+        // Only a potion the bot could have been given here is filled up, not a rare one from loot or a quest.
+        uint32 itemId = 0;
+        uint32 bestLevel = 0;
+        for (Item* item : visitor.GetResult())
+        {
+            ItemTemplate const* carried = item->GetTemplate();
+            if (sRandomItemMgr->IsPotionForLevel(carried->ItemId, level, effect) &&
+                (!itemId || carried->RequiredLevel > bestLevel))
+            {
+                itemId = carried->ItemId;
+                bestLevel = carried->RequiredLevel;
+            }
+        }
+
+        if (!itemId)
+            itemId = sRandomItemMgr->GetRandomPotion(level, effect);
         if (!itemId)
             continue;
 
@@ -647,8 +664,31 @@ void BotFactory::InitPotions()
             continue;
 
         uint32 maxCount = proto->GetMaxStackSize();
+        if (topUp)
+        {
+            uint32 const carriedCount = bot->GetItemCount(itemId);
+            if (carriedCount < maxCount)
+                StoreItem(bot, itemId, maxCount - carriedCount);
+            continue;
+        }
+
         if (Item* newItem = StoreNewItemInInventorySlot(bot, itemId, urand(maxCount / 2, maxCount)))
             newItem->AddToUpdateQueueOf(bot);
+    }
+}
+
+// Beyond AC: what the strategy "consumables" uses. The items are not covered by the food cheat, which only refills.
+void BotFactory::InitBuffConsumables()
+{
+    std::vector<std::pair<uint32, uint32>> items;
+    AddBestConsumable(items, BuffConsumables::GetFlasks(bot), level, BuffConsumables::STOCK_COUNT, 0);
+    AddBestConsumable(items, BuffConsumables::GetFoods(bot), level, BuffConsumables::STOCK_COUNT, 0);
+
+    for (std::pair<uint32, uint32> const& item : items)
+    {
+        uint32 const count = bot->GetItemCount(item.first);
+        if (count < item.second)
+            StoreItem(bot, item.first, item.second - count);
     }
 }
 
