@@ -1217,6 +1217,7 @@ struct SmartTarget
         {
             uint32 creature;
             uint32 dist;
+            uint32 livingState;             // 1 = alive only, 2 = dead only, anything else = both
         } unitDistance;
 
         struct

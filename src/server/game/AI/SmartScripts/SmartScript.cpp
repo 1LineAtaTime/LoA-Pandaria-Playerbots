@@ -2830,6 +2830,13 @@ ObjectList* SmartScript::GetTargets(SmartScriptHolder const& e, Unit* invoker /*
                 if (me && me == *itr)
                     continue;
 
+                // 1 = alive only, 2 = dead only, as on AzerothCore
+                if (e.target.unitDistance.livingState == 1 && !(*itr)->ToCreature()->IsAlive())
+                    continue;
+
+                if (e.target.unitDistance.livingState == 2 && (*itr)->ToCreature()->IsAlive())
+                    continue;
+
                 if ((e.target.unitDistance.creature && (*itr)->ToCreature()->GetEntry() == e.target.unitDistance.creature) || !e.target.unitDistance.creature)
                     l->push_back(*itr);
             }
