@@ -40,6 +40,20 @@ Unit* PartyMemberToHeal::Calculate()
 
     bool isRaid = bot->GetGroup()->isRaidGroup();
     MinValueCalculator calc(100);
+    // AC mod-playerbots #3106: keep fully suppressed targets available for absorbs.
+    MinValueCalculator lastResort(100);
+    auto const probe = [&](float score, Unit* unit)
+    {
+        if (score >= calc.minValue || !unit->IsInMap(bot))
+            return;
+
+        bool const suppressed = IsLastResort(unit);
+        if (suppressed && (calc.param || score >= lastResort.minValue))
+            return;
+
+        if (Check(unit))
+            (suppressed ? lastResort : calc).probe(score, unit);
+    };
 
     // #163 S8 (AC parity, PartyMemberToHeal.cpp:41-67): when the "focus heal targets" strategy is
     // active, heal only the hand-picked list instead of the whole group.
@@ -62,20 +76,19 @@ Unit* PartyMemberToHeal::Calculate()
                 else
                     probeValue = health + player->GetDistance2d(bot) / 10.0f;
 
-                if (probeValue < calc.minValue && Check(player))
-                    calc.probe(probeValue, player);
+                probe(probeValue, player);
             }
         }
 
-        return (Unit*)calc.param;
+        return static_cast<Unit*>(calc.param ? calc.param : lastResort.param);
     }
 
     for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
     {
         Player* player = gref->GetSource();
-        if (player->IsGameMaster())
+        if (!player || player->IsGameMaster())
             continue;
-        if (player && player->IsAlive())
+        if (player->IsAlive())
         {
             uint8 health = player->GetHealthPct();
             if (isRaid || health < sPlayerbotAIConfig->mediumHealth || !IsTargetOfSpellCast(player, predicate))
@@ -89,11 +102,7 @@ Unit* PartyMemberToHeal::Calculate()
                 {
                     probeValue = health + player->GetDistance2d(bot) / 10;
                 }
-                // delay Check player to here for better performance
-                if (probeValue < calc.minValue && Check(player))
-                {
-                    calc.probe(probeValue, player);
-                }
+                probe(probeValue, player);
             }
         }
 
@@ -104,11 +113,7 @@ Unit* PartyMemberToHeal::Calculate()
             uint32 probeValue = 100;
             if (isRaid || health < sPlayerbotAIConfig->mediumHealth)
                 probeValue = health + 30;
-            // delay Check pet to here for better performance
-            if (probeValue < calc.minValue && Check(pet))
-            {
-                calc.probe(probeValue, pet);
-            }
+            probe(probeValue, pet);
         }
 
         Unit* charm = player->GetCharm();
@@ -118,14 +123,21 @@ Unit* PartyMemberToHeal::Calculate()
             uint32 probeValue = 100;
             if (isRaid || health < sPlayerbotAIConfig->mediumHealth)
                 probeValue = health + 30;
-            // delay Check charm to here for better performance
-            if (probeValue < calc.minValue && Check(charm))
-            {
-                calc.probe(probeValue, charm);
-            }
+            probe(probeValue, charm);
         }
     }
-    return (Unit*)calc.param;
+    return static_cast<Unit*>(calc.param ? calc.param : lastResort.param);
+}
+
+bool PartyMemberToHeal::IsLastResort(Unit* unit)
+{
+    return unit->GetMaxNegativeAuraModifier(SPELL_AURA_MOD_HEALING_PCT) <= -100;
+}
+
+bool PartyMemberToShield::Check(Unit* player)
+{
+    return PartyMemberToHeal::Check(player) &&
+        !botAI->HasAnyAuraOf(player, "weakened soul", "power word: shield", nullptr);
 }
 
 bool PartyMemberToHeal::Check(Unit* player)

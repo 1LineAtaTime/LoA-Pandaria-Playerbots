@@ -233,6 +233,7 @@ public:
         creators["melee attacker without aura"] = &ValueContext::melee_attacker_without_aura;
         creators["party member without aura"] = &ValueContext::party_member_without_aura;
         creators["party member to heal"] = &ValueContext::party_member_to_heal;
+        creators["party member to shield"] = &ValueContext::party_member_to_shield;
         // #163 S8 (AC parity): lowest-mana healer, for HealerLowManaTrigger.
         creators["healer low mana"] = &ValueContext::healer_low_mana;
         // #163 S8 (AC parity): the snared party member Hand of Freedom (and any future cure-snare
@@ -512,6 +513,7 @@ private:
     static UntypedValue* attacker_without_aura(PlayerbotAI* botAI) { return new AttackerWithoutAuraTargetValue(botAI); }
     static UntypedValue* melee_attacker_without_aura(PlayerbotAI* botAI) { return new MeleeAttackerWithoutAuraTargetValue(botAI); }
     static UntypedValue* party_member_without_aura(PlayerbotAI* botAI) { return new PartyMemberWithoutAuraValue(botAI); }
+    static UntypedValue* party_member_to_shield(PlayerbotAI* botAI) { return new PartyMemberToShield(botAI); }
     static UntypedValue* party_member_to_heal(PlayerbotAI* botAI) { return new PartyMemberToHeal(botAI); }
     static UntypedValue* healer_low_mana(PlayerbotAI* botAI) { return new HealerLowMana(botAI); }
     static UntypedValue* party_member_snared_target(PlayerbotAI* botAI) { return new PartyMemberSnaredTargetValue(botAI); }
