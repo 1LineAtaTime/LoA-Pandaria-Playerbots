@@ -623,6 +623,10 @@ AiPlayerbot.FleeingEnabled = 1
 # default: 1 (enable)
 AiPlayerbot.MaintenanceCommand = 1
 
+# Whether the maintenance command also completes the attunement quests (AiPlayerbot.AttunementQuests) on player alt bots
+# Default: 1 (enable)
+AiPlayerbot.AltMaintenanceAttunementQuests = 1
+
 # Enable/Disable autogear command, auto upgrade player bots gears, the quality is limited by AutoGearQualityLimit and AutoGearScoreLimit
 # default: 1 (enable)
 AiPlayerbot.AutoGearCommand = 1
@@ -648,6 +652,49 @@ AiPlayerbot.AutoGearScoreLimit = 0
 # To use multiple cheats, separate them by commas below
 # Default: food, taxi, and raid are enabled
 AiPlayerbot.BotCheats = "food,taxi,raid"
+
+# List of attunement quests (comma-separated list of quest IDs) that are automatically completed for all bots of level 60
+# and above that meet the quest's own level, race and class. A bot without the quest cannot enter an instance that asks for
+# it in the world table access_requirement.
+#
+# Defaults:
+# Caverns of Time - Part 1
+# - 10279, To The Master's Lair
+# - 10277, The Caverns of Time
+# Caverns of Time - Part 2 (Escape from Durnholde Keep)
+# - 10282, Old Hillsbrad
+# - 10283, Taretha's Diversion
+# - 10284, Escape from Durnholde
+# - 10285, Return to Andormu
+# Caverns of Time - Part 2 (The Black Morass)
+# - 10296, The Black Morass
+# - 10297, The Opening of the Dark Portal
+# - 10298, Hero of the Brood
+# Magisters' Terrace
+# - 11481, Crisis at the Sunwell
+# - 11482, Duty Calls
+# - 11488, Magisters' Terrace
+# - 11490, The Scryer's Scryer
+# - 11492, Hard to Kill
+# Serpentshrine Cavern
+# - 10901, The Cudgel of Kar'desh
+# Tempest Keep: The Eye
+# - 10888, Trial of the Naaru: Magtheridon
+# Battle for Mount Hyjal (Hyjal Summit)
+# - 10445, The Vials of Eternity
+# Black Temple
+# - 10985, A Distraction for Akama
+# Shado-Pan Monastery
+# - 30752, Unbelievable!
+#
+# Not in the default list, as in mod-playerbots. Add them to let bots enter these dungeons, which ask for them:
+# Pit of Saron
+# - 24499, Echoes of Tortured Souls (Alliance)
+# - 24511, Echoes of Tortured Souls (Horde)
+# Halls of Reflection
+# - 24710, Deliverance from the Pit (Alliance)
+# - 24712, Deliverance from the Pit (Horde)
+AiPlayerbot.AttunementQuests = 10279,10277,10282,10283,10284,10285,10296,10297,10298,11481,11482,11488,11490,11492,10901,10888,10445,10985,30752
 
 # Min random delay before the 1st follower bot clicks the flight-master (ms)
 AiPlayerbot.BotTaxiDelayMinMs = 350

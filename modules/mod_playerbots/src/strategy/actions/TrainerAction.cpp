@@ -311,8 +311,8 @@ void TrainerAction::TellFooter(uint32 totalCost)
 //    exist in PlayerbotAIConfig and are used as on AC. MinEnchantingBotLevel comes from BotFactory.
 //  - PlayerbotAI::IsAltBot does not exist here; IsAltBotOf() below is AC's definition (AC PlayerbotAI.cpp:4699: a bot whose
 //    master is a client-driven player, that is not a random bot and not its own master).
-//  - Maintenance steps with no 5.4.8 counterpart are left out, as the level-up maintenance already does: attunement
-//    quests, ammo, pet talents (no pet talent trees), keyring, and the TBC heroic-key reputation grant (InitReputation).
+//  - Maintenance steps with no 5.4.8 counterpart are left out, as the level-up maintenance already does:
+//    ammo, pet talents (no pet talent trees), keyring, and the TBC heroic-key reputation grant (InitReputation).
 //    "Available spells" are part of InitClassSpells on this fork (the trainer sweep ends it), so one call covers both.
 //    InitSpecialSpells (AiPlayerbot.RandomBotSpellIds plus the death knight starter spell) is not carried by BotFactory.
 //  - AC's InitTalentsTree(true) (increment) is BotFactory::InitTalentsTree(false) on 5.4.8 (see
@@ -382,6 +382,7 @@ bool MaintenanceAction::Execute(Event /*event*/)
 
     if (!IsAltBotOf(bot, botAI))
     {
+        factory.InitAttunementQuests();
         factory.InitBags(false);
         factory.InitFood();
         factory.InitReagents();
@@ -398,6 +399,9 @@ bool MaintenanceAction::Execute(Event /*event*/)
     }
     else
     {
+        if (AltMaintenance("AiPlayerbot.AltMaintenanceAttunementQuests"))
+            factory.InitAttunementQuests();
+
         if (AltMaintenance("AiPlayerbot.AltMaintenanceBags"))
             factory.InitBags(false);
 

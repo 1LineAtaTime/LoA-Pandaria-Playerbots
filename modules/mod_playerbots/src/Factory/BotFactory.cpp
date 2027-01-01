@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <list>
 #include <map>
 #include <mutex>
 #include <random>
@@ -235,6 +236,27 @@ static std::set<uint32> const& RandomBotQuestItems()
         return ids;
     }();
     return items;
+}
+
+// AiPlayerbot.AttunementQuests (AC PlayerbotAIConfig.cpp:240-243), read like RandomBotQuestItems() above. The default is
+// AC's list plus 30752, which Shado-Pan Monastery asks for in access_requirement. The quests of Pit of Saron (24499, 24511)
+// and Halls of Reflection (24710, 24712) are left out: AC gives them only with its PreQuests option (default off).
+static std::set<uint32> const& AttunementQuests()
+{
+    static std::set<uint32> const quests = []
+    {
+        std::set<uint32> ids;
+        std::stringstream ss(sConfigMgr->GetStringDefault("AiPlayerbot.AttunementQuests",
+                                                          "10279,10277,10282,10283,10284,10285,10296,10297,10298,"
+                                                          "11481,11482,11488,11490,11492,10901,10888,10445,10985,"
+                                                          "30752"));
+        std::string token;
+        while (std::getline(ss, token, ','))
+            if (uint32 id = uint32(atoi(token.c_str())))
+                ids.insert(id);
+        return ids;
+    }();
+    return quests;
 }
 
 // #707: AC PlayerbotFactory::ClearInventory (Bot/Factory/PlayerbotFactory.cpp:3856-3860) = DestroyItemsVisitor
@@ -844,6 +866,9 @@ void BotFactory::Randomize(bool incremental)
     if (!incremental)
         ReapplyKnownPassives(bot);
 
+    // AC PlayerbotFactory::Randomize (Bot/Factory/PlayerbotFactory.cpp:875-889): after the reset block, before the skills and spells.
+    InitAttunementQuests();
+
     // Phase 1.1 (issue #59): the full-randomize path clears talents and the specialization
     // (ResetTalents above) but never re-picked one, so those bots ended up with no spec and an
     // empty spellbook - every class action then fell back to auto-attack. Re-pick a spec and learn
@@ -920,6 +945,9 @@ void BotFactory::Randomize(bool incremental)
  
 void BotFactory::Refresh()
 {
+    // AC PlayerbotFactory::Refresh (Bot/Factory/PlayerbotFactory.cpp:1099): first, before the bags are emptied.
+    InitAttunementQuests();
+
     // #707: AC PlayerbotFactory::Refresh (Bot/Factory/PlayerbotFactory.cpp:1060) empties the bags on every refresh -
     // the 1-5 h teleport cycle, revive and LFG join (RandomPlayerbotMgr::Refresh, AC :2170-2199). It is what keeps an AC
     // random bot's bags from filling up; nothing else does (AC's "maintenance" strategy is off, AiFactory.cpp:630).
@@ -949,6 +977,60 @@ void BotFactory::Refresh()
     uint32 money = urand(level * 1000, level * 5 * 1000);
     if (bot->GetMoney() < money)
         bot->SetMoney(money);
+}
+
+// AC PlayerbotFactory::InitQuests (Bot/Factory/PlayerbotFactory.cpp:3908-3944) with withRewardItem = false, the only way AC
+// calls it. Player::RewardQuest takes the reward item id here, not AC's choice index: 0 gives no choice item, so only
+// the fixed reward items are left to destroy. A quest id that does not exist is skipped (the list is a config value).
+void BotFactory::InitQuests(std::list<uint32> const& questMap)
+{
+    for (uint32 questId : questMap)
+    {
+        Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+        if (!quest)
+            continue;
+
+        if (!bot->SatisfyQuestClass(quest, false) || quest->GetMinLevel() > int32(bot->GetLevel()) ||
+            !bot->SatisfyQuestRace(quest, false))
+            continue;
+
+        bot->SetQuestStatus(questId, QUEST_STATUS_COMPLETE);
+        bot->RewardQuest(quest, 0, bot, false);
+
+        // destroy the quest reward item
+        for (uint32 i = 0; i < quest->GetRewItemsCount(); ++i)
+            if (uint32 itemId = quest->RewardItemId[i])
+                bot->DestroyItemCount(itemId, quest->RewardItemCount[i], true);
+    }
+}
+
+// AC PlayerbotFactory::InitAttunementQuests (Bot/Factory/PlayerbotFactory.cpp:5730-5764).
+void BotFactory::InitAttunementQuests()
+{
+    uint32 const currentLevel = bot->GetLevel();
+    if (currentLevel < 55)
+        return;  // Only apply for level 55+ bots
+
+    uint32 const currentXP = bot->GetUInt32Value(PLAYER_FIELD_XP);
+
+    // Complete all level-appropriate attunement quests for the bot
+    if (currentLevel >= 60)
+    {
+        std::list<uint32> questsToComplete;
+
+        // Check each quest status before adding to the completion list
+        for (uint32 questId : AttunementQuests())
+            if (bot->GetQuestStatus(questId) == QUEST_STATUS_NONE)  // Quest not yet taken/completed
+                questsToComplete.push_back(questId);
+
+        // Only complete quests that haven't been finished yet
+        if (!questsToComplete.empty())
+            InitQuests(questsToComplete);
+    }
+
+    // Reset XP so bot's level remains unchanged
+    bot->GiveLevel(currentLevel);
+    bot->SetUInt32Value(PLAYER_FIELD_XP, currentXP);
 }
 
 // AC PlayerbotFactory::InitGuild (Bot/Factory/PlayerbotFactory.cpp:4883-4914). World thread only: Guild::Create and
