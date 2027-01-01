@@ -3954,6 +3954,8 @@ void Spell::handle_immediate()
     if (m_spellInfo->IsChanneled())
     {
         int32 duration = m_spellInfo->GetDuration();
+        if (_triggeredCastFlags & TRIGGERED_IGNORE_EFFECTS)
+            duration = -1;
 
         if (duration > 0)
         {
@@ -4185,6 +4187,10 @@ void Spell::_handle_finish_phase()
 
 void Spell::SendSpellCooldown()
 {
+    // the cast only shows the channel of a ritual helper
+    if (_triggeredCastFlags & TRIGGERED_IGNORE_EFFECTS)
+        return;
+
     bool startCooldown = m_caster->GetTypeId() == TYPEID_PLAYER || m_caster->HasUnitTypeMask(UNIT_MASK_CONTROLABLE_GUARDIAN);
     // #736: a vehicle that a player (or playerbot) controls keeps its weapons' DBC cooldowns server-side (Rocket
     // Blast 2 s, Hurl Boulder 2-3 s, Ram 4 s, Steam Rush 15 s, Blade Salvo 30 s). Before this only the client's
@@ -6241,6 +6247,9 @@ void Spell::HandleThreatSpells()
 
 void Spell::HandleEffects(Unit* pUnitTarget, Item* pItemTarget, GameObject* pGOTarget, Corpse* corpse, uint32 i, SpellEffectHandleMode mode)
 {
+    if (_triggeredCastFlags & TRIGGERED_IGNORE_EFFECTS)
+        return;
+
     effectHandleMode = mode;
     unitTarget = pUnitTarget;
     itemTarget = pItemTarget;
@@ -6596,6 +6605,9 @@ SpellCastResult Spell::CheckCast(bool strict)
         if (castResult != SPELL_CAST_OK)
             return castResult;
     }
+
+    if (_triggeredCastFlags & TRIGGERED_IGNORE_EFFECTS)
+        return SPELL_CAST_OK;
 
     if (!(_triggeredCastFlags & TRIGGERED_IGNORE_CASTER_AURAS))
     {
@@ -8362,6 +8374,9 @@ bool Spell::IsCritForTarget(Unit* target) const
 
 bool Spell::IsNeedSendToClient() const
 {
+    if (_triggeredCastFlags & TRIGGERED_IGNORE_EFFECTS)
+        return false;
+
     return m_cast_count || (!m_triggeredByAuraSpell && !IsTriggered()) || GetSpellInfo()->HasAttribute(SPELL_ATTR0_CU_ALWAYS_SEND_TO_CLIENT);
 }
 

@@ -466,6 +466,66 @@ void GameObject::Update(uint32 diff)
                     }
                     return;
                 }
+                case GAMEOBJECT_TYPE_SUMMONING_RITUAL:
+                {
+                    if (!IsChanneledRitual())
+                    {
+                        m_lootState = GO_READY;
+                        break;
+                    }
+
+                    if (time(NULL) < m_cooldownTime)
+                        return;
+
+                    GameObjectTemplate const* info = GetGOInfo();
+
+                    CheckRitualList();
+
+                    if (GetUniqueUseCount() < info->summoningRitual.reqParticipants)
+                    {
+                        SetLootState(GO_READY);
+                        return;
+                    }
+
+                    Unit* owner = GetOwner();
+                    if (!owner)
+                    {
+                        SetLootState(GO_JUST_DEACTIVATED);
+                        return;
+                    }
+
+                    uint32 spellId = info->summoningRitual.spellId;
+
+                    if (spellId == 62330)                       // GO store nonexistent spell, replace by expected
+                    {
+                        // spell have reagent and mana cost but it not expected use its
+                        // it triggered spell in fact casted at currently channeled GO
+                        spellId = 61993;
+                    }
+
+                    // Cast casterTargetSpell at a random GO user
+                    // on the current DB there is only one gameobject that uses this (Ritual of Doom)
+                    // and its required target number is 1 (outter for loop will run once)
+                    if (info->summoningRitual.casterTargetSpell && info->summoningRitual.casterTargetSpell != 1) // No idea why this field is a bool in some cases
+                        for (uint32 i = 0; i < info->summoningRitual.casterTargetSpellTargets; i++)
+                            // m_unique_users can contain only player GUIDs
+                            if (Player* target = ObjectAccessor::GetPlayer(*this, Trinity::Containers::SelectRandomContainerElement(m_unique_users)))
+                                owner->CastSpell(target, info->summoningRitual.casterTargetSpell, true);
+
+                    // finish owners spell
+                    owner->FinishSpell(CURRENT_CHANNELED_SPELL, false);
+
+                    // can be deleted now
+                    if (!info->summoningRitual.ritualPersistent)
+                        SetLootState(GO_JUST_DEACTIVATED);
+                    else
+                        SetLootState(GO_READY);
+
+                    ClearRitualList();
+
+                    owner->CastSpell(owner, spellId, true);
+                    return;
+                }
                 default:
                     m_lootState = GO_READY;                         // for other GOis same switched without delay to GO_READY
                     break;
@@ -786,6 +846,46 @@ void GameObject::Refresh()
         GetMap()->AddToMap(this);
 }
 
+bool GameObject::IsChanneledRitual() const
+{
+    return GetGoType() == GAMEOBJECT_TYPE_SUMMONING_RITUAL && GetSpellId() && !GetGOInfo()->summoningRitual.animSpell;
+}
+
+void GameObject::CheckRitualList()
+{
+    for (std::set<ObjectGuid>::iterator itr = m_unique_users.begin(); itr != m_unique_users.end();)
+    {
+        if (*itr == GetOwnerGUID())
+        {
+            ++itr;
+            continue;
+        }
+
+        bool erase = true;
+        if (Player* channeler = ObjectAccessor::GetPlayer(*this, *itr))
+            if (Spell* spell = channeler->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+                if (spell->GetSpellInfo()->Id == GetSpellId())
+                    erase = false;
+
+        if (erase)
+            m_unique_users.erase(itr++);
+        else
+            ++itr;
+    }
+}
+
+void GameObject::ClearRitualList()
+{
+    for (ObjectGuid const& guid : m_unique_users)
+        if (Player* channeler = ObjectAccessor::GetPlayer(*this, guid))
+            if (Spell* spell = channeler->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+                if (spell->GetSpellInfo()->Id == GetSpellId())
+                    channeler->FinishSpell(CURRENT_CHANNELED_SPELL);
+
+    m_unique_users.clear();
+    m_usetimes = 0;
+}
+
 void GameObject::AddUniqueUse(Player* player)
 {
     AddUse();
@@ -803,6 +903,10 @@ void GameObject::Delete()
 
     if (GameObjectTemplateAddon const* addon = GetTemplateAddon())
         SetUInt32Value(GAMEOBJECT_FIELD_FLAGS, addon->flags);
+
+    // if ritual gameobject is removed, stop the channels of its helpers
+    if (IsChanneledRitual())
+        ClearRitualList();
 
     uint32 poolid = GetDBTableGUIDLow() ? sPoolMgr->IsPartOfAPool<GameObject>(GetDBTableGUIDLow()) : 0;
     if (poolid)
@@ -1678,6 +1782,34 @@ void GameObject::Use(Unit* user)
                     return;
 
                 spellCaster = player;
+            }
+
+            // AC: the helper channels the ritual too, and it only completes while enough of them keep channeling.
+            // Without this the click showed nothing at all, so the portal looked dead.
+            if (owner && IsChanneledRitual())
+            {
+                CheckRitualList();
+
+                if (GetUniqueUseCount() == info->summoningRitual.reqParticipants)
+                    return;
+
+                SpellCastResult castResult = player->CastSpell(player, GetSpellId(),
+                    TriggerCastFlags(TRIGGERED_IGNORE_EFFECTS | TRIGGERED_IGNORE_SPELL_AND_CATEGORY_CD |
+                                     TRIGGERED_IGNORE_POWER_AND_REAGENT_COST | TRIGGERED_CAST_DIRECTLY));
+                if (castResult != SPELL_CAST_OK)
+                    return;
+
+                AddUniqueUse(player);
+
+                // full amount unique participants including original summoner
+                if (GetUniqueUseCount() == info->summoningRitual.reqParticipants)
+                {
+                    SetLootState(GO_NOT_READY);
+
+                    // channel ready, maintain this
+                    m_cooldownTime = time(NULL) + 5;
+                }
+                return;
             }
 
             AddUniqueUse(player);
