@@ -13,6 +13,9 @@ public:
     bool Execute(Event event) override;
     bool isUseful() override;
     bool CanDeadFollow(Unit* target);
+
+private:
+    bool DropIntoWaterAfter(Player* master);
 };
 
 class FleeToMasterAction : public FollowAction

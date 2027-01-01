@@ -102,7 +102,7 @@ namespace
     struct Options
     {
         float step = 5.0f;         // spacing of the output points, yards
-        float waterCost = 20.0f;   // area cost of water polys (server bot filter uses 20)
+        float waterCost = 5.0f;    // area cost of water polys (server bot filter uses 5)
         bool allowWater = true;    // include NAV_WATER polys
         int margin = 1;            // tiles loaded either side of the straight start->end line
         int maxExpand = 12;        // frontier tile loads allowed when the search runs out of loaded mesh
@@ -952,7 +952,7 @@ namespace
             "  --data <dir>       server data dir holding mmaps/ (or env MOP_NAV_DATA)\n"
             "  --serve            read one JSON request per line from stdin, answer one line each\n"
             "  --step <yd>        spacing of output points (default 5)\n"
-            "  --water-cost <c>   cost multiplier for water polys (default 20)\n"
+            "  --water-cost <c>   cost multiplier for water polys (default 5)\n"
             "  --no-water         never path through water\n"
             "  --max-nodes <n>    Detour node pool size (default 65534, max 65534)\n"
             "  --cache-tiles <n>  tiles kept per map before the cache is reset (default 600, ~1 MB each)\n"
