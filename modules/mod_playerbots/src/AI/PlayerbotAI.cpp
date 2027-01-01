@@ -370,7 +370,7 @@ bool PlayerbotAI::IsAllowedCommand(std::string const text)
 
     for (std::set<std::string>::iterator i = unsecuredCommands.begin(); i != unsecuredCommands.end(); ++i)
     {
-        if (text.find(*i) == 0)
+        if (text == *i || text.find(*i + " ") == 0)
             return true;
     }
 
