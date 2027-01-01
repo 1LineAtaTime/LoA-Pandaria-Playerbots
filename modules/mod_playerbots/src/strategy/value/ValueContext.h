@@ -155,6 +155,7 @@ public:
         creators["pet target"] = &ValueContext::pet_target;
         creators["current target"] = &ValueContext::current_target;
         creators["old target"] = &ValueContext::old_target;
+        creators["aggressive target"] = &ValueContext::aggressive_target;
         creators["grind target"] = &ValueContext::grind_target;
         creators["pull target"] = &ValueContext::pull_target;
         // #408 (AC ValueContext.h): PullStrategy stores its in-flight pull target here.
@@ -444,6 +445,7 @@ private:
     static UntypedValue* possible_new_rpg_targets(PlayerbotAI* botAI) { return new PossibleNewRpgTargetsValue(botAI); }
     static UntypedValue* possible_new_rpg_game_objects(PlayerbotAI* botAI) { return new PossibleNewRpgGameObjectsValue(botAI); }
     static UntypedValue* old_target(PlayerbotAI* botAI) { return new CurrentTargetValue(botAI); }
+    static UntypedValue* aggressive_target(PlayerbotAI* botAI) { return new AggressiveTargetValue(botAI); }
     static UntypedValue* grind_target(PlayerbotAI* botAI) { return new GrindTargetValue(botAI); }
     static UntypedValue* pull_target(PlayerbotAI* botAI) { return new PullTargetValue(botAI); }
     // #408 (AC ValueContext.h)
