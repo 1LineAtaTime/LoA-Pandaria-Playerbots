@@ -10,7 +10,8 @@ bool NeedCureTrigger::IsActive()
 
 Value<Unit*>* PartyMemberNeedCureTrigger::GetTargetValue()
 {
-    return context->GetValue<Unit*>("party member to dispel", dispelType);
+    std::string const qualifier = std::to_string(dispelType) + " " + spell;
+    return context->GetValue<Unit*>("party member to dispel", qualifier);
 }
 
 bool PartyMemberNeedCureTrigger::IsActive()
