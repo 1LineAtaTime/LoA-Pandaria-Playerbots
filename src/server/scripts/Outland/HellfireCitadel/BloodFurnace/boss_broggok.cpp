@@ -34,10 +34,13 @@ enum Yells
 enum Spells
 {
     SPELL_SLIME_SPRAY       = 30913,
+    H_SPELL_SLIME_SPRAY     = 38458,
     SPELL_POISON_CLOUD      = 30916,
     SPELL_POISON_BOLT       = 30917,
+    H_SPELL_POISON_BOLT     = 38459,
 
-    SPELL_POISON            = 30914
+    SPELL_POISON            = 30914,
+    H_SPELL_POISON          = 38462
 };
 
 class boss_broggok : public CreatureScript
@@ -83,18 +86,24 @@ class boss_broggok : public CreatureScript
                 summoned->SetFaction(16);
                 summoned->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
                 summoned->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-                summoned->CastSpell(summoned, SPELL_POISON, false, 0, 0, me->GetGUID());
+                summoned->CastSpell(summoned, DUNGEON_MODE<uint32>(SPELL_POISON, H_SPELL_POISON), false, 0, 0, me->GetGUID());
             }
 
             void UpdateAI(uint32 diff) override
             {
                 if (!UpdateVictim())
+                {
+                    // While the cells are being cleared he is immune and never counts as engaged, so he does not evade when the
+                    // group dies. Reset the event here, or the front door stays shut and the lever is gone for the next try.
+                    if (!canAttack && !me->IsInCombat() && instance->GetData(TYPE_BROGGOK_EVENT) == IN_PROGRESS)
+                        Reset();
                     return;
+                }
                 if (!canAttack)
                     return;
                 if (AcidSpray_Timer <= diff)
                 {
-                    DoCastVictim(SPELL_SLIME_SPRAY);
+                    DoCastVictim(DUNGEON_MODE<uint32>(SPELL_SLIME_SPRAY, H_SPELL_SLIME_SPRAY));
                     AcidSpray_Timer = 4000+rand()%8000;
                 }
                 else
@@ -102,7 +111,7 @@ class boss_broggok : public CreatureScript
 
                 if (PoisonBolt_Timer <= diff)
                 {
-                    DoCastVictim(SPELL_POISON_BOLT);
+                    DoCastVictim(DUNGEON_MODE<uint32>(SPELL_POISON_BOLT, H_SPELL_POISON_BOLT));
                     PoisonBolt_Timer = 4000+rand()%8000;
                 }
                 else

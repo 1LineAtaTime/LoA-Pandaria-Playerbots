@@ -37,6 +37,7 @@ enum Spells
 {
     SPELL_ACID_SPRAY            = 38153,
     SPELL_EXPLODING_BREAKER     = 30925,
+    H_SPELL_EXPLODING_BREAKER   = 40059,
     SPELL_KNOCKDOWN             = 20276,
     SPELL_DOMINATION            = 25772
 };
@@ -123,7 +124,7 @@ class boss_the_maker : public CreatureScript
                 if (ExplodingBreaker_Timer <= diff)
                 {
                     if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                        DoCast(target, SPELL_EXPLODING_BREAKER);
+                        DoCast(target, DUNGEON_MODE<uint32>(SPELL_EXPLODING_BREAKER, H_SPELL_EXPLODING_BREAKER));
                     ExplodingBreaker_Timer = 4000+rand()%8000;
                 }
                 else
