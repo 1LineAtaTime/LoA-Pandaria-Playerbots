@@ -17684,12 +17684,7 @@ QuestGiverStatus Player::GetQuestDialogStatus(Object const* questgiver)
         }
 
         if (quest->IsTurnIn() && CanTakeQuest(quest, false) && quest->IsRepeatable() && !quest->IsDailyOrWeekly() && !quest->IsMonthly())
-        {
-            if (GetLevel() > GetQuestLevel(quest) + sWorld->getIntConfig(CONFIG_QUEST_LOW_LEVEL_HIDE_DIFF))
-                result |= QuestGiverStatus::RepeatableTurnin;
-            else
-                result |= QuestGiverStatus::TrivialRepeatableTurnin;
-        }
+            result |= QuestGiverStatus::RepeatableTurnin;
     }
 
     for (uint32 quest_id : qr)
@@ -17712,6 +17707,9 @@ QuestGiverStatus Player::GetQuestDialogStatus(Object const* questgiver)
                         result |= QuestGiverStatus::LegendaryQuest;
                     else if (quest->IsDaily())
                         result |= isTrivial ? QuestGiverStatus::TrivialDailyQuest : QuestGiverStatus::DailyQuest;
+                    // a repeatable hand-in has nothing to accept: blue question mark, not the yellow exclamation mark of a new quest
+                    else if (quest->IsTurnIn() && quest->IsRepeatable() && !quest->IsWeekly() && !quest->IsMonthly())
+                        result |= isTrivial ? QuestGiverStatus::TrivialRepeatableTurnin : QuestGiverStatus::RepeatableTurnin;
                     else
                         result |= isTrivial ? QuestGiverStatus::Trivial : QuestGiverStatus::Quest;
                 }
