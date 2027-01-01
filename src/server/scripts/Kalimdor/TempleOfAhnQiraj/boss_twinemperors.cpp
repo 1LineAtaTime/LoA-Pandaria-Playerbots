@@ -148,13 +148,16 @@ struct boss_twinemperorsAI : public BossAI
 
     void JustEngagedWith(Unit* who) override
     {
-        BossAI::JustEngagedWith(who);
-
-        // Huhuran is still alive: he has just evaded, and must not pull his twin
+        // Huhuran is still alive: he evades at once, and must not pull his twin
         if (!instance->CheckRequiredBosses(DATA_TWIN_EMPERORS))
+        {
+            BossAI::JustEngagedWith(who);
             return;
+        }
 
+        // before BossAI, which calls ScheduleTasks: cancelling a running intro clears the scheduler
         DoAction(ACTION_CANCEL_INTRO);
+        BossAI::JustEngagedWith(who);
         DoPlaySoundToSet(me, _veklor ? SOUND_VK_AGGRO : SOUND_VN_AGGRO);
 
         if (Creature* twin = GetTwin())
@@ -174,8 +177,6 @@ struct boss_twinemperorsAI : public BossAI
                     DoCast(twin, SPELL_HEAL_BROTHER, true);
             context.Repeat(3600ms);
         });
-
-        ScheduleTasks();
     }
 
     void DoAction(int32 action) override
