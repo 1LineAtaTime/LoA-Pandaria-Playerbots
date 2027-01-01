@@ -8120,6 +8120,10 @@ void SpellMgr::LoadItemSpellsCorrections()
     {
         for (uint8 i = 0; i < MAX_ITEM_PROTO_SPELLS; ++i)
         {
+            // Paralyze of the Tainted Core (Lady Vashj) ends when its carrier dies, and the core is lost with it
+            if (itr.second.Spells[i].SpellId == 38132)
+                continue;
+
             if (itr.second.Spells[i].SpellId && (
                 itr.second.Spells[i].SpellTrigger == ITEM_SPELLTRIGGER_ON_EQUIP ||
                 itr.second.Spells[i].SpellTrigger == ITEM_SPELLTRIGGER_ON_NO_DELAY_USE))

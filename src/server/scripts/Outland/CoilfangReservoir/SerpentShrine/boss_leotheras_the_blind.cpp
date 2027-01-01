@@ -1,5 +1,5 @@
 /*
-* This file is part of the Legends of Azeroth Pandaria Project. See THANKS file for Copyright information
+* This file is part of the Pandaria 5.4.8 Project. See THANKS file for Copyright information
 *
 * This program is free software; you can redistribute it and/or modify it
 * under the terms of the GNU General Public License as published by the
@@ -17,801 +17,603 @@
 
 /* ScriptData
 SDName: Boss_Leotheras_The_Blind
-SD%Complete: 80
-SDComment: Possesion Support
+SD%Complete: 100
+SDComment: Ported from AzerothCore. The summon spells of the Inner Demons (37735) and of the Shadow of Leotheras (37781) are not in 5.4.8, the script summons them.
 SDCategory: Coilfang Resevoir, Serpent Shrine Cavern
 EndScriptData */
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
-#include "serpent_shrine.h"
+#include "SpellScript.h"
+#include "SpellAuraEffects.h"
 #include "Player.h"
+#include "serpent_shrine.h"
 
-enum LeotherasTheBlind
+enum Yells
 {
-    // Spells used by Leotheras The Blind
-    SPELL_WHIRLWIND         = 37640,
-    SPELL_CHAOS_BLAST       = 37674,
-    SPELL_BERSERK           = 26662,
-    SPELL_INSIDIOUS_WHISPER = 37676,
-    SPELL_DUAL_WIELD        = 42459,
-
-    // Spells used in banish phase
-    BANISH_BEAM             = 38909,
-    AURA_BANISH             = 37833,
-
-    // Spells used by Greyheart Spellbinders
-    SPELL_EARTHSHOCK        = 39076,
-    SPELL_MINDBLAST         = 37531,
-
-    // Spells used by Inner Demons and Creature ID
-    INNER_DEMON_ID          = 21857,
-    AURA_DEMONIC_ALIGNMENT  = 37713,
-    SPELL_SHADOWBOLT        = 39309,
-    SPELL_SOUL_LINK         = 38007,
-    SPELL_CONSUMING_MADNESS = 37749,
-
-    //Misc.
-    MODEL_DEMON             = 20125,
-    MODEL_NIGHTELF          = 20514,
-    DEMON_FORM              = 21875,
-    NPC_SPELLBINDER         = 21806,
-    INNER_DEMON_VICTIM      = 1,
-
-    SAY_AGGRO               = 0,
-    SAY_SWITCH_TO_DEMON     = 1,
-    SAY_INNER_DEMONS        = 2,
-    SAY_DEMON_SLAY          = 3,
-    SAY_NIGHTELF_SLAY       = 4,
-    SAY_FINAL_FORM          = 5,
-    SAY_FREE                = 6,
-    SAY_DEATH               = 7
+    SAY_AGGRO                           = 0,
+    SAY_SWITCH_TO_DEMON                 = 1,
+    SAY_INNER_DEMONS                    = 2,
+    SAY_DEMON_SLAY                      = 3,
+    SAY_NIGHTELF_SLAY                   = 4,
+    SAY_FINAL_FORM                      = 5,
+    SAY_DEATH                           = 7
 };
 
-class npc_inner_demon : public CreatureScript
+enum Spells
 {
-public:
-    npc_inner_demon() : CreatureScript("npc_inner_demon") { }
+    SPELL_DUAL_WIELD                    = 42459,
+    SPELL_BANISH                        = 37546,
+    SPELL_TAUNT                         = 37548,
+    SPELL_BERSERK                       = 26662,
+    SPELL_WHIRLWIND                     = 37640,
 
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new npc_inner_demonAI(creature);
-    }
+    // Demon Form
+    SPELL_CHAOS_BLAST                   = 37674,
+    SPELL_CHAOS_BLAST_TRIGGER           = 37675,
+    SPELL_INSIDIOUS_WHISPER             = 37676,
+    SPELL_METAMORPHOSIS                 = 37673,
+    SPELL_CONSUMING_MADNESS             = 37749,
+    SPELL_CLEAR_CONSUMING_MADNESS       = 37750,
 
-    struct npc_inner_demonAI : public ScriptedAI
-    {
-        npc_inner_demonAI(Creature* creature) : ScriptedAI(creature)
-        {
-            victimGUID = ObjectGuid::Empty;
-        }
+    // Inner Demon
+    SPELL_SHADOW_BOLT                   = 39309,
 
-        uint32 ShadowBolt_Timer;
-
-        uint32 Link_Timer;
-        ObjectGuid victimGUID;
-
-        void Reset() override
-        {
-            ShadowBolt_Timer = 10000;
-            Link_Timer = 1000;
-        }
-
-        void SetGUID(ObjectGuid guid, int32 id/* = 0 */) override
-        {
-            if (id == INNER_DEMON_VICTIM)
-                victimGUID = guid;
-        }
-
-        ObjectGuid GetGUID(int32 id/* = 0 */) const override
-        {
-            if (id == INNER_DEMON_VICTIM)
-                return victimGUID;
-            return ObjectGuid::Empty;
-        }
-
-        void JustDied(Unit* /*killer*/) override
-        {
-            Unit* unit = Unit::GetUnit(*me, victimGUID);
-            if (unit && unit->HasAura(SPELL_INSIDIOUS_WHISPER))
-                unit->RemoveAurasDueToSpell(SPELL_INSIDIOUS_WHISPER);
-        }
-
-        void DamageTaken(Unit* done_by, uint32 &damage) override
-        {
-            if (done_by->GetGUID() != victimGUID && done_by->GetGUID() != me->GetGUID())
-            {
-                damage = 0;
-                DoModifyThreatPercent(done_by, -100);
-            }
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            if (!victimGUID)
-                return;
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            //Return since we have no target
-            if (!UpdateVictim())
-                return;
-
-            if (me->GetVictim()->GetGUID() != victimGUID)
-            {
-                DoModifyThreatPercent(me->GetVictim(), -100);
-                Unit* owner = Unit::GetUnit(*me, victimGUID);
-                if (owner && owner->IsAlive())
-                {
-                    me->GetThreatManager().AddThreat(owner, 999999);
-                    AttackStart(owner);
-                } else if (owner && owner->isDead())
-                {
-                    me->DealDamage(me, me->GetHealth(), NULL, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, NULL, false);
-                    return;
-                }
-            }
-
-            if (Link_Timer <= diff)
-            {
-                DoCastVictim(SPELL_SOUL_LINK, true);
-                Link_Timer = 1000;
-            } else Link_Timer -= diff;
-
-            if (!me->HasAura(AURA_DEMONIC_ALIGNMENT))
-                DoCast(me, AURA_DEMONIC_ALIGNMENT, true);
-
-            if (ShadowBolt_Timer <= diff)
-            {
-                DoCastVictim(SPELL_SHADOWBOLT, false);
-                ShadowBolt_Timer = 10000;
-            } else ShadowBolt_Timer -= diff;
-
-           DoMeleeAttackIfReady();
-        }
-    };
+    // Greyheart Spellbinder
+    SPELL_GREEN_BEAM                    = 37626,
+    SPELL_MIND_BLAST                    = 37531,
+    SPELL_SPELLBINDER_BANISH            = 37527,
+    SPELL_SPELL_SHOCK                   = 39076
 };
 
-//Original Leotheras the Blind AI
-class boss_leotheras_the_blind : public CreatureScript
+enum Misc
 {
-public:
-    boss_leotheras_the_blind() : CreatureScript("boss_leotheras_the_blind") { }
+    NPC_INNER_DEMON                     = 21857,
+    NPC_SHADOW_OF_LEOTHERAS             = 21875,
 
-    CreatureAI* GetAI(Creature* creature) const override
+    ACTION_CHECK_SPELLBINDERS           = 1,
+
+    GROUP_COMBAT                        = 1,
+    GROUP_DEMON                         = 2
+};
+
+float const SpellbinderRange = 100.0f;
+
+struct boss_leotheras_the_blind : public BossAI
+{
+    boss_leotheras_the_blind(Creature* creature) : BossAI(creature, DATA_LEOTHERAS_THE_BLIND), _finalForm(false) { }
+
+    void Reset() override
     {
-        return new boss_leotheras_the_blindAI(creature);
-    }
+        _Reset();
+        _finalForm = false;
 
-    struct boss_leotheras_the_blindAI : public ScriptedAI
-    {
-        boss_leotheras_the_blindAI(Creature* creature) : ScriptedAI(creature)
-        {
-            creature->GetPosition(x, y, z);
-            instance = creature->GetInstanceScript();
-            Demon = ObjectGuid::Empty;
+        me->RemoveAurasDueToSpell(SPELL_METAMORPHOSIS);
+        me->LoadEquipment(1);
+        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+        me->SetReactState(REACT_PASSIVE);
 
-            for (uint8 i = 0; i < 3; ++i)//clear guids
-                SpellBinderGUID[i] = ObjectGuid::Empty;
-        }
-
-        InstanceScript* instance;
-
-        uint32 Whirlwind_Timer;
-        uint32 ChaosBlast_Timer;
-        uint32 SwitchToDemon_Timer;
-        uint32 SwitchToHuman_Timer;
-        uint32 Berserk_Timer;
-        uint32 InnerDemons_Timer;
-        uint32 BanishTimer;
-
-        bool DealDamage;
-        bool NeedThreatReset;
-        bool DemonForm;
-        bool IsFinalForm;
-        bool EnrageUsed;
-        float x, y, z;
-
-        ObjectGuid InnderDemon[5];
-        uint32 InnerDemon_Count;
-        ObjectGuid Demon;
-        ObjectGuid SpellBinderGUID[3];
-
-        void Reset() override
-        {
-            CheckChannelers();
-            BanishTimer = 1000;
-            Whirlwind_Timer = 15000;
-            ChaosBlast_Timer = 1000;
-            SwitchToDemon_Timer = 45000;
-            SwitchToHuman_Timer = 60000;
-            Berserk_Timer = 600000;
-            InnerDemons_Timer = 30000;
-            me->SetCanDualWield(true);
-            me->SetIsCombatDisallowed(true);
-            DealDamage = true;
-            DemonForm = false;
-            IsFinalForm = false;
-            NeedThreatReset = false;
-            EnrageUsed = false;
-            memset(InnderDemon, 0, sizeof(InnderDemon));
-            InnerDemon_Count = 0;
-            me->SetSpeed(MOVE_RUN, 2.0f, true);
-            me->SetDisplayId(MODEL_NIGHTELF);
-            me->SetUInt32Value(UNIT_FIELD_VIRTUAL_ITEM_ID  , 0);
-            me->SetUInt32Value(UNIT_FIELD_VIRTUAL_ITEM_ID+1, 0);
-            DoCast(me, SPELL_DUAL_WIELD, true);
-            me->SetCorpseDelay(1000*60*60);
-            if (instance)
-                instance->SetData(DATA_LEOTHERASTHEBLINDEVENT, NOT_STARTED);
-        }
-
-        void CheckChannelers(/*bool DoEvade = true*/)
-        {
-            for (uint8 i = 0; i < 3; ++i)
-            {
-                if (Creature* add = Unit::GetCreature(*me, SpellBinderGUID[i]))
-                    add->DisappearAndDie();
-
-                float nx = x;
-                float ny = y;
-                float o = 2.4f;
-                if (i == 0) {nx += 10; ny -= 5; o=2.5f;}
-                if (i == 1) {nx -= 8; ny -= 7; o=0.9f;}
-                if (i == 2) {nx -= 3; ny += 9; o=5.0f;}
-                Creature* binder = me->SummonCreature(NPC_SPELLBINDER, nx, ny, z, o, TEMPSUMMON_DEAD_DESPAWN, 0ms);
-                if (binder)
-                    SpellBinderGUID[i] = binder->GetGUID();
-            }
-        }
-        void MoveInLineOfSight(Unit* who) override
-
-        {
-            if (me->HasAura(AURA_BANISH))
-                return;
-
-            if (!me->GetVictim() && me->CanCreatureAttack(who))
-            {
-                if (me->GetDistanceZ(who) > CREATURE_Z_ATTACK_RANGE)
-                    return;
-
-                float attackRadius = me->GetAttackDistance(who);
-                if (me->IsWithinDistInMap(who, attackRadius))
-                {
-                    // Check first that object is in an angle in front of this one before LoS check
-                    if (me->HasInArc(M_PI/2.0f, who) && me->IsWithinLOSInMap(who))
-                    {
-                        AttackStart(who);
-                    }
-                }
-            }
-        }
-
-        void StartEvent()
-        {
-            Talk(SAY_AGGRO);
-            if (instance)
-                instance->SetData(DATA_LEOTHERASTHEBLINDEVENT, IN_PROGRESS);
-        }
-
-        void CheckBanish()
-        {
-            uint8 AliveChannelers = 0;
-            for (uint8 i = 0; i < 3; ++i)
-            {
-                Unit* add = Unit::GetUnit(*me, SpellBinderGUID[i]);
-                if (add && add->IsAlive())
-                    ++AliveChannelers;
-            }
-
-            // channelers == 0 remove banish aura
-            if (AliveChannelers == 0 && me->HasAura(AURA_BANISH))
-            {
-                // removing banish aura
-                me->RemoveAurasDueToSpell(AURA_BANISH);
-
-                // Leotheras is getting immune again
-                me->ApplySpellImmune(AURA_BANISH, IMMUNITY_MECHANIC, MECHANIC_BANISH, true);
-
-                // changing model to bloodelf
-                me->SetDisplayId(MODEL_NIGHTELF);
-
-                // and reseting equipment
-                me->LoadEquipment();
-
-                // Leotheras is now allowed to enter combat
-                me->SetIsCombatDisallowed(false);
-
-                if (instance && instance->GetGuidData(DATA_LEOTHERAS_EVENT_STARTER))
-                {
-                    Unit* victim = NULL;
-                    victim = Unit::GetUnit(*me, instance->GetGuidData(DATA_LEOTHERAS_EVENT_STARTER));
-                    if (victim)
-                        me->GetThreatManager().AddThreat(victim, 1);
-                    StartEvent();
-                }
-            }
-            else if (AliveChannelers != 0 && !me->HasAura(AURA_BANISH))
-            {
-                // channelers != 0 apply banish aura
-                // removing Leotheras banish immune to apply AURA_BANISH
-                me->ApplySpellImmune(AURA_BANISH, IMMUNITY_MECHANIC, MECHANIC_BANISH, false);
-                DoCast(me, AURA_BANISH);
-
-                // changing model
-                me->SetDisplayId(MODEL_DEMON);
-
-                // and removing weapons
-                me->SetUInt32Value(UNIT_FIELD_VIRTUAL_ITEM_ID  , 0);
-                me->SetUInt32Value(UNIT_FIELD_VIRTUAL_ITEM_ID+1, 0);
-            }
-        }
-
-        //Despawn all Inner Demon summoned
-        void DespawnDemon()
-        {
-            for (uint8 i=0; i<5; ++i)
-            {
-                if (InnderDemon[i])
-                {
-                        //delete creature
-                        Creature* creature = Unit::GetCreature((*me), InnderDemon[i]);
-                        if (creature && creature->IsAlive())
-                        {
-                            creature->DespawnOrUnsummon();
-                        }
-                        InnderDemon[i] = ObjectGuid::Empty;
-                }
-            }
-
-            InnerDemon_Count = 0;
-        }
-
-        void CastConsumingMadness() //remove this once SPELL_INSIDIOUS_WHISPER is supported by core
-        {
-            for (uint8 i=0; i<5; ++i)
-            {
-                if (InnderDemon[i] > 0)
-                {
-                    Creature* unit = Unit::GetCreature((*me), InnderDemon[i]);
-                    if (unit && unit->IsAlive())
-                    {
-                        Unit* unit_target = Unit::GetUnit(*unit, unit->AI()->GetGUID(INNER_DEMON_VICTIM));
-                        if (unit_target && unit_target->IsAlive())
-                        {
-                            unit->CastSpell(unit_target, SPELL_CONSUMING_MADNESS, true);
-                            DoModifyThreatPercent(unit_target, -100);
-                        }
-                    }
-                }
-            }
-        }
-
-        void KilledUnit(Unit* victim) override
-        {
-            if (victim->GetTypeId() != TYPEID_PLAYER)
-                return;
-
-            Talk(DemonForm ? SAY_DEMON_SLAY : SAY_NIGHTELF_SLAY);
-        }
-
-        void JustDied(Unit* /*killer*/) override
-        {
-            Talk(SAY_DEATH);
-
-            //despawn copy
-            if (Demon)
-            {
-                if (Creature* pDemon = Unit::GetCreature(*me, Demon))
-                    pDemon->DespawnOrUnsummon();
-            }
-            if (instance)
-                instance->SetData(DATA_LEOTHERASTHEBLINDEVENT, DONE);
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            if (me->HasAura(AURA_BANISH))
+        if (!me->IsAlive())
             return;
 
-            me->LoadEquipment();
+        DoCastSelf(SPELL_CLEAR_CONSUMING_MADNESS, true);
+        DoCastSelf(SPELL_DUAL_WIELD, true);
+        if (!me->HasAura(SPELL_BANISH))
+            DoCastSelf(SPELL_BANISH, true);
+        me->SetStandState(UNIT_STAND_STATE_KNEEL);
+    }
+
+    void EnterEvadeMode(EvadeReason why) override
+    {
+        BossAI::EnterEvadeMode(why);
+
+        // The three that hold him are back as well
+        std::list<Creature*> spellbinders;
+        me->GetCreatureListWithEntryInGrid(spellbinders, NPC_GREYHEART_SPELLBINDER, SpellbinderRange);
+        for (Creature* spellbinder : spellbinders)
+            if (!spellbinder->IsAlive())
+                spellbinder->Respawn(true);
+    }
+
+    void DoAction(int32 action) override
+    {
+        if (action != ACTION_CHECK_SPELLBINDERS || me->IsInCombat() || !me->IsAlive())
+            return;
+
+        std::list<Creature*> spellbinders;
+        me->GetCreatureListWithEntryInGrid(spellbinders, NPC_GREYHEART_SPELLBINDER, SpellbinderRange);
+        for (Creature* spellbinder : spellbinders)
+            if (spellbinder->IsAlive())
+                return;
+
+        // Free at last
+        me->RemoveAllAuras();
+        me->LoadEquipment(1);
+        me->SetReactState(REACT_AGGRESSIVE);
+        me->SetStandState(UNIT_STAND_STATE_STAND);
+        me->SetInCombatWithZone();
+        if (!me->IsInCombat())
+        {
+            EnterEvadeMode(EVADE_REASON_OTHER);
+            return;
         }
 
-        void UpdateAI(uint32 diff) override
-        {
-            //Return since we have no target
-            if (me->HasAura(AURA_BANISH) || !UpdateVictim())
-            {
-                if (BanishTimer <= diff)
-                {
-                    CheckBanish();//no need to check every update tick
-                    BanishTimer = 1000;
-                } else BanishTimer -= diff;
-                return;
-            }
-            if (me->HasAura(SPELL_WHIRLWIND))
-            {
-                if (Whirlwind_Timer <= diff)
-                {
-                    Unit* newTarget = SelectTarget(SELECT_TARGET_RANDOM, 0);
-                    if (newTarget)
-                    {
-                        DoResetThreat();
-                        me->GetMotionMaster()->Clear();
-                        me->GetMotionMaster()->MovePoint(0, newTarget->GetPositionX(), newTarget->GetPositionY(), newTarget->GetPositionZ());
-                    }
-                    Whirlwind_Timer = 2000;
-                } else Whirlwind_Timer -= diff;
-            }
+        Talk(SAY_AGGRO);
 
-            // reseting after changing forms and after ending whirlwind
-            if (NeedThreatReset && !me->HasAura(SPELL_WHIRLWIND))
+        scheduler.Schedule(10min, [this](TaskContext /*context*/)
+        {
+            DoCastSelf(SPELL_BERSERK);
+        });
+
+        ElfTime();
+    }
+
+    void AttackStart(Unit* who) override
+    {
+        if (me->HasAura(SPELL_METAMORPHOSIS))
+            AttackStartCaster(who, 40.0f);
+        else
+            ScriptedAI::AttackStart(who);
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+    {
+        if (!_finalForm && me->IsInCombat() && me->HealthBelowPctDamaged(15, damage))
+        {
+            _finalForm = true;
+            FinalForm();
+        }
+    }
+
+    void KilledUnit(Unit* victim) override
+    {
+        if (victim->GetTypeId() == TYPEID_PLAYER)
+            Talk(me->HasAura(SPELL_METAMORPHOSIS) ? SAY_DEMON_SLAY : SAY_NIGHTELF_SLAY);
+    }
+
+    void JustSummoned(Creature* summon) override
+    {
+        BossAI::JustSummoned(summon);
+        if (summon->GetEntry() == NPC_SHADOW_OF_LEOTHERAS)
+            summon->SetHealth(summon->CountPctFromMaxHealth(15));
+    }
+
+    void JustDied(Unit* killer) override
+    {
+        Talk(SAY_DEATH);
+        BossAI::JustDied(killer);
+    }
+
+    void ScheduleWhirlwind(Milliseconds min, Milliseconds max)
+    {
+        scheduler.Schedule(min, max, GROUP_COMBAT, [this](TaskContext context)
+        {
+            DoCastSelf(SPELL_WHIRLWIND);
+            context.Repeat(30250ms, 34900ms);
+        });
+    }
+
+    void ElfTime()
+    {
+        ResetThreatList();
+        me->InterruptNonMeleeSpells(false);
+        ScheduleWhirlwind(25050ms, 32550ms);
+        scheduler.Schedule(60350ms, GROUP_DEMON, [this](TaskContext /*context*/)
+        {
+            Talk(SAY_SWITCH_TO_DEMON);
+            DemonTime();
+        });
+    }
+
+    void DemonTime()
+    {
+        ResetThreatList();
+        me->RemoveAurasDueToSpell(SPELL_WHIRLWIND);
+        me->InterruptNonMeleeSpells(false);
+        me->LoadEquipment(0, true);
+        DoCastSelf(SPELL_METAMORPHOSIS, true);
+
+        scheduler.CancelGroup(GROUP_COMBAT);
+        scheduler.Schedule(1s, GROUP_DEMON, [this](TaskContext context)
+        {
+            // He throws from where he stands, and walks only if his target is out of reach
+            if (Unit* victim = me->GetVictim())
             {
-                // when changing forms seting timers (or when ending whirlwind - to avoid adding new variable i use Whirlwind_Timer to countdown 2s while whirlwinding)
-                if (DemonForm)
-                    InnerDemons_Timer = 30000;
+                if (!me->IsWithinDistInMap(victim, 40.0f))
+                    me->GetMotionMaster()->MoveChase(victim, 40.0f);
                 else
-                    Whirlwind_Timer =  15000;
-
-                NeedThreatReset = false;
-                DoResetThreat();
-                me->GetMotionMaster()->Clear();
-                me->GetMotionMaster()->MoveChase(me->GetVictim());
+                    me->GetMotionMaster()->Clear();
             }
-
-            //Enrage_Timer (10 min)
-            if (Berserk_Timer < diff && !EnrageUsed)
-            {
-                me->InterruptNonMeleeSpells(false);
-                DoCast(me, SPELL_BERSERK);
-                EnrageUsed = true;
-            } else Berserk_Timer -= diff;
-
-            if (!DemonForm)
-            {
-                //Whirldind Timer
-                if (!me->HasAura(SPELL_WHIRLWIND))
-                {
-                    if (Whirlwind_Timer <= diff)
-                    {
-                        DoCast(me, SPELL_WHIRLWIND);
-                        // while whirlwinding this variable is used to countdown target's change
-                        Whirlwind_Timer = 2000;
-                        NeedThreatReset = true;
-                    } else Whirlwind_Timer -= diff;
-                }
-                //Switch_Timer
-
-                if (!IsFinalForm)
-                {
-                    if (SwitchToDemon_Timer <= diff)
-                    {
-                        //switch to demon form
-                        me->RemoveAurasDueToSpell(SPELL_WHIRLWIND, 0);
-                        me->SetDisplayId(MODEL_DEMON);
-                        Talk(SAY_SWITCH_TO_DEMON);
-                        me->SetUInt32Value(UNIT_FIELD_VIRTUAL_ITEM_ID  , 0);
-                        me->SetUInt32Value(UNIT_FIELD_VIRTUAL_ITEM_ID+1, 0);
-                        DemonForm = true;
-                        NeedThreatReset = true;
-                        SwitchToDemon_Timer = 45000;
-                    } else SwitchToDemon_Timer -= diff;
-                }
-                DoMeleeAttackIfReady();
-            }
-            else
-            {
-                //ChaosBlast_Timer
-                if (!me->GetVictim())
-                    return;
-                if (me->IsWithinDist(me->GetVictim(), 30))
-                    me->StopMoving();
-                if (ChaosBlast_Timer <= diff)
-                {
-                    // will cast only when in range of spell
-                    if (me->IsWithinDist(me->GetVictim(), 30))
-                    {
-                        //DoCastVictim(SPELL_CHAOS_BLAST, true);
-                        int damage = 100;
-                        me->CastCustomSpell(me->GetVictim(), SPELL_CHAOS_BLAST, &damage, NULL, NULL, false, NULL, NULL, me->GetGUID());
-                    }
-                    ChaosBlast_Timer = 3000;
-                } else ChaosBlast_Timer -= diff;
-                //Summon Inner Demon
-                if (InnerDemons_Timer <= diff)
-                {
-                    auto ThreatList = me->GetThreatManager().GetUnsortedThreatList();
-                    std::vector<Unit*> TargetList;
-                    for (ThreatReference const* ref : ThreatList)
-                    {
-                        Unit* tempTarget = Unit::GetUnit(*me, ref->GetVictim()->GetGUID());
-                        if (tempTarget && tempTarget->GetTypeId() == TYPEID_PLAYER && tempTarget->GetGUID() != me->GetVictim()->GetGUID() && TargetList.size()<5)
-                            TargetList.push_back(tempTarget);
-                    }
-                    //SpellInfo* spell = GET_SPELL(SPELL_INSIDIOUS_WHISPER);
-                    for (std::vector<Unit*>::const_iterator itr = TargetList.begin(); itr != TargetList.end(); ++itr)
-                    {
-                        if ((*itr) && (*itr)->IsAlive())
-                        {
-                            Creature* demon = me->SummonCreature(INNER_DEMON_ID, (*itr)->GetPositionX()+10, (*itr)->GetPositionY()+10, (*itr)->GetPositionZ(), 0, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 5000ms);
-                            if (demon)
-                            {
-                                demon->AI()->AttackStart((*itr));
-                                demon->AI()->SetGUID((*itr)->GetGUID(), INNER_DEMON_VICTIM);
-
-                                (*itr)->AddAura(SPELL_INSIDIOUS_WHISPER, *itr);
-
-                                if (InnerDemon_Count > 4)
-                                    InnerDemon_Count = 0;
-
-                                //Safe storing of creatures
-                                InnderDemon[InnerDemon_Count] = demon->GetGUID();
-
-                                //Update demon count
-                                ++InnerDemon_Count;
-                            }
-                        }
-                    }
-                    Talk(SAY_INNER_DEMONS);
-
-                    InnerDemons_Timer = 999999;
-                } else InnerDemons_Timer -= diff;
-
-                //Switch_Timer
-                if (SwitchToHuman_Timer <= diff)
-                {
-                    //switch to nightelf form
-                    me->SetDisplayId(MODEL_NIGHTELF);
-                    me->LoadEquipment();
-
-                    CastConsumingMadness();
-                    DespawnDemon();
-
-                    DemonForm = false;
-                    NeedThreatReset = true;
-
-                    SwitchToHuman_Timer = 60000;
-                } else SwitchToHuman_Timer -= diff;
-            }
-
-            if (!IsFinalForm && HealthBelowPct(15))
-            {
-                //at this point he divides himself in two parts
-                CastConsumingMadness();
-                DespawnDemon();
-                Creature* Copy = NULL;
-                Copy = DoSpawnCreature(DEMON_FORM, 0, 0, 0, 0, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 6000ms);
-                if (Copy)
-                 {
-                     Demon = Copy->GetGUID();
-                    if (me->GetVictim())
-                        Copy->AI()->AttackStart(me->GetVictim());
-                }
-                //set nightelf final form
-                IsFinalForm = true;
-                DemonForm = false;
-
-                Talk(SAY_FINAL_FORM);
-                me->SetDisplayId(MODEL_NIGHTELF);
-                me->LoadEquipment();
-            }
-        }
-    };
-};
-
-//Leotheras the Blind Demon Form AI
-class boss_leotheras_the_blind_demonform : public CreatureScript
-{
-public:
-    boss_leotheras_the_blind_demonform() : CreatureScript("boss_leotheras_the_blind_demonform") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new boss_leotheras_the_blind_demonformAI(creature);
+            context.Repeat(1s);
+        }).Schedule(24250ms, GROUP_DEMON, [this](TaskContext /*context*/)
+        {
+            Talk(SAY_INNER_DEMONS);
+            me->CastCustomSpell(SPELL_INSIDIOUS_WHISPER, SPELLVALUE_MAX_TARGETS, 5, me, false);
+        }).Schedule(60s, GROUP_DEMON, [this](TaskContext /*context*/)
+        {
+            scheduler.CancelGroup(GROUP_DEMON);
+            LeaveDemonForm();
+            ResumeChase();
+            ElfTime();
+        });
     }
 
-    struct boss_leotheras_the_blind_demonformAI : public ScriptedAI
+    void LeaveDemonForm()
     {
-        boss_leotheras_the_blind_demonformAI(Creature* creature) : ScriptedAI(creature) { }
-
-        uint32 ChaosBlast_Timer;
-        bool DealDamage;
-
-        void Reset() override
-        {
-            ChaosBlast_Timer = 1000;
-            DealDamage = true;
-        }
-
-        void StartEvent()
-        {
-            Talk(SAY_FREE);
-        }
-
-        void KilledUnit(Unit* victim) override
-        {
-            if (victim->GetTypeId() != TYPEID_PLAYER)
-                return;
-
-            Talk(SAY_DEMON_SLAY);
-        }
-
-        void JustDied(Unit* /*killer*/) override
-        {
-            //invisibility (blizzlike, at the end of the fight he doesn't die, he disappears)
-            DoCast(me, 8149, true);
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override
-        {
-            StartEvent();
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            //Return since we have no target
-            if (!UpdateVictim())
-                return;
-            //ChaosBlast_Timer
-            if (me->IsWithinDist(me->GetVictim(), 30))
-                me->StopMoving();
-
-            if (ChaosBlast_Timer <= diff)
-             {
-                // will cast only when in range od spell
-                if (me->IsWithinDist(me->GetVictim(), 30))
-                {
-                    //DoCastVictim(SPELL_CHAOS_BLAST, true);
-                    int damage = 100;
-                    me->CastCustomSpell(me->GetVictim(), SPELL_CHAOS_BLAST, &damage, NULL, NULL, false, NULL, NULL, me->GetGUID());
-                    ChaosBlast_Timer = 3000;
-                }
-             } else ChaosBlast_Timer -= diff;
-
-            //Do NOT deal any melee damage to the target.
-        }
-    };
-};
-
-class npc_greyheart_spellbinder : public CreatureScript
-{
-public:
-    npc_greyheart_spellbinder() : CreatureScript("npc_greyheart_spellbinder") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new npc_greyheart_spellbinderAI(creature);
+        me->RemoveAurasDueToSpell(SPELL_METAMORPHOSIS);
+        me->LoadEquipment(1);
     }
 
-    struct npc_greyheart_spellbinderAI : public ScriptedAI
+    void ResumeChase()
     {
-        npc_greyheart_spellbinderAI(Creature* creature) : ScriptedAI(creature)
+        if (Unit* victim = me->GetVictim())
         {
-            instance = creature->GetInstanceScript();
-            leotherasGUID = ObjectGuid::Empty;
-            AddedBanish = false;
+            me->GetMotionMaster()->Clear();
+            me->GetMotionMaster()->MoveChase(victim);
+        }
+    }
+
+    // At 15% the demon leaves his body: the elf keeps his Whirlwind, his shadow keeps the Chaos Blast
+    void FinalForm()
+    {
+        me->RemoveAurasDueToSpell(SPELL_WHIRLWIND);
+        me->InterruptNonMeleeSpells(false);
+        scheduler.CancelGroup(GROUP_DEMON);
+        scheduler.DelayAll(10s);
+
+        if (me->HasAura(SPELL_METAMORPHOSIS))
+        {
+            LeaveDemonForm();
+            ScheduleWhirlwind(10s, 10s);
         }
 
-        InstanceScript* instance;
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+        me->SetReactState(REACT_PASSIVE);
+        me->SetTarget(ObjectGuid::Empty);
+        me->SendMeleeAttackStop();
+        me->GetMotionMaster()->Clear();
+        me->StopMoving();
+        me->SetStandState(UNIT_STAND_STATE_KNEEL);
+        Talk(SAY_FINAL_FORM);
 
-        ObjectGuid leotherasGUID;
-
-        uint32 Mindblast_Timer;
-        uint32 Earthshock_Timer;
-
-        bool AddedBanish;
-
-        void Reset() override
+        scheduler.Schedule(4s, [this](TaskContext /*context*/)
         {
-            Mindblast_Timer  = urand(3000, 8000);
-            Earthshock_Timer = urand(5000, 10000);
-
-            if (instance)
-            {
-                instance->SetGuidData(DATA_LEOTHERAS_EVENT_STARTER, ObjectGuid::Empty);
-                Creature* leotheras = Unit::GetCreature(*me, leotherasGUID);
-                if (leotheras && leotheras->IsAlive())
-                    CAST_AI(boss_leotheras_the_blind::boss_leotheras_the_blindAI, leotheras->AI())->CheckChannelers(/*false*/);
-            }
-        }
-
-        void JustEngagedWith(Unit* who) override
+            me->SummonCreature(NPC_SHADOW_OF_LEOTHERAS, me->GetRandomPoint(me->GetPosition(), 8.0f), TEMPSUMMON_TIMED_DESPAWN, 15min);
+        }).Schedule(6s, [this](TaskContext /*context*/)
         {
-            me->InterruptNonMeleeSpells(false);
-            if (instance)
-                instance->SetGuidData(DATA_LEOTHERAS_EVENT_STARTER, who->GetGUID());
-        }
+            ResetThreatList();
+            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+            me->SetStandState(UNIT_STAND_STATE_STAND);
+            me->SetReactState(REACT_AGGRESSIVE);
 
-        void JustAppeared() override
-        {
-            AddedBanish = false;
-            Reset();
-        }
-
-        void CastChanneling()
-        {
-            if (!me->IsInCombat() && !me->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+            if (Unit* victim = me->GetVictim())
             {
-                if (leotherasGUID)
-                {
-                    Creature* leotheras = Unit::GetCreature(*me, leotherasGUID);
-                    if (leotheras && leotheras->IsAlive())
-                        DoCast(leotheras, BANISH_BEAM);
-                }
+                me->SetTarget(victim->GetGUID());
+                me->SendMeleeAttackStart(victim);
             }
-        }
+            ResumeChase();
+        });
+    }
 
-        void UpdateAI(uint32 diff) override
-        {
-            if (instance)
-            {
-                if (!leotherasGUID)
-                    leotherasGUID = instance->GetGuidData(DATA_LEOTHERAS);
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
 
-                if (!me->IsInCombat() && instance->GetGuidData(DATA_LEOTHERAS_EVENT_STARTER))
-                {
-                    Unit* victim = NULL;
-                    victim = Unit::GetUnit(*me, instance->GetGuidData(DATA_LEOTHERAS_EVENT_STARTER));
-                    if (victim)
-                        AttackStart(victim);
-                }
-            }
+        scheduler.Update(diff);
 
-            if (!UpdateVictim())
-            {
-                CastChanneling();
-                return;
-            }
+        if (me->HasUnitState(UNIT_STATE_CASTING) || me->GetReactState() == REACT_PASSIVE)
+            return;
 
-            if (instance && !instance->GetGuidData(DATA_LEOTHERAS_EVENT_STARTER))
-            {
-                EnterEvadeMode();
-                return;
-            }
-
-            if (Mindblast_Timer <= diff)
-            {
-                Unit* target = NULL;
-                target = SelectTarget(SELECT_TARGET_RANDOM, 0);
-
-                if (target)DoCast(target, SPELL_MINDBLAST);
-
-                Mindblast_Timer = urand(10000, 15000);
-            } else Mindblast_Timer -= diff;
-
-            if (Earthshock_Timer <= diff)
-            {
-                Map* map = me->GetMap();
-                Map::PlayerList const &PlayerList = map->GetPlayers();
-                for (Map::PlayerList::const_iterator itr = PlayerList.begin(); itr != PlayerList.end(); ++itr)
-                {
-                    if (Player* i_pl = itr->GetSource())
-                    {
-                        bool isCasting = false;
-                        for (uint8 i = 0; i < CURRENT_MAX_SPELL; ++i)
-                            if (i_pl->GetCurrentSpell(i))
-                                isCasting = true;
-
-                        if (isCasting)
-                        {
-                            DoCast(i_pl, SPELL_EARTHSHOCK);
-                            break;
-                        }
-                    }
-                }
-                Earthshock_Timer = urand(8000, 15000);
-            } else Earthshock_Timer -= diff;
+        if (!me->HasAura(SPELL_METAMORPHOSIS))
             DoMeleeAttackIfReady();
+        else if (me->isAttackReady())
+        {
+            DoCastVictim(SPELL_CHAOS_BLAST);
+            // He hits when he has nobody to throw at, a pet for example
+            if (me->HasUnitState(UNIT_STATE_CASTING))
+                me->setAttackTimer(BASE_ATTACK, 2000);
+            else
+                DoMeleeAttackIfReady();
+        }
+    }
+
+private:
+    bool _finalForm;
+};
+
+// 21857 - Inner Demon. Only the player it came out of can see and hurt it.
+struct npc_inner_demon : public ScriptedAI
+{
+    npc_inner_demon(Creature* creature) : ScriptedAI(creature) { }
+
+    void IsSummonedBy(Unit* summoner) override
+    {
+        _ownerGUID = summoner->GetGUID();
+        me->SetExplicitSeerGuid(_ownerGUID);
+        me->UpdateObjectVisibility();
+
+        scheduler.CancelAll();
+        scheduler.Schedule(4s, [this](TaskContext context)
+        {
+            DoCastVictim(SPELL_SHADOW_BOLT);
+            context.Repeat(6s);
+        });
+
+        AttackStart(summoner);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        if (Player* owner = ObjectAccessor::GetPlayer(*me, _ownerGUID))
+            owner->RemoveAurasDueToSpell(SPELL_INSIDIOUS_WHISPER);
+    }
+
+    void DamageTaken(Unit* attacker, uint32& damage) override
+    {
+        if (!attacker || attacker->GetGUID() != _ownerGUID)
+            damage = 0;
+    }
+
+    bool CanAIAttack(Unit const* who) const override
+    {
+        return who->GetGUID() == _ownerGUID;
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        scheduler.Update(diff);
+        DoMeleeAttackIfReady();
+    }
+
+private:
+    TaskScheduler scheduler;
+    ObjectGuid _ownerGUID;
+};
+
+// 21806 - Greyheart Spellbinder. Three of them keep Leotheras banished.
+struct npc_greyheart_spellbinder : public ScriptedAI
+{
+    npc_greyheart_spellbinder(Creature* creature) : ScriptedAI(creature) { }
+
+    void Reset() override
+    {
+        scheduler.CancelAll();
+        _beamScheduler.CancelAll();
+        _beamScheduler.Schedule(1s, [this](TaskContext context)
+        {
+            if (!me->HasUnitState(UNIT_STATE_CASTING))
+                DoCastSelf(SPELL_GREEN_BEAM);
+            context.Repeat(1s);
+        });
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        ScriptedAI::JustEngagedWith(who);
+        me->InterruptNonMeleeSpells(false);
+
+        // CallForHelp needs a victim, and a pull by spell or shot starts the fight before there is one.
+        // UpdateAI runs the scheduler after UpdateVictim, so the call comes with the first update, as in AC's SmartAI.
+        scheduler.Schedule(1ms, [this](TaskContext /*context*/)
+        {
+            me->CallForHelp(20.0f);
+        }).Schedule(6050ms, 9250ms, [this](TaskContext context)
+        {
+            DoCastVictim(SPELL_MIND_BLAST);
+            context.Repeat(8500ms, 11600ms);
+        }).Schedule(10s, 30s, [this](TaskContext context)
+        {
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 40.0f, true))
+                DoCast(target, SPELL_SPELLBINDER_BANISH);
+            context.Repeat(10s, 30s);
+        }).Schedule(6050ms, [this](TaskContext context)
+        {
+            Unit* caster = SelectTarget(SELECT_TARGET_RANDOM, 0, [this](Unit* target)
+            {
+                return target && me->IsWithinDistInMap(target, 45.0f) && target->IsNonMeleeSpellCasted(false);
+            });
+
+            if (!caster)
+            {
+                context.Repeat(500ms);
+                return;
+            }
+
+            DoCast(caster, SPELL_SPELL_SHOCK);
+            context.Repeat(8s, 10s);
+        });
+    }
+
+    void EnterEvadeMode(EvadeReason why) override
+    {
+        ScriptedAI::EnterEvadeMode(why);
+
+        // They give up together, and the dead ones are back
+        std::list<Creature*> others;
+        me->GetCreatureListWithEntryInGrid(others, NPC_GREYHEART_SPELLBINDER, SpellbinderRange);
+        for (Creature* other : others)
+        {
+            if (other == me)
+                continue;
+
+            if (!other->IsAlive())
+                other->Respawn(true);
+            else if (other->IsInCombat() && !other->IsInEvadeMode())
+                other->AI()->EnterEvadeMode(why);
+        }
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        if (InstanceScript* instance = me->GetInstanceScript())
+            if (Creature* leotheras = me->GetMap()->GetCreature(instance->GetGuidData(DATA_LEOTHERAS_THE_BLIND)))
+                leotheras->AI()->DoAction(ACTION_CHECK_SPELLBINDERS);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+        {
+            if (!me->IsInCombat() && !me->IsInEvadeMode())
+                _beamScheduler.Update(diff);
+            return;
         }
 
-        void JustDied(Unit* /*killer*/) override { }
-    };
+        scheduler.Update(diff, [this]
+        {
+            DoMeleeAttackIfReady();
+        });
+    }
+
+private:
+    TaskScheduler scheduler;
+    TaskScheduler _beamScheduler;
+};
+
+// 37641 - Whirlwind
+class spell_leotheras_whirlwind : public SpellScript
+{
+    PrepareSpellScript(spell_leotheras_whirlwind);
+
+    void HandleScriptEffect(SpellEffIndex effIndex)
+    {
+        PreventHitDefaultEffect(effIndex);
+        Creature* caster = GetCaster()->ToCreature();
+        if (!caster || !caster->AI())
+            return;
+
+        // He runs from one to the other
+        caster->GetThreatManager().ResetAllThreat();
+        if (roll_chance_i(33))
+            if (Unit* target = caster->AI()->SelectTarget(SELECT_TARGET_RANDOM, 0, 30.0f, true))
+                target->CastSpell(caster, SPELL_TAUNT, true);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_leotheras_whirlwind::HandleScriptEffect, EFFECT_2, SPELL_EFFECT_SCRIPT_EFFECT);
+    }
+};
+
+// 37674 - Chaos Blast
+class spell_leotheras_chaos_blast : public SpellScript
+{
+    PrepareSpellScript(spell_leotheras_chaos_blast);
+
+    void HandleDummy(SpellEffIndex effIndex)
+    {
+        PreventHitDefaultEffect(effIndex);
+        if (Unit* target = GetHitUnit())
+            GetCaster()->CastSpell(target, SPELL_CHAOS_BLAST_TRIGGER, true);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_leotheras_chaos_blast::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
+// 37676 - Insidious Whisper
+class spell_leotheras_insidious_whisper : public SpellScript
+{
+    PrepareSpellScript(spell_leotheras_insidious_whisper);
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        // Never the one he is fighting
+        Unit* victim = GetCaster()->GetVictim();
+        targets.remove_if([victim](WorldObject* target) -> bool
+        {
+            return target == victim || target->GetTypeId() != TYPEID_PLAYER;
+        });
+
+        if (targets.size() > 5)
+            Trinity::Containers::RandomResizeList(targets, 5);
+    }
+
+    void Register() override
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_leotheras_insidious_whisper::FilterTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ENEMY);
+    }
+};
+
+class spell_leotheras_insidious_whisper_aura : public AuraScript
+{
+    PrepareAuraScript(spell_leotheras_insidious_whisper_aura);
+
+    void HandleEffectApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        Unit* target = GetTarget();
+        target->SummonCreature(NPC_INNER_DEMON, target->GetRandomPoint(target->GetPosition(), 8.0f), TEMPSUMMON_TIMED_DESPAWN, 35s);
+    }
+
+    void HandleEffectRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        // The demon is still alive: it takes over
+        if (GetTargetApplication()->GetRemoveMode() == AURA_REMOVE_BY_DEFAULT || !GetTarget()->IsAlive())
+            return;
+
+        if (InstanceScript* instance = GetTarget()->GetInstanceScript())
+            if (Creature* leotheras = GetTarget()->GetMap()->GetCreature(instance->GetGuidData(DATA_LEOTHERAS_THE_BLIND)))
+                leotheras->CastSpell(GetTarget(), SPELL_CONSUMING_MADNESS, true);
+    }
+
+    void Register() override
+    {
+        AfterEffectApply += AuraEffectApplyFn(spell_leotheras_insidious_whisper_aura::HandleEffectApply, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+        AfterEffectRemove += AuraEffectRemoveFn(spell_leotheras_insidious_whisper_aura::HandleEffectRemove, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// 37716 - Demon Link
+class spell_leotheras_demon_link : public AuraScript
+{
+    PrepareAuraScript(spell_leotheras_demon_link);
+
+    void HandlePeriodic(AuraEffect const* aurEff)
+    {
+        PreventDefaultAction();
+        if (Unit* victim = GetTarget()->GetVictim())
+            GetTarget()->CastSpell(victim, GetSpellInfo()->Effects[aurEff->GetEffIndex()].TriggerSpell, true);
+    }
+
+    void Register() override
+    {
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_leotheras_demon_link::HandlePeriodic, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+    }
+};
+
+// 37750 - Clear Consuming Madness. Who is still under the spell when he resets dies.
+class spell_leotheras_clear_consuming_madness : public SpellScript
+{
+    PrepareSpellScript(spell_leotheras_clear_consuming_madness);
+
+    void HandleScriptEffect(SpellEffIndex effIndex)
+    {
+        PreventHitDefaultEffect(effIndex);
+        if (Player* target = GetHitPlayer())
+            if (target->HasAura(SPELL_CONSUMING_MADNESS))
+                GetCaster()->Kill(target);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_leotheras_clear_consuming_madness::HandleScriptEffect, EFFECT_1, SPELL_EFFECT_SCRIPT_EFFECT);
+    }
 };
 
 void AddSC_boss_leotheras_the_blind()
 {
-    new boss_leotheras_the_blind();
-    new boss_leotheras_the_blind_demonform();
-    new npc_greyheart_spellbinder();
-    new npc_inner_demon();
+    RegisterSerpentshrineCavernCreatureAI(boss_leotheras_the_blind);
+    RegisterSerpentshrineCavernCreatureAI(npc_inner_demon);
+    RegisterSerpentshrineCavernCreatureAI(npc_greyheart_spellbinder);
+    RegisterSpellScript(spell_leotheras_whirlwind);
+    RegisterSpellScript(spell_leotheras_chaos_blast);
+    RegisterSpellAndAuraScriptPair(spell_leotheras_insidious_whisper, spell_leotheras_insidious_whisper_aura);
+    RegisterSpellScript(spell_leotheras_demon_link);
+    RegisterSpellScript(spell_leotheras_clear_consuming_madness);
 }

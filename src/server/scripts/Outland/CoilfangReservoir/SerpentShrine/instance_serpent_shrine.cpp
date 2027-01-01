@@ -18,434 +18,384 @@
 /* ScriptData
 SDName: Instance_Serpent_Shrine
 SD%Complete: 100
-SDComment: Instance Data Scripts and functions to acquire mobs and set encounter status for use in various Serpent Shrine Scripts
+SDComment: Ported from AzerothCore. The auras and summons of the water (37280, 37025, 37026) are not in 5.4.8, the instance script does that part.
 SDCategory: Coilfang Resevoir, Serpent Shrine Cavern
 EndScriptData */
 
 #include "ScriptMgr.h"
+#include "ScriptedCreature.h"
 #include "InstanceScript.h"
-#include "serpent_shrine.h"
+#include "SpellScript.h"
+#include "SpellAuraEffects.h"
 #include "Player.h"
-#include "TemporarySummon.h"
+#include "serpent_shrine.h"
 
-#define MAX_ENCOUNTER 6
+enum Spells
+{
+    SPELL_RAMPANT_INFECTION             = 39042,
+    SPELL_SCALDING_WATER                = 37284,
+
+    // Rancid Mushroom
+    SPELL_GROW                          = 31698,
+    SPELL_SPORE_CLOUD                   = 38652,
+
+    // Underbog Colossus
+    SPELL_FROST_VULNERABILITY           = 38714,
+    SPELL_FIRE_VULNERABILITY            = 38715,
+    SPELL_NATURE_VULNERABILITY          = 38717,
+    SPELL_SPORE_QUAKE                   = 38976,
+    SPELL_INITIAL_INFECTION             = 39032,
+    SPELL_ACID_GEYSER                   = 38971,
+    SPELL_SERPENTSHRINE_PARASITE        = 39044,
+    SPELL_ATROPHIC_BLOW                 = 39015,
+    SPELL_ENRAGE                        = 39031,
+    SPELL_TOXIC_POOL                    = 38718,
+
+    // Mushrooms that grow out of a dead Colossus
+    SPELL_REFRESHING_MIST               = 38730
+};
 
 enum Misc
 {
-    // Spells
-    SPELL_SCALDINGWATER             = 37284,
+    MAP_SERPENTSHRINE_CAVERN            = 548,
+    MAX_FRENZY_COUNT                    = 50,
 
-    // Creatures
-    NPC_COILFANG_FRENZY             = 21508,
-    NPC_COILFANG_PRIESTESS          = 21220,
-    NPC_COILFANG_SHATTERER          = 21301,
-
-    // Misc
-    MIN_KILLS                       = 30
+    NPC_COLOSSUS_LURKER                 = 22347,
+    NPC_COLOSSUS_RAGER                  = 22352,
+    NPC_REFRESHING_MUSHROOM             = 22335,
+    NPC_RANCID_MUSHROOM                 = 22250,
+    NPC_SERPENTSHRINE_PARASITE          = 22379,
+    GO_SERPENTSHRINE_MUSHROOM           = 185199
 };
 
-
-//NOTE: there are 6 platforms
-//there should be 3 shatterers and 2 priestess on all platforms, total of 30 elites, else it won't work!
-//delete all other elites not on platforms! these mobs should only be on those platforms nowhere else.
-
-/* Serpentshrine cavern encounters:
-0 - Hydross The Unstable event
-1 - Leotheras The Blind Event
-2 - The Lurker Below Event
-3 - Fathom-Lord Karathress Event
-4 - Morogrim Tidewalker Event
-5 - Lady Vashj Event
-*/
-
-class go_bridge_console : public GameObjectScript
+static std::vector<MinionData> const minionData =
 {
-    public:
-        go_bridge_console() : GameObjectScript("go_bridge_console") { }
-
-        bool OnGossipHello(Player* /*player*/, GameObject* go) override
-        {
-            InstanceScript* instance = go->GetInstanceScript();
-
-            if (!instance)
-                return false;
-
-            if (instance)
-                instance->SetData(DATA_CONTROL_CONSOLE, DONE);
-
-            instance->HandleGameObject(go->GetGUID(), true);
-
-            return true;
-        }
+    { NPC_FATHOM_GUARD_SHARKKIS,  DATA_FATHOM_LORD_KARATHRESS },
+    { NPC_FATHOM_GUARD_TIDALVESS, DATA_FATHOM_LORD_KARATHRESS },
+    { NPC_FATHOM_GUARD_CARIBDIS,  DATA_FATHOM_LORD_KARATHRESS }
 };
+
+// The platforms stand in a ring around the Strange Pool. The farthest pump worker is 167 yards from it, other Shatterers more than 500.
+Position const LakeCenter = { 38.5f, -417.3f, -21.9f, 0.0f };
+float const LakeRadius = 200.0f;
+
+Position const OlumFreedPos = { 456.17194f, -544.31866f, -7.5470476f, 0.0f };
 
 class instance_serpent_shrine : public InstanceMapScript
 {
     public:
-        instance_serpent_shrine() : InstanceMapScript("instance_serpent_shrine", 548) { }
+        instance_serpent_shrine() : InstanceMapScript(SSCScriptName, MAP_SERPENTSHRINE_CAVERN) { }
 
         struct instance_serpentshrine_cavern_InstanceMapScript : public InstanceScript
         {
-            instance_serpentshrine_cavern_InstanceMapScript(Map* map) : InstanceScript(map)
+            instance_serpentshrine_cavern_InstanceMapScript(Map* map) : InstanceScript(map), _bridgeOpen(false), _aliveKeepers(0), _waterTimer(2000)
             {
+                SetBossNumber(MAX_ENCOUNTERS);
+                LoadMinionData(minionData);
             }
 
-            void Initialize() override
+            void OnPlayerEnter(Player* /*player*/) override
             {
-                memset(&m_auiEncounter, 0, sizeof(m_auiEncounter));
+                // The platforms lie on more than one grid, and the water needs to know all of the pump workers
+                if (!_keepers.empty())
+                    return;
 
-                LurkerBelow = ObjectGuid::Empty;
-                Sharkkis = ObjectGuid::Empty;
-                Tidalvess = ObjectGuid::Empty;
-                Caribdis = ObjectGuid::Empty;
-                LadyVashj = ObjectGuid::Empty;
-                Karathress = ObjectGuid::Empty;
-                KarathressEvent_Starter = ObjectGuid::Empty;
-                LeotherasTheBlind = ObjectGuid::Empty;
-                LeotherasEventStarter = ObjectGuid::Empty;
-
-                ControlConsole = ObjectGuid::Empty;
-                BridgePart[0] = ObjectGuid::Empty;
-                BridgePart[1] = ObjectGuid::Empty;
-                BridgePart[2] = ObjectGuid::Empty;
-                StrangePool = 0;
-                Water = WATERSTATE_FRENZY;
-
-                ShieldGeneratorDeactivated[0] = false;
-                ShieldGeneratorDeactivated[1] = false;
-                ShieldGeneratorDeactivated[2] = false;
-                ShieldGeneratorDeactivated[3] = false;
-                FishingTimer = 1000;
-                WaterCheckTimer = 500;
-                FrenzySpawnTimer = 2000;
-                DoSpawnFrenzy = false;
-                TrashCount = 0;
-
-            }
-
-            bool IsEncounterInProgress() const override
-            {
-                for (uint8 i = 0; i < MAX_ENCOUNTER; ++i)
-                    if (m_auiEncounter[i] == IN_PROGRESS)
-                        return true;
-
-                return false;
-            }
-
-            void Update(uint32 diff) override
-            {
-                //Water checks
-                if (WaterCheckTimer <= diff)
-                {
-                    if (TrashCount >= MIN_KILLS)
-                        Water = WATERSTATE_SCALDING;
-                    else
-                        Water = WATERSTATE_FRENZY;
-
-                    Map::PlayerList const &PlayerList = instance->GetPlayers();
-                    if (PlayerList.isEmpty())
-                        return;
-                    for (Map::PlayerList::const_iterator i = PlayerList.begin(); i != PlayerList.end(); ++i)
-                    {
-                        if (Player* player = i->GetSource())
-                        {
-                            if (player->IsAlive() && /*i->GetSource()->GetPositionZ() <= -21.434931f*/player->IsInWater())
-                            {
-                                if (Water == WATERSTATE_SCALDING)
-                                {
-
-                                    if (!player->HasAura(SPELL_SCALDINGWATER))
-                                    {
-                                        player->CastSpell(player, SPELL_SCALDINGWATER, true);
-                                    }
-                                } else if (Water == WATERSTATE_FRENZY)
-                                {
-                                    //spawn frenzy
-                                    if (DoSpawnFrenzy)
-                                    {
-                                        if (Creature* frenzy = player->SummonCreature(NPC_COILFANG_FRENZY, player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(), player->GetOrientation(), TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 2000ms))
-                                        {
-                                            frenzy->Attack(player, false);
-                                            frenzy->SetSwim(true);
-                                            frenzy->SetDisableGravity(true);
-                                        }
-                                        DoSpawnFrenzy = false;
-                                    }
-                                }
-                            }
-                            if (!player->IsInWater())
-                                player->RemoveAurasDueToSpell(SPELL_SCALDINGWATER);
-                        }
-
-                    }
-                    WaterCheckTimer = 500;//remove stress from core
-                }
-                else
-                    WaterCheckTimer -= diff;
-
-                if (FrenzySpawnTimer <= diff)
-                {
-                    DoSpawnFrenzy = true;
-                    FrenzySpawnTimer = 2000;
-                }
-                else
-                    FrenzySpawnTimer -= diff;
-            }
-
-            void OnGameObjectCreate(GameObject* go) override
-            {
-                switch (go->GetEntry())
-                {
-                    case 184568:
-                        ControlConsole = go->GetGUID();
-                        go->setActive(true);
-                        break;
-                    case 184203:
-                        BridgePart[0] = go->GetGUID();
-                        go->setActive(true);
-                        break;
-                    case 184204:
-                        BridgePart[1] = go->GetGUID();
-                        go->setActive(true);
-                        break;
-                    case 184205:
-                        BridgePart[2] = go->GetGUID();
-                        go->setActive(true);
-                        break;
-                    default:
-                        break;
-                }
+                for (float x : { LakeCenter.GetPositionX() - 170.0f, LakeCenter.GetPositionX() + 170.0f })
+                    for (float y : { LakeCenter.GetPositionY() - 170.0f, LakeCenter.GetPositionY() + 170.0f })
+                        instance->LoadGrid(x, y);
             }
 
             void OnCreatureCreate(Creature* creature) override
             {
                 switch (creature->GetEntry())
                 {
-                    case 21212:
-                        LadyVashj = creature->GetGUID();
+                    case NPC_HYDROSS_THE_UNSTABLE:
+                        _guids[DATA_HYDROSS_THE_UNSTABLE] = creature->GetGUID();
                         break;
-                    case 21214:
-                        Karathress = creature->GetGUID();
+                    case NPC_THE_LURKER_BELOW:
+                        _guids[DATA_THE_LURKER_BELOW] = creature->GetGUID();
                         break;
-                    case 21966:
-                        Sharkkis = creature->GetGUID();
+                    case NPC_LEOTHERAS_THE_BLIND:
+                        _guids[DATA_LEOTHERAS_THE_BLIND] = creature->GetGUID();
                         break;
-                    case 21217:
-                        LurkerBelow = creature->GetGUID();
+                    case NPC_FATHOM_LORD_KARATHRESS:
+                        _guids[DATA_FATHOM_LORD_KARATHRESS] = creature->GetGUID();
                         break;
-                    case 21965:
-                        Tidalvess = creature->GetGUID();
+                    case NPC_MOROGRIM_TIDEWALKER:
+                        _guids[DATA_MOROGRIM_TIDEWALKER] = creature->GetGUID();
                         break;
-                    case 21964:
-                        Caribdis = creature->GetGUID();
+                    case NPC_LADY_VASHJ:
+                        _guids[DATA_LADY_VASHJ] = creature->GetGUID();
                         break;
-                    case 21215:
-                        LeotherasTheBlind = creature->GetGUID();
+                    case NPC_FATHOM_GUARD_SHARKKIS:
+                        _guids[DATA_SHARKKIS] = creature->GetGUID();
+                        AddMinion(creature, true);
+                        break;
+                    case NPC_FATHOM_GUARD_TIDALVESS:
+                        _guids[DATA_TIDALVESS] = creature->GetGUID();
+                        AddMinion(creature, true);
+                        break;
+                    case NPC_FATHOM_GUARD_CARIBDIS:
+                        _guids[DATA_CARIBDIS] = creature->GetGUID();
+                        AddMinion(creature, true);
+                        break;
+                    case NPC_SEER_OLUM:
+                        _olumGUID = creature->GetGUID();
+                        // Nobody talks to him before he is out of his cage
+                        if (GetBossState(DATA_FATHOM_LORD_KARATHRESS) != DONE)
+                            creature->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP | UNIT_NPC_FLAG_QUESTGIVER);
+                        break;
+                    case NPC_VASHJIR_HONOR_GUARD:
+                    case NPC_COILFANG_PRIESTESS:
+                    case NPC_GREYHEART_TECHNICIAN:
+                    case NPC_COILFANG_SHATTERER:
+                        if (creature->GetExactDist2d(&LakeCenter) < LakeRadius)
+                            _keepers.insert(creature->GetGUID());
+                        break;
+                    case NPC_COILFANG_FRENZY:
+                        _frenzies.insert(creature->GetGUID());
+                        break;
+                    case NPC_COILFANG_FRENZY_CORPSE:
+                        _corpses.insert(creature->GetGUID());
+                        creature->SetVisible(IsWaterBoiling());
                         break;
                     default:
                         break;
                 }
             }
 
-            void SetGuidData(uint32 type, ObjectGuid data) override
+            void OnCreatureRemove(Creature* creature) override
             {
-                if (type == DATA_KARATHRESSEVENT_STARTER)
-                    KarathressEvent_Starter = data;
-                if (type == DATA_LEOTHERAS_EVENT_STARTER)
-                    LeotherasEventStarter = data;
-            }
-
-            ObjectGuid GetGuidData(uint32 identifier) const override
-            {
-                switch (identifier)
+                switch (creature->GetEntry())
                 {
-                    case DATA_THELURKERBELOW:
-                        return LurkerBelow;
-                    case DATA_SHARKKIS:
-                        return Sharkkis;
-                    case DATA_TIDALVESS:
-                        return Tidalvess;
-                    case DATA_CARIBDIS:
-                        return Caribdis;
-                    case DATA_LADYVASHJ:
-                        return LadyVashj;
-                    case DATA_KARATHRESS:
-                        return Karathress;
-                    case DATA_KARATHRESSEVENT_STARTER:
-                        return KarathressEvent_Starter;
-                    case DATA_LEOTHERAS:
-                        return LeotherasTheBlind;
-                    case DATA_LEOTHERAS_EVENT_STARTER:
-                        return LeotherasEventStarter;
+                    case NPC_FATHOM_GUARD_SHARKKIS:
+                    case NPC_FATHOM_GUARD_TIDALVESS:
+                    case NPC_FATHOM_GUARD_CARIBDIS:
+                        AddMinion(creature, false);
+                        break;
+                    case NPC_COILFANG_FRENZY:
+                        _frenzies.erase(creature->GetGUID());
+                        break;
                     default:
                         break;
                 }
-                return ObjectGuid::Empty;
+            }
+
+            void OnGameObjectCreate(GameObject* go) override
+            {
+                switch (go->GetEntry())
+                {
+                    case GO_SHIELD_GENERATOR1:
+                    case GO_SHIELD_GENERATOR2:
+                    case GO_SHIELD_GENERATOR3:
+                    case GO_SHIELD_GENERATOR4:
+                        _generators.insert(go->GetGUID());
+                        break;
+                    case GO_LADY_VASHJ_BRIDGE_CONSOLE:
+                    case GO_COILFANG_BRIDGE1:
+                    case GO_COILFANG_BRIDGE2:
+                    case GO_COILFANG_BRIDGE3:
+                        _bridge.insert(go->GetGUID());
+                        go->setActive(true);
+                        if (_bridgeOpen)
+                            HandleGameObject(ObjectGuid::Empty, true, go);
+                        break;
+                    case GO_STRANGE_POOL:
+                        _poolGUID = go->GetGUID();
+                        break;
+                    case GO_SEER_OLUM_CAGE:
+                        _cageGUID = go->GetGUID();
+                        if (GetBossState(DATA_FATHOM_LORD_KARATHRESS) == DONE)
+                            go->SetGoState(GO_STATE_ACTIVE);
+                        break;
+                    default:
+                        break;
+                }
+            }
+
+            bool SetBossState(uint32 type, EncounterState state) override
+            {
+                if (!InstanceScript::SetBossState(type, state))
+                    return false;
+
+                switch (type)
+                {
+                    case DATA_LADY_VASHJ:
+                        for (ObjectGuid const& guid : _generators)
+                            if (GameObject* generator = instance->GetGameObject(guid))
+                                generator->SetFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
+                        break;
+                    case DATA_FATHOM_LORD_KARATHRESS:
+                        if (state != DONE)
+                            break;
+
+                        if (GameObject* cage = instance->GetGameObject(_cageGUID))
+                            cage->SetGoState(GO_STATE_ACTIVE);
+
+                        if (Creature* olum = instance->GetCreature(_olumGUID))
+                        {
+                            olum->SetWalk(true);
+                            olum->SetFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP | UNIT_NPC_FLAG_QUESTGIVER);
+                            olum->SetHomePosition(OlumFreedPos);
+                            olum->GetMotionMaster()->MovePoint(0, OlumFreedPos, false);
+                        }
+                        break;
+                    default:
+                        break;
+                }
+
+                return true;
             }
 
             void SetData(uint32 type, uint32 data) override
             {
                 switch (type)
                 {
-                    case DATA_STRANGE_POOL:
-                        StrangePool = data;
-                        break;
-                    case DATA_CONTROL_CONSOLE:
-                        if (data == DONE)
-                        {
-                            HandleGameObject(BridgePart[0], true);
-                            HandleGameObject(BridgePart[1], true);
-                            HandleGameObject(BridgePart[2], true);
-                        }
-                        ControlConsole = ObjectGuid(uint64(data));
-                        break;
-                    case DATA_TRASH:
-                        if (data == 1 && TrashCount < MIN_KILLS)
-                            ++TrashCount;//+1 died
+                    case DATA_BRIDGE:
+                        if (_bridgeOpen)
+                            break;
+                        _bridgeOpen = true;
+                        for (ObjectGuid const& guid : _bridge)
+                            HandleGameObject(guid, true);
                         SaveToDB();
                         break;
-                    case DATA_WATER:
-                        Water = data;
-                        break;
-                    case DATA_HYDROSSTHEUNSTABLEEVENT:
-                        m_auiEncounter[0] = data;
-                        break;
-                    case DATA_LEOTHERASTHEBLINDEVENT:
-                        m_auiEncounter[1] = data;
-                        break;
-                    case DATA_THELURKERBELOWEVENT:
-                        m_auiEncounter[2] = data;
-                        break;
-                    case DATA_KARATHRESSEVENT:
-                        m_auiEncounter[3] = data;
-                        break;
-                    case DATA_MOROGRIMTIDEWALKEREVENT:
-                        m_auiEncounter[4] = data;
-                        break;
-                        //Lady Vashj
-                    case DATA_LADYVASHJEVENT:
-                        if (data == NOT_STARTED)
+                    case DATA_ACTIVATE_SHIELD:
+                        if (Creature* vashj = instance->GetCreature(GetGuidData(DATA_LADY_VASHJ)))
                         {
-                            ShieldGeneratorDeactivated[0] = false;
-                            ShieldGeneratorDeactivated[1] = false;
-                            ShieldGeneratorDeactivated[2] = false;
-                            ShieldGeneratorDeactivated[3] = false;
+                            for (ObjectGuid const& guid : _generators)
+                            {
+                                if (GameObject* generator = instance->GetGameObject(guid))
+                                {
+                                    generator->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
+                                    vashj->SummonTrigger(generator->GetPositionX(), generator->GetPositionY(), generator->GetPositionZ(), 0.0f, 0);
+                                }
+                            }
                         }
-                        m_auiEncounter[5] = data;
-                        break;
-                    case DATA_SHIELDGENERATOR1:
-                        ShieldGeneratorDeactivated[0] = data != 0;
-                        break;
-                    case DATA_SHIELDGENERATOR2:
-                        ShieldGeneratorDeactivated[1] = data != 0;
-                        break;
-                    case DATA_SHIELDGENERATOR3:
-                        ShieldGeneratorDeactivated[2] = data != 0;
-                        break;
-                    case DATA_SHIELDGENERATOR4:
-                        ShieldGeneratorDeactivated[3] = data != 0;
                         break;
                     default:
                         break;
                 }
-
-                if (data == DONE)
-                    SaveToDB();
             }
 
             uint32 GetData(uint32 type) const override
             {
                 switch (type)
                 {
-                    case DATA_HYDROSSTHEUNSTABLEEVENT:
-                        return m_auiEncounter[0];
-                    case DATA_LEOTHERASTHEBLINDEVENT:
-                        return m_auiEncounter[1];
-                    case DATA_THELURKERBELOWEVENT:
-                        return m_auiEncounter[2];
-                    case DATA_KARATHRESSEVENT:
-                        return m_auiEncounter[3];
-                    case DATA_MOROGRIMTIDEWALKEREVENT:
-                        return m_auiEncounter[4];
-                        //Lady Vashj
-                    case DATA_LADYVASHJEVENT:
-                        return m_auiEncounter[5];
-                    case DATA_SHIELDGENERATOR1:
-                        return ShieldGeneratorDeactivated[0];
-                    case DATA_SHIELDGENERATOR2:
-                        return ShieldGeneratorDeactivated[1];
-                    case DATA_SHIELDGENERATOR3:
-                        return ShieldGeneratorDeactivated[2];
-                    case DATA_SHIELDGENERATOR4:
-                        return ShieldGeneratorDeactivated[3];
-                    case DATA_CANSTARTPHASE3:
-                        if (ShieldGeneratorDeactivated[0] && ShieldGeneratorDeactivated[1] && ShieldGeneratorDeactivated[2] && ShieldGeneratorDeactivated[3])
-                            return 1;
-                        break;
-                    case DATA_STRANGE_POOL:
-                        return StrangePool;
-                    case DATA_WATER:
-                        return Water;
+                    case DATA_ALIVE_KEEPERS:
+                        return _aliveKeepers;
+                    case DATA_BRIDGE:
+                        return uint32(_bridgeOpen);
                     default:
-                        break;
+                        return 0;
                 }
+            }
 
-                return 0;
+            ObjectGuid GetGuidData(uint32 type) const override
+            {
+                if (type == DATA_STRANGE_POOL)
+                    return _poolGUID;
+
+                auto itr = _guids.find(type);
+                return itr != _guids.end() ? itr->second : ObjectGuid::Empty;
+            }
+
+            void Update(uint32 diff) override
+            {
+                if (_waterTimer > diff)
+                {
+                    _waterTimer -= diff;
+                    return;
+                }
+                _waterTimer = 2000;
+
+                _aliveKeepers = 0;
+                for (ObjectGuid const& guid : _keepers)
+                    if (Creature* keeper = instance->GetCreature(guid))
+                        if (keeper->IsAlive())
+                            ++_aliveKeepers;
+
+                // The dead frenzies float up once the water is hot
+                bool const showCorpses = IsWaterBoiling();
+                for (ObjectGuid const& guid : _corpses)
+                    if (Creature* corpse = instance->GetCreature(guid))
+                        if (corpse->IsVisible() != showCorpses)
+                            corpse->SetVisible(showCorpses);
+
+                for (auto&& itr : instance->GetPlayers())
+                    if (Player* player = itr.GetSource())
+                        UpdateWaterFor(player);
             }
 
             std::string GetSaveData() override
             {
-                OUT_SAVE_INST_DATA;
                 std::ostringstream stream;
-                stream << m_auiEncounter[0] << ' ' << m_auiEncounter[1] << ' ' << m_auiEncounter[2] << ' '
-                    << m_auiEncounter[3] << ' ' << m_auiEncounter[4] << ' ' << m_auiEncounter[5] << ' ' << TrashCount;
-                OUT_SAVE_INST_DATA_COMPLETE;
+                stream << GetBossSaveData() << uint32(_bridgeOpen);
                 return stream.str();
             }
 
-            void Load(const char* in) override
+            void Load(char const* data) override
             {
-                if (!in)
-                {
-                    OUT_LOAD_INST_DATA_FAIL;
+                if (!data)
                     return;
-                }
 
-                OUT_LOAD_INST_DATA(in);
-                std::istringstream stream(in);
-                stream >> m_auiEncounter[0] >> m_auiEncounter[1] >> m_auiEncounter[2] >> m_auiEncounter[3]
-                    >> m_auiEncounter[4] >> m_auiEncounter[5] >> TrashCount;
+                LoadBossState(data);
 
-                for (uint8 i = 0; i < MAX_ENCOUNTER; ++i)
-                    if (m_auiEncounter[i] == IN_PROGRESS)                // Do not load an encounter as "In Progress" - reset it instead.
-                        m_auiEncounter[i] = NOT_STARTED;
+                std::istringstream stream(data);
+                uint32 value = 0;
+                for (uint8 i = 0; i < MAX_ENCOUNTERS; ++i)
+                    stream >> value;
 
-                OUT_LOAD_INST_DATA_COMPLETE;
+                value = 0;
+                stream >> value;
+                _bridgeOpen = value == 1;
             }
 
         private:
-            ObjectGuid LurkerBelow;
-            ObjectGuid Sharkkis;
-            ObjectGuid Tidalvess;
-            ObjectGuid Caribdis;
-            ObjectGuid LadyVashj;
-            ObjectGuid Karathress;
-            ObjectGuid KarathressEvent_Starter;
-            ObjectGuid LeotherasTheBlind;
-            ObjectGuid LeotherasEventStarter;
+            // The pumps heat the lake, but the pump workers have to be dead first
+            bool IsWaterBoiling() const
+            {
+                return (!_keepers.empty() && !_aliveKeepers) || GetBossState(DATA_THE_LURKER_BELOW) == DONE;
+            }
 
-            ObjectGuid ControlConsole;
-            ObjectGuid BridgePart[3];
-            uint32 StrangePool;
-            uint32 FishingTimer;
-            uint32 WaterCheckTimer;
-            uint32 FrenzySpawnTimer;
-            uint32 Water;
-            uint32 TrashCount;
+            void UpdateWaterFor(Player* player)
+            {
+                if (!player->IsAlive() || player->IsGameMaster() || !player->IsInWater() || GetBossState(DATA_THE_LURKER_BELOW) == DONE)
+                {
+                    player->RemoveAurasDueToSpell(SPELL_SCALDING_WATER);
+                    return;
+                }
 
-            bool ShieldGeneratorDeactivated[4];
-            uint32 m_auiEncounter[MAX_ENCOUNTER];
-            bool DoSpawnFrenzy;
+                if (IsWaterBoiling())
+                {
+                    if (!player->HasAura(SPELL_SCALDING_WATER))
+                        player->CastSpell(player, SPELL_SCALDING_WATER, true);
+                    return;
+                }
+
+                for (uint8 i = urand(2, 3); i > 0 && _frenzies.size() < MAX_FRENZY_COUNT; --i)
+                {
+                    float const angle = frand(0.0f, 2.0f * float(M_PI));
+                    float const dist = frand(2.0f, 10.0f);
+                    float const x = player->GetPositionX() + dist * std::cos(angle);
+                    float const y = player->GetPositionY() + dist * std::sin(angle);
+                    float const z = player->GetPositionZ();
+                    if (instance->IsInWater(player->GetPhaseMask(), x, y, z))
+                        player->SummonCreature(NPC_COILFANG_FRENZY, x, y, z, angle, TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 300s);
+                }
+            }
+
+            std::map<uint32, ObjectGuid> _guids;
+            GuidSet _keepers;
+            GuidSet _frenzies;
+            GuidSet _corpses;
+            GuidSet _generators;
+            GuidSet _bridge;
+            ObjectGuid _olumGUID;
+            ObjectGuid _cageGUID;
+            ObjectGuid _poolGUID;
+            bool _bridgeOpen;
+            uint32 _aliveKeepers;
+            uint32 _waterTimer;
         };
 
         InstanceScript* GetInstanceScript(InstanceMap* map) const override
@@ -454,8 +404,337 @@ class instance_serpent_shrine : public InstanceMapScript
         }
 };
 
+// 184568 - Lady Vashj Bridge Console
+class go_bridge_console : public GameObjectScript
+{
+    public:
+        go_bridge_console() : GameObjectScript("go_bridge_console") { }
+
+        bool OnGossipHello(Player* /*player*/, GameObject* go) override
+        {
+            InstanceScript* instance = go->GetInstanceScript();
+            if (!instance)
+                return false;
+
+            instance->SetData(DATA_BRIDGE, 1);
+            return true;
+        }
+};
+
+// 22250 - Rancid Mushroom
+struct npc_rancid_mushroom : public ScriptedAI
+{
+    npc_rancid_mushroom(Creature* creature) : ScriptedAI(creature) { }
+
+    void InitializeAI() override
+    {
+        me->SetReactState(REACT_PASSIVE);
+
+        scheduler.Schedule(1150ms, [this](TaskContext context)
+        {
+            DoCastSelf(SPELL_GROW);
+            context.Repeat(1200ms, 3400ms);
+        }).Schedule(22950ms, [this](TaskContext /*context*/)
+        {
+            DoCastSelf(SPELL_SPORE_CLOUD);
+            me->Kill(me);
+        });
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        scheduler.Update(diff);
+    }
+
+private:
+    TaskScheduler scheduler;
+};
+
+// 21251 - Underbog Colossus. Each one has one of three ability sets, one of three weaknesses and one of four things that come out of its body.
+// The summons of its death (38922, 38928, 38726) are not in 5.4.8.
+struct npc_underbog_colossus : public ScriptedAI
+{
+    enum Abilities
+    {
+        ABILITIES_INFECTION,
+        ABILITIES_PARASITE,
+        ABILITIES_ATROPHIC,
+        MAX_ABILITIES
+    };
+
+    enum Remains
+    {
+        REMAINS_TOXIC_POOL,
+        REMAINS_LURKERS,
+        REMAINS_RAGERS,
+        REMAINS_MUSHROOMS,
+        MAX_REMAINS
+    };
+
+    npc_underbog_colossus(Creature* creature) : ScriptedAI(creature), _abilities(ABILITIES_INFECTION), _remains(REMAINS_TOXIC_POOL) { }
+
+    void Reset() override
+    {
+        scheduler.CancelAll();
+        _abilities = urand(0, MAX_ABILITIES - 1);
+        _remains = urand(0, MAX_REMAINS - 1);
+
+        for (uint32 spellId : { SPELL_FROST_VULNERABILITY, SPELL_FIRE_VULNERABILITY, SPELL_NATURE_VULNERABILITY })
+            me->RemoveAurasDueToSpell(spellId);
+        DoCastSelf(RAND(SPELL_FROST_VULNERABILITY, SPELL_FIRE_VULNERABILITY, SPELL_NATURE_VULNERABILITY), true);
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        ScriptedAI::JustEngagedWith(who);
+
+        switch (_abilities)
+        {
+            case ABILITIES_INFECTION:
+                scheduler.Schedule(14600ms, 19700ms, [this](TaskContext context)
+                {
+                    DoCastSelf(SPELL_SPORE_QUAKE);
+                    context.Repeat(21400ms, 33100ms);
+                }).Schedule(5700ms, 11400ms, [this](TaskContext context)
+                {
+                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
+                        DoCast(target, SPELL_INITIAL_INFECTION);
+                    context.Repeat(14400ms, 24900ms);
+                });
+                break;
+            case ABILITIES_PARASITE:
+                scheduler.Schedule(16800ms, 22400ms, [this](TaskContext context)
+                {
+                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, NonTankTargetSelector(me)))
+                        DoCast(target, SPELL_ACID_GEYSER);
+                    context.Repeat(27700ms, 31200ms);
+                }).Schedule(9400ms, 14500ms, [this](TaskContext context)
+                {
+                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
+                        DoCast(target, SPELL_SERPENTSHRINE_PARASITE);
+                    context.Repeat(21200ms, 32400ms);
+                });
+                break;
+            default:
+                scheduler.Schedule(2400ms, 6800ms, [this](TaskContext context)
+                {
+                    if (me->IsWithinCombatRange(me->GetVictim(), 5.0f))
+                        DoCastVictim(SPELL_ATROPHIC_BLOW);
+                    context.Repeat(2400ms, 6800ms);
+                }).Schedule(6700ms, 10900ms, [this](TaskContext context)
+                {
+                    DoCastSelf(SPELL_ENRAGE);
+                    context.Repeat(16100ms, 21800ms);
+                });
+                break;
+        }
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        switch (_remains)
+        {
+            case REMAINS_TOXIC_POOL:
+                // Without a unit target: a dead one is refused
+                me->CastSpell((Unit*)nullptr, SPELL_TOXIC_POOL, true);
+                break;
+            case REMAINS_LURKERS:
+                SummonRemains(NPC_COLOSSUS_LURKER, 2, 10.0f, 10min);
+                break;
+            case REMAINS_RAGERS:
+                SummonRemains(NPC_COLOSSUS_RAGER, 10, 10.0f, 10min);
+                break;
+            default:
+                SummonMushrooms();
+                break;
+        }
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        scheduler.Update(diff, [this]
+        {
+            DoMeleeAttackIfReady();
+        });
+    }
+
+private:
+    void SummonRemains(uint32 entry, uint8 count, float dist, Milliseconds duration)
+    {
+        for (uint8 i = 0; i < count; ++i)
+        {
+            Position const pos = me->GetRandomPoint(me->GetPosition(), dist);
+            me->SummonCreature(entry, pos, TEMPSUMMON_TIMED_DESPAWN, duration);
+        }
+    }
+
+    void SummonMushrooms()
+    {
+        for (uint8 i = 0; i < 5; ++i)
+        {
+            Position const pos = me->GetRandomPoint(me->GetPosition(), 8.0f);
+            me->SummonGameObject(GO_SERPENTSHRINE_MUSHROOM, pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ(), 0.0f, G3D::Quat(), 20);
+            if (Creature* mushroom = me->SummonCreature(NPC_REFRESHING_MUSHROOM, pos, TEMPSUMMON_TIMED_DESPAWN, 20s))
+                mushroom->CastSpell(mushroom, SPELL_REFRESHING_MIST, true);
+        }
+    }
+
+    TaskScheduler scheduler;
+    uint8 _abilities;
+    uint8 _remains;
+};
+
+// The spell that hatches a parasite (39045) is only allowed in another raid (area 1977) in 5.4.8. Same place and duration.
+void SummonSerpentshrineParasite(Unit* target)
+{
+    target->SummonCreature(NPC_SERPENTSHRINE_PARASITE, target->GetFirstCollisionPosition(2.0f, 0.0f), TEMPSUMMON_TIMED_DESPAWN, 60s);
+}
+
+// 39044 - Serpentshrine Parasite
+class spell_serpentshrine_cavern_serpentshrine_parasite : public AuraScript
+{
+    PrepareAuraScript(spell_serpentshrine_cavern_serpentshrine_parasite);
+
+    void HandleEffectRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (GetTarget()->GetInstanceScript())
+            SummonSerpentshrineParasite(GetTarget());
+    }
+
+    void Register() override
+    {
+        AfterEffectRemove += AuraEffectRemoveFn(spell_serpentshrine_cavern_serpentshrine_parasite::HandleEffectRemove, EFFECT_0, SPELL_AURA_PERIODIC_DAMAGE, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// 39053 - Serpentshrine Parasite, what a hatched parasite passes on. The parasite is gone afterwards.
+class spell_serpentshrine_cavern_serpentshrine_parasite_trigger : public SpellScript
+{
+    PrepareSpellScript(spell_serpentshrine_cavern_serpentshrine_parasite_trigger);
+
+    void HandleHit()
+    {
+        if (Creature* parasite = GetCaster()->ToCreature())
+            parasite->DespawnOrUnsummon(1);
+    }
+
+    void Register() override
+    {
+        AfterHit += SpellHitFn(spell_serpentshrine_cavern_serpentshrine_parasite_trigger::HandleHit);
+    }
+};
+
+class spell_serpentshrine_cavern_serpentshrine_parasite_trigger_aura : public AuraScript
+{
+    PrepareAuraScript(spell_serpentshrine_cavern_serpentshrine_parasite_trigger_aura);
+
+    void HandleEffectRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (InstanceScript* instance = GetTarget()->GetInstanceScript())
+            if (instance->IsEncounterInProgress())
+                SummonSerpentshrineParasite(GetTarget());
+    }
+
+    void Register() override
+    {
+        AfterEffectRemove += AuraEffectRemoveFn(spell_serpentshrine_cavern_serpentshrine_parasite_trigger_aura::HandleEffectRemove, EFFECT_0, SPELL_AURA_PERIODIC_DAMAGE, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// 39032 - Initial Infection, 39042 - Rampant Infection
+class spell_serpentshrine_cavern_infection : public AuraScript
+{
+    PrepareAuraScript(spell_serpentshrine_cavern_infection);
+
+    void HandleEffectRemove(AuraEffect const* aurEff, AuraEffectHandleModes /*mode*/)
+    {
+        if (GetTargetApplication()->GetRemoveMode() != AURA_REMOVE_BY_EXPIRE || !GetTarget()->GetInstanceScript())
+            return;
+
+        CustomSpellValues values;
+        values.AddSpellMod(SPELLVALUE_MAX_TARGETS, 1);
+        values.AddSpellMod(SPELLVALUE_BASE_POINT0, aurEff->GetAmount() + 500);
+        values.AddSpellMod(SPELLVALUE_BASE_POINT1, aurEff->GetAmount() + 500);
+        GetTarget()->CastCustomSpell(SPELL_RAMPANT_INFECTION, values, GetTarget(), TRIGGERED_FULL_MASK);
+    }
+
+    void Register() override
+    {
+        AfterEffectRemove += AuraEffectRemoveFn(spell_serpentshrine_cavern_infection::HandleEffectRemove, EFFECT_1, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// 38633 - Arcane Volley. It hits one player, not everybody around the Nether-Mage.
+class spell_serpentshrine_cavern_arcane_volley : public SpellScript
+{
+    PrepareSpellScript(spell_serpentshrine_cavern_arcane_volley);
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        Trinity::Containers::RandomResizeList(targets, 1);
+    }
+
+    void Register() override
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_serpentshrine_cavern_arcane_volley::FilterTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ENEMY);
+    }
+};
+
+// 38650 - Rancid Mushroom. It grows next to one player. AC's own summon spell for it (38651) is not in 5.4.8.
+class spell_serpentshrine_cavern_rancid_mushroom : public SpellScript
+{
+    PrepareSpellScript(spell_serpentshrine_cavern_rancid_mushroom);
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        Trinity::Containers::RandomResizeList(targets, 1);
+    }
+
+    void HandleScript(SpellEffIndex /*effIndex*/)
+    {
+        // The body has to stay as long as its cloud
+        if (Unit* target = GetHitUnit())
+            GetCaster()->SummonCreature(NPC_RANCID_MUSHROOM, target->GetRandomPoint(target->GetPosition(), 5.0f), TEMPSUMMON_CORPSE_TIMED_DESPAWN, 20s);
+    }
+
+    void Register() override
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_serpentshrine_cavern_rancid_mushroom::FilterTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ENEMY);
+        OnEffectHitTarget += SpellEffectFn(spell_serpentshrine_cavern_rancid_mushroom::HandleScript, EFFECT_0, SPELL_EFFECT_SCRIPT_EFFECT);
+    }
+};
+
+// 38652 - Spore Cloud
+class spell_rancid_spore_cloud : public AuraScript
+{
+    PrepareAuraScript(spell_rancid_spore_cloud);
+
+    void HandlePeriodic(AuraEffect const* aurEff)
+    {
+        PreventDefaultAction();
+        if (Unit* caster = GetCaster())
+            caster->CastSpell((Unit*)nullptr, GetSpellInfo()->Effects[aurEff->GetEffIndex()].TriggerSpell, true);
+    }
+
+    void Register() override
+    {
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_rancid_spore_cloud::HandlePeriodic, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+    }
+};
+
 void AddSC_instance_serpentshrine_cavern()
 {
     new instance_serpent_shrine();
     new go_bridge_console();
+    RegisterSerpentshrineCavernCreatureAI(npc_rancid_mushroom);
+    RegisterSerpentshrineCavernCreatureAI(npc_underbog_colossus);
+    RegisterSpellScript(spell_serpentshrine_cavern_serpentshrine_parasite);
+    RegisterSpellAndAuraScriptPair(spell_serpentshrine_cavern_serpentshrine_parasite_trigger, spell_serpentshrine_cavern_serpentshrine_parasite_trigger_aura);
+    RegisterSpellScript(spell_serpentshrine_cavern_infection);
+    RegisterSpellScript(spell_serpentshrine_cavern_arcane_volley);
+    RegisterSpellScript(spell_serpentshrine_cavern_rancid_mushroom);
+    RegisterSpellScript(spell_rancid_spore_cloud);
 }
