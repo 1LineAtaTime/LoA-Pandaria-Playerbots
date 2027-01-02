@@ -1062,25 +1062,48 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
             {"dps", { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }}
         };
     }
-    if (!strcmp(cmd, "setspec") && master && master->GetTarget())
+    if (!strcmp(cmd, "setspec") && master)
     {
-        uint32 tab = std::atoi(charname);
+        if (firstArg.size() != 1 || firstArg[0] < '0' || firstArg[0] > '3')
+        {
+            messages.push_back("usage: setspec 0-3 (target one of your addclass bots)");
+            return messages;
+        }
+
+        // This replaces the talents and the equipment of the bot, so the rules are those of "init=" in ProcessBotCommand.
+        Player* bot = GetPlayerBot(master->GetTarget());
+        PlayerbotAI* botAI = bot && bot != master && bot->IsInWorld() ? GET_PLAYERBOT_AI(bot) : nullptr;
+        WorldSession* session = botAI ? bot->GetSession() : nullptr;
+        if (!session || !session->IsBot() || session->GetPlayer() != bot || session->PlayerLogout() ||
+            botAI->GetMaster() != master || !sRandomPlayerbotMgr->IsAddclassBot(bot->GetGUID().GetCounter()))
+        {
+            messages.push_back("setspec: target one of your addclass bots.");
+            return messages;
+        }
+        if (master->IsInCombat() || bot->IsInCombat())
+        {
+            messages.push_back("setspec is unavailable during combat.");
+            return messages;
+        }
+
+        uint32 const tab = firstArg[0] - '0';
+        if (bot->GetLevel() < 10 || !dbc::GetClassSpecializations(bot->GetClass())[tab])
+        {
+            messages.push_back("setspec: this bot cannot have that specialization.");
+            return messages;
+        }
+
         WorldPacket p(CMSG_SET_PRIMARY_TALENT_TREE);
         p << tab;
-
-        auto bot = ObjectAccessor::FindConnectedPlayer(master->GetTarget());
-        if (bot)
-        {
-            bot->ResetTalents(true, true, true);
-            bot->GetSession()->HandeSetTalentSpecialization(p);
-            bot->ActivateSpec(0);
-            BotFactory factory(bot, bot->GetLevel());
-            factory.InitTalentsTree(false);
-            factory.InitGlyphs(false);  // #734, AC ChangeTalentsAction.cpp:149 (InitGlyphs after a spec change)
-            factory.InitEquipment(true);
-            GET_PLAYERBOT_AI(bot)->ResetStrategies();
-            GET_PLAYERBOT_AI(bot)->Reset(true);
-        }
+        bot->ResetTalents(true, true, true);
+        session->HandeSetTalentSpecialization(p);
+        bot->ActivateSpec(0);
+        BotFactory factory(bot, bot->GetLevel());
+        factory.InitTalentsTree(false);
+        factory.InitGlyphs(false);  // #734, AC ChangeTalentsAction.cpp:149 (InitGlyphs after a spec change)
+        factory.InitEquipment(true);
+        botAI->ResetStrategies();
+        botAI->Reset(true);
         return StringVector();
     }
 

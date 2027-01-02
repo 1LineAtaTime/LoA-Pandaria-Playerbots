@@ -370,7 +370,7 @@ bool PlayerbotAI::IsAllowedCommand(std::string const text)
 
     for (std::set<std::string>::iterator i = unsecuredCommands.begin(); i != unsecuredCommands.end(); ++i)
     {
-        if (text.find(*i) == 0)
+        if (text == *i || text.find(*i + " ") == 0)
             return true;
     }
 
@@ -473,6 +473,10 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fro
 
     if (ChatHelper::parseValue("command", filtered).substr(0, 3) == "do ")
     {
+        // The same level as for a typed "do".
+        if (!GetSecurity()->CheckLevelFor(PLAYERBOT_SECURITY_ALLOW_ALL, type != CHAT_MSG_WHISPER, fromPlayer))
+            return;
+
         Event event("do", "", fromPlayer);
         std::string action = ChatHelper::parseValue("command", filtered);
         action = action.substr(3);
